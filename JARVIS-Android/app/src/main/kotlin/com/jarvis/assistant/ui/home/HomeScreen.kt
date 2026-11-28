@@ -1,0 +1,152 @@
+package com.jarvis.assistant.ui.home
+
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.chat.ChatScreen
+import com.jarvis.assistant.ui.kit.MATCH
+import com.jarvis.assistant.ui.kit.OrbView
+import com.jarvis.assistant.ui.kit.PageOpener
+import com.jarvis.assistant.ui.kit.Screen
+import com.jarvis.assistant.ui.kit.Ui
+import com.jarvis.assistant.ui.kit.WRAP
+import com.jarvis.assistant.ui.kit.collectWhileAttached
+import com.jarvis.core.greeting.Greeting
+import com.jarvis.core.link.LinkStatus
+import com.jarvis.core.time.TimeParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.format.DateTimeFormatter
+
+/**
+ * Home: the phone version of the PC's dashboard. Greeting and the orb (tap to talk), the PC card (connection, its battery / CPU / music, one-tap
+ * actions), what is left of today, what JARVIS remembers, and shortcuts to the rest of the app.
+ */
+class HomeScreen : Screen() {
+    override val id = "home"
+    override val topLevel = true
+    override val ownHeader = true
+    private fun s(id: Int, vararg a: Any) = if (a.isEmpty()) activity.getString(id) else activity.getString(id, *a)
+    private fun open(page: String) = (activity as? PageOpener)?.openPage(page)
+
+    override fun build(): View {
+        val pal = ui.pal
+        val root = ui.column(padH = 16, padV = 12, gap = 14)
+        val now = app.services.clock.now()
+
+        // ---- header: greeting + AI state
+        root.addView(ui.row(10) {
+            addView(ui.column(gap = 2) {
+                addView(ui.title(Greeting.greeting(now.toLocalDateTime(), app.settings.userName(), kotlin.random.Random(now.toLocalDate().toEpochDay())).substringBefore('.').take(48), 22f))
+                addView(ui.muted(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), 13.5f))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            val ai = app.engine.aiReady()
+            addView(ui.text(s(if (ai) R.string.home_ai_ready else R.string.home_ai_offline), 12.5f, if (ai) pal.ok else pal.warn, bold = true).apply {
+                setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
+                background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(if (ai) pal.ok else pal.warn, 30), 20)
+                setOnClickListener { open("ai") }
+            })
+        })
+
+        // ---- orb: tap to talk
+        val orb = OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); contentDescription = s(R.string.home_talk) }
+        val orbBox = FrameLayout(activity).apply { addView(orb, FrameLayout.LayoutParams(ui.dp(150), ui.dp(150), Gravity.CENTER)) }
+        orbBox.collectWhileAttached(app.engine.state) { orb.mode = it }
+        root.addView(ui.card(padV = 16, gap = 10) {
+            addView(orbBox, LinearLayout.LayoutParams(MATCH, ui.dp(160)))
+            addView(ui.row(10) {
+                addView(ui.button(s(R.string.home_talk), Ui.Kind.PRIMARY, "mic") { talk() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(ui.button(s(R.string.home_type), Ui.Kind.GHOST, "message-circle") { open("chat") }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+        })
+
+        // ---- the PC
+        root.addView(ui.sectionHeader(s(R.string.home_pc)))
+        val pcCard = ui.card(gap = 8) {}
+        fun fillPc(st: LinkStatus) {
+            pcCard.removeAllViews()
+            val paired = app.linkStore.peers().firstOrNull()
+            if (paired == null) {
+                pcCard.addView(ui.muted(s(R.string.link_pair_how), 13.5f))
+                pcCard.addView(ui.button(s(R.string.home_pair), Ui.Kind.PRIMARY, "link") { open("link") })
+                return
+            }
+            val on = st.pc
+            pcCard.addView(ui.row(12) {
+                addView(ui.icon("monitor", 24, if (on != null) pal.ok else pal.muted))
+                addView(ui.column(gap = 2) {
+                    addView(ui.text(paired.name, 16f, bold = true))
+                    addView(ui.muted(if (on != null) s(if (on.route == "lan") R.string.link_route_lan else R.string.link_route_relay) else s(R.string.link_state_offline, paired.name), 13f))
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(ui.icon("chevron-right", 18, pal.muted))
+                isClickable = true; setOnClickListener { open("link") }
+            })
+            if (on != null) {
+                val p = on.presence
+                val bits = ArrayList<String>()
+                (p["battery"] as? Number)?.let { bits += s(R.string.link_pc_battery, it.toInt()) }
+                val cpu = (p["cpu"] as? Number)?.toInt(); val ram = (p["ram"] as? Number)?.toInt()
+                if (cpu != null && ram != null) bits += s(R.string.link_pc_cpu, cpu, ram)
+                (p["playing"] as? String)?.takeIf { it.isNotBlank() }?.let { bits += s(R.string.link_pc_playing, it) }
+                if (bits.isNotEmpty()) pcCard.addView(ui.muted(bits.joinToString(" · "), 13f))
+                val flow = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
+                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>) = flow.addView(ui.button(label, Ui.Kind.GHOST, icon) {
+                    viewScope.launch { com.jarvis.assistant.link.LinkUi.received(activity, app.link.toolOnPc(tool, args).text) }
+                })
+                act(s(R.string.link_act_play), "play", "media", mapOf("action" to "toggle"))
+                act(s(R.string.link_act_vol_up), "volume-2", "system", mapOf("action" to "volume_up"))
+                act(s(R.string.link_act_lock), "lock", "system", mapOf("action" to "lock"))
+                flow.addView(ui.button(s(R.string.link_act_clip), Ui.Kind.GHOST, "clipboard") {
+                    activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
+                })
+                pcCard.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+        }
+        fillPc(app.link.status.value)
+        pcCard.collectWhileAttached(app.link.status) { fillPc(it) }
+        root.addView(pcCard)
+
+        // ---- today
+        root.addView(ui.sectionHeader(s(R.string.home_today)))
+        val today = ui.card(gap = 6) { addView(ui.muted("…")) }
+        root.addView(today)
+        viewScope.launch {
+            val nowL = app.services.clock.now().toLocalDateTime()
+            val items = withContext(Dispatchers.IO) { try { app.reminderService.upcoming().filter { it.due.toLocalDate() == nowL.toLocalDate() }.take(4) } catch (e: Exception) { emptyList() } }
+            today.removeAllViews()
+            if (items.isEmpty()) today.addView(ui.muted(s(R.string.home_nothing_today), 13.5f))
+            items.forEach { r -> today.addView(ui.row(10) { addView(ui.icon("bell", 18, pal.accent)); addView(ui.text("${TimeParser.nice(r.due, nowL)} · ${r.text}", 14.5f, maxLines = 2), LinearLayout.LayoutParams(0, WRAP, 1f)) }) }
+            today.setOnClickListener { open("reminders") }
+        }
+
+        // ---- memory
+        root.addView(ui.sectionHeader(s(R.string.home_memory)))
+        val v = app.brain.vault
+        val recent = v.all().filter { it.type != "daily" }.sortedByDescending { it.rev }.take(3)
+        root.addView(ui.card(gap = 6) {
+            val (nodes, edges) = v.graph()
+            addView(ui.muted(s(R.string.brain_sub, nodes.size, edges.size), 13f))
+            recent.forEach { n -> addView(ui.text("• ${n.title}" + (n.facts.firstOrNull()?.let { " - " + com.jarvis.core.brain.Capture.stripLinks(it) } ?: ""), 14.5f, maxLines = 1)) }
+            addView(ui.button(s(R.string.brain_open), Ui.Kind.GHOST, "database") { open("brain") })
+        })
+
+        // ---- shortcuts
+        root.addView(ui.sectionHeader(s(R.string.home_shortcuts)))
+        val tiles = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
+        listOf(
+            Triple(R.string.ui_tab_library, "folder", "library"), Triple(R.string.ui_tab_reminders, "bell", "reminders"),
+            Triple(R.string.link_title, "smartphone", "link"), Triple(R.string.ui_set_ai, "cpu", "ai"), Triple(R.string.ui_perm_title, "shield", "permissions"),
+        ).forEach { (label, icon, page) -> tiles.addView(ui.button(s(label), Ui.Kind.GHOST, icon) { open(page) }) }
+        root.addView(tiles, LinearLayout.LayoutParams(MATCH, WRAP))
+        root.addView(ui.spacer(72))
+        return ui.scroll(root)
+    }
+
+    private fun talk() {
+        open("chat")
+        (host.current as? ChatScreen)?.let { chat -> chat.startListeningNow() }
+    }
+}

@@ -1,0 +1,57 @@
+{
+  "_about": "Shared memory-capture cases. Run by JARVIS-Desktop/tests/test_brain.py and JARVIS-Android core BrainCasesTest (copy in core/src/test/resources). Each case starts from an empty vault, says every 'setup' line, then checks 'say'.",
+  "capture": [
+    {"say": "Rahul is my brother", "kind": "stored", "title": "Rahul", "fact": "Relation: user's brother", "alias": "my brother"},
+    {"say": "rahul sharma is my best friend", "kind": "stored", "title": "Rahul Sharma", "fact": "Relation: user's best friend", "alias": "my best friend"},
+    {"say": "My mother's name is Sunita.", "kind": "stored", "title": "Sunita", "fact": "Relation: user's mom", "alias": "my mom"},
+    {"say": "my sister is Priya", "kind": "stored", "title": "Priya", "fact": "Relation: user's sister"},
+    {"say": "my brother is coming home", "kind": null},
+    {"say": "my boss is very angry", "kind": null},
+    {"say": "remember that Neha is my colleague", "kind": "stored", "title": "Neha", "fact": "Relation: user's colleague"},
+    {"say": "my favorite color is blue", "kind": "stored", "title": "Preferences", "fact": "Favourite color: blue"},
+    {"say": "my birthday is 5 June", "kind": "stored", "title": "About me", "fact": "Birthday: 5 June"},
+    {"say": "call me boss", "kind": "stored", "title": "About me", "fact": "Call the user: Boss", "action": "set_username"},
+    {"setup": ["Rahul is my brother"], "say": "Rahul lives in Pune", "kind": "stored", "title": "Rahul", "fact": "Lives in [[Pune]]"},
+    {"say": "Amit lives in Delhi", "kind": null},
+    {"say": "remember Amit works at Infosys", "kind": "stored", "title": "Amit", "fact": "Works at [[Infosys]]"},
+    {"say": "remember my car is parked on level 2", "kind": "stored", "title": "Car", "fact": "My car is parked on level 2"},
+    {"say": "remember that the spare key is under the mat", "kind": "stored", "title": "Things to remember", "fact": "The spare key is under the mat"},
+    {"setup": ["Rahul is my brother"], "say": "remember Rahul's birthday is on 3 March", "kind": "stored", "title": "Rahul", "fact": "Rahul's birthday is on 3 March"},
+    {"say": "remember my wifi password is hunter2", "kind": "refused"},
+    {"say": "my bank pin is 1234", "kind": null},
+    {"say": "remember to buy milk", "kind": null},
+    {"say": "forget what I told you about Rahul", "kind": "refused"},
+    {"say": "when I say movie mode, set volume to 30 and open netflix", "kind": "command", "title": "Movie mode", "steps": ["set volume to 30", "open netflix"]},
+    {"say": "create a shortcut called good night that turns off wifi then lock the pc", "kind": "command", "title": "Good night", "steps": ["turns off wifi", "lock the pc"]},
+    {"say": "when i say focus time: mute, open notion and start a 25 minute timer", "kind": "command", "title": "Focus time", "steps": ["mute", "open notion", "start a 25 minute timer"]},
+    {"setup": ["Rahul is my brother", "Rahul lives in Pune"], "say": "what do you know about Rahul?", "kind": "answer", "reply_contains": "Lives in Pune"},
+    {"setup": ["Rahul is my brother"], "say": "what do you remember about my brother", "kind": "answer", "reply_contains": "Rahul"},
+    {"say": "what do you know about Mars", "kind": "answer", "reply_contains": "don't have anything"},
+    {"setup": ["my sister is Priya"], "say": "who is my sister", "kind": "answer", "reply_contains": "Priya"},
+    {"say": "who is my sister", "kind": null},
+    {"setup": ["my favourite food is biryani"], "say": "what's my favourite food?", "kind": "answer", "reply_contains": "biryani"},
+    {"setup": ["my brother is Rahul"], "say": "what is my brother's name", "kind": "answer", "reply_contains": "Rahul"},
+    {"say": "what's my ip address", "kind": null},
+    {"say": "open chrome", "kind": null},
+    {"say": "set volume to 40", "kind": null}
+  ],
+  "expand": [
+    {"setup": ["Rahul is my brother"], "text": "call my brother", "expect": "call Rahul"},
+    {"setup": ["my mom is Sunita"], "text": "send a message to my mother saying hi", "expect": "send a message to Sunita saying hi"},
+    {"setup": [], "text": "call my brother", "expect": "call my brother"}
+  ],
+  "commands": [
+    {"setup": ["when I say movie mode, set volume to 30 and open netflix"], "text": "movie mode", "steps": ["set volume to 30", "open netflix"]},
+    {"setup": ["when I say movie mode, set volume to 30 and open netflix"], "text": "Run movie mode.", "steps": ["set volume to 30", "open netflix"]},
+    {"setup": ["when I say movie mode, set volume to 30 and open netflix"], "text": "movie", "steps": null}
+  ],
+  "recall": [
+    {"setup": ["Rahul is my brother", "Rahul lives in Pune", "my favourite colour is green"], "text": "call rahul", "contains": ["Rahul [person]", "Favourite colour: green"], "absent": []},
+    {"setup": ["Rahul is my brother", "Neha is my colleague"], "text": "what's the weather", "contains": [], "absent": ["Rahul", "Neha"]}
+  ],
+  "split": [
+    {"text": "set volume to 30 and open netflix", "steps": ["set volume to 30", "open netflix"]},
+    {"text": "remind me to buy milk and eggs", "steps": ["remind me to buy milk and eggs"]},
+    {"text": "mute; open spotify, then play lofi", "steps": ["mute", "open spotify", "play lofi"]}
+  ]
+}

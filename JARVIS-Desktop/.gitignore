@@ -1,0 +1,44 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Build output (build_exe.bat / PyInstaller / auto-py-to-exe)
+build/
+dist/
+*.spec
+!JARVIS.spec
+auto-py-to-exe.json
+*.exe
+warn-*.txt
+xref-*.html
+
+# Local secrets
+.env
+.env-1
+.env.*
+!.env.example
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+# Runtime data. Since v4.3 the real data lives in %LOCALAPPDATA%\Jarvis, not here; this only covers an older / source-tree Data folder.
+Data/Logs/
+Data/speech.mp3
+
+# Temporary / recovery files
+*.tmp
+*.corrupt-*
+.pytest_cache/
+.mypy_cache/

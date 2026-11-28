@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JARVIS Link (PC <-> phone), the Brain (memory), the Home screen and the extra AI providers. -->
+<resources>
+    <!-- tabs -->
+    <string name="ui_tab_home">Home</string>
+    <string name="ui_tab_brain">Brain</string>
+
+    <!-- link service / notifications -->
+    <string name="link_channel">PC link</string>
+    <string name="link_channel_desc">Shows whether JARVIS is connected to JARVIS on your PC.</string>
+    <string name="link_notif_connected">Connected to %1$s</string>
+    <string name="link_notif_waiting">Waiting for your PC on the relay…</string>
+    <string name="link_notif_searching">Looking for your PC…</string>
+    <string name="link_notif_offline">PC not connected</string>
+    <string name="link_notif_hint">Open JARVIS on the PC, or join the same Wi-Fi.</string>
+    <string name="link_route_lan">Same Wi-Fi · direct</string>
+    <string name="link_route_relay">Through your relay</string>
+    <string name="link_send_clipboard">Send clipboard</string>
+    <string name="link_disconnect">Disconnect</string>
+    <string name="link_clip_received">Copied from %1$s</string>
+    <string name="link_clip_sent">Clipboard sent to %1$s</string>
+    <string name="link_clip_empty">The clipboard is empty.</string>
+    <string name="link_not_connected">Your PC isn\'t connected. Open JARVIS on the PC or check Settings › PC link.</string>
+    <string name="link_sending">Sending %1$d file(s) to your PC…</string>
+    <string name="link_contact_title">Contact from %1$s</string>
+    <string name="link_contact_save">Save contact</string>
+    <string name="link_contact_sent">Sent %1$s to %2$s</string>
+    <string name="link_file_received">Received %1$s</string>
+    <string name="link_file_where">Saved in Downloads/JARVIS. Tap to open.</string>
+    <string name="link_file_failed">Receiving %1$s failed.</string>
+    <string name="link_paired_toast">Paired with %1$s</string>
+    <string name="link_ring_title">Your PC is looking for this phone</string>
+    <string name="link_ring_text">%1$s asked the phone to ring. Tap to stop.</string>
+    <string name="link_ring_stop">Stop</string>
+    <string name="link_share_label">Send to PC</string>
+    <string name="link_tile_label">Clipboard to PC</string>
+
+    <!-- link screen -->
+    <string name="link_title">PC link</string>
+    <string name="link_status">Status</string>
+    <string name="link_state_connected">Connected to %1$s · %2$s</string>
+    <string name="link_state_searching">Looking for %1$s…</string>
+    <string name="link_state_waiting">Waiting for %1$s on the relay…</string>
+    <string name="link_state_offline">%1$s is not connected</string>
+    <string name="link_state_unpaired">No PC paired yet</string>
+    <string name="link_state_off">The PC link is off</string>
+    <string name="link_retry">Try again</string>
+    <string name="link_pc_section">Your PC</string>
+    <string name="link_pc_battery">Battery %1$d%%</string>
+    <string name="link_pc_cpu">CPU %1$d%% · RAM %2$d%%</string>
+    <string name="link_pc_playing">Playing: %1$s</string>
+    <string name="link_allow_control">Let %1$s control this phone</string>
+    <string name="link_allow_control_sub">Calls, messages, alarms and everything else the PC hands over. Off = refused.</string>
+    <string name="link_unpair">Unpair %1$s</string>
+    <string name="link_unpair_confirm">Unpair %1$s? It needs a new PIN to connect again.</string>
+    <string name="link_pair_section">Pair with a PC</string>
+    <string name="link_pair_how">On the PC open JARVIS › Phone and press “Pair a phone”. A 6-digit PIN appears. Both must be on the same Wi-Fi.</string>
+    <string name="link_find">Find PCs on this Wi-Fi</string>
+    <string name="link_finding">Looking for JARVIS on this network…</string>
+    <string name="link_found_none">No PC answered. Check that JARVIS runs on the PC and Windows allowed it on private networks, or enter the PC\'s address.</string>
+    <string name="link_found_pairing">ready to pair</string>
+    <string name="link_address">PC address</string>
+    <string name="link_address_hint">192.168.1.20</string>
+    <string name="link_pin">PIN shown on the PC</string>
+    <string name="link_pin_hint">6 digits</string>
+    <string name="link_pair_button">Pair</string>
+    <string name="link_pairing">Pairing…</string>
+    <string name="link_quick_section">On the PC</string>
+    <string name="link_run_hint">e.g. open VS Code · snap chrome left · lock my PC</string>
+    <string name="link_run">Run on PC</string>
+    <string name="link_act_clip">Send clipboard</string>
+    <string name="link_act_file">Send a file</string>
+    <string name="link_act_lock">Lock PC</string>
+    <string name="link_act_play">Play / pause</string>
+    <string name="link_act_vol_up">Volume +</string>
+    <string name="link_act_vol_down">Volume −</string>
+    <string name="link_act_shot">Screenshot</string>
+    <string name="link_settings_section">Connection</string>
+    <string name="link_enabled">Connect with JARVIS on your PC</string>
+    <string name="link_enabled_sub">Runs quietly with a small notification while a PC is paired.</string>
+    <string name="link_direct">Direct connection on this network</string>
+    <string name="link_direct_sub">Talk to the PC straight over Wi-Fi (fast, works without internet). Off = always use the relay (for testing).</string>
+    <string name="link_relay">Relay address</string>
+    <string name="link_relay_sub">Your JARVIS Relay, e.g. wss://relay.example.com/ws. Used only when the PC isn\'t on this network.</string>
+    <string name="link_relay_found">Found on this network: %1$s</string>
+    <string name="link_relay_token">Relay token</string>
+    <string name="link_manual">PC address (optional)</string>
+    <string name="link_manual_sub">When the PC isn\'t found automatically (guest Wi-Fi, some routers).</string>
+    <string name="link_sharing_section">Sharing</string>
+    <string name="link_handoff">Hand requests to the PC</string>
+    <string name="link_handoff_sub">“Snap Chrome left”, “type…”, “lock my PC” or “… on my PC” run on the PC.</string>
+    <string name="link_clip_to_pc">Send what I copy to the PC</string>
+    <string name="link_clip_to_pc_sub">When you open JARVIS (Android only lets the open app read the clipboard). Also: the Quick Settings tile and the share sheet.</string>
+    <string name="link_mirror">Show phone notifications on the PC</string>
+    <string name="link_mirror_sub">Needs notification access (Settings › Integrations).</string>
+    <string name="link_accept_files">Accept files from the PC</string>
+    <string name="link_accept_files_sub">Saved in Downloads/JARVIS.</string>
+    <string name="link_device_name">This phone\'s name</string>
+    <string name="link_url_bad">Use a ws:// (local network) or wss:// address ending in /ws.</string>
+
+    <!-- brain -->
+    <string name="brain_title">Brain</string>
+    <string name="brain_sub">%1$d notes · %2$d links · shared with your PC</string>
+    <string name="brain_search_hint">Search memory…</string>
+    <string name="brain_all">All</string>
+    <string name="brain_people">People</string>
+    <string name="brain_places">Places</string>
+    <string name="brain_projects">Projects</string>
+    <string name="brain_facts">Facts</string>
+    <string name="brain_commands">Commands</string>
+    <string name="brain_daily">Daily log</string>
+    <string name="brain_empty_title">Nothing remembered yet</string>
+    <string name="brain_empty_body">Say “Rahul is my brother”, “my favourite colour is blue” or “when I say movie mode, set volume to 30 and open Netflix”.</string>
+    <string name="brain_graph">Graph</string>
+    <string name="brain_new">New note</string>
+    <string name="brain_new_title">Title (a person, place, project, topic…)</string>
+    <string name="brain_links">Links</string>
+    <string name="brain_backlinks">Linked from</string>
+    <string name="brain_edit">Edit</string>
+    <string name="brain_save">Save</string>
+    <string name="brain_delete">Delete note</string>
+    <string name="brain_delete_confirm">Delete “%1$s” from JARVIS\'s memory? It is removed from your PC too.</string>
+    <string name="brain_create_link">There is no note called “%1$s” yet. Create it?</string>
+    <string name="brain_also">also called %1$s</string>
+    <string name="brain_no_facts">No details yet.</string>
+    <string name="brain_settings">Brain (memory)</string>
+    <string name="brain_settings_sub">What JARVIS remembers and how much the AI sees</string>
+    <string name="brain_enabled">Long-term memory</string>
+    <string name="brain_enabled_sub">People, preferences, facts and learned commands as linked notes (an Obsidian-compatible vault), synced with your PC.</string>
+    <string name="brain_daily_log">Daily log</string>
+    <string name="brain_daily_log_sub">One line per request in today\'s note, so you can ask “what did I do yesterday?”. Nothing personal is logged while the phone is locked.</string>
+    <string name="brain_learn">Learn from conversations (AI)</string>
+    <string name="brain_learn_sub">After a conversation the AI may save up to three durable facts. Off = only what you ask JARVIS to remember.</string>
+    <string name="brain_chars">Memory sent to the AI</string>
+    <string name="brain_chars_sub">Small local models work best with 600–900 characters.</string>
+    <string name="brain_export">Export the vault (zip)</string>
+    <string name="brain_export_sub">Open it in Obsidian on a computer.</string>
+    <string name="brain_exported">Saved %1$s in Documents/JARVIS.</string>
+    <string name="brain_open">Open the Brain</string>
+
+    <!-- home -->
+    <string name="home_talk">Talk</string>
+    <string name="home_type">Type</string>
+    <string name="home_today">Today</string>
+    <string name="home_nothing_today">Nothing scheduled for the rest of today.</string>
+    <string name="home_memory">Memory</string>
+    <string name="home_pc">Your PC</string>
+    <string name="home_pair">Pair with your PC</string>
+    <string name="home_shortcuts">Shortcuts</string>
+    <string name="home_ai_ready">AI ready</string>
+    <string name="home_ai_offline">Offline commands only</string>
+
+    <!-- extra AI providers -->
+    <string name="ai_more_clouds">More cloud AI</string>
+    <string name="ai_more_clouds_note">Each one is optional. When several have keys, JARVIS falls back from one to the next by itself.</string>
+    <string name="ai_preferred_cloud">Preferred cloud</string>
+    <string name="ai_preferred_cloud_sub">Which cloud answers first.</string>
+    <string name="ai_model_of">%1$s model</string>
+</resources>

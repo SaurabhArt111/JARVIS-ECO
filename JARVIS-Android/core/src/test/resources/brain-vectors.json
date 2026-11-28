@@ -1,0 +1,33 @@
+{
+ "note": {
+  "id": "00000000000000000000000000000001",
+  "title": "Rahul Sharma",
+  "type": "person",
+  "aliases": [
+   "my brother",
+   "Rahul, Jr",
+   "the \"boss\""
+  ],
+  "tags": [
+   "family"
+  ],
+  "created": "2026-11-28T11:54:00+05:30",
+  "rev": 1764311040123,
+  "device": "desktop",
+  "body": "# Rahul Sharma\n- Relation: user's brother\n- Lives in [[Pune]]\n- Likes [[Cricket|cricket]] and chai ☕\n",
+  "extra": {
+   "color": "blue"
+  }
+ },
+ "text": "---\nid: 00000000000000000000000000000001\ntype: person\naliases: [my brother, \"Rahul, Jr\", \"the \\\"boss\\\"\"]\ntags: [family]\ncreated: 2026-11-28T11:54:00+05:30\nrev: 1764311040123\ndevice: desktop\ncolor: blue\n---\n# Rahul Sharma\n- Relation: user's brother\n- Lives in [[Pune]]\n- Likes [[Cricket|cricket]] and chai ☕\n",
+ "hash": "f8b2b6c622ce54df",
+ "parse_only": "---\nid: zz\ntype: weird\nfoo: bar\n---\n- plain fact without heading\n",
+ "parse_title": "Ideas",
+ "parse_path": "Topics/Ideas.md",
+ "parse_expect": {
+  "id": "4e79b4e86de75276add54a285402a8c5",
+  "type": "topic",
+  "title": "Ideas",
+  "serialized": "---\nid: 4e79b4e86de75276add54a285402a8c5\ntype: topic\ncreated: \nrev: 0\ndevice: \nfoo: bar\n---\n# Ideas\n- plain fact without heading\n"
+ }
+}

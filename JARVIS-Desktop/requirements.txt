@@ -1,0 +1,44 @@
+# Core
+PyQt5>=5.15
+# JARVIS Link (phone <-> PC): WebSocket server/client + AES-GCM / key derivation
+websockets>=13
+cryptography>=41
+python-dotenv
+psutil
+numpy
+requests
+Pillow
+# Voice
+SpeechRecognition
+PyAudio
+edge-tts>=7.0.0
+pygame
+mtranslate
+# Search / media / automation
+google-search-results
+pywhatkit
+pyautogui
+keyboard
+wmi; sys_platform == "win32"
+pycaw; sys_platform == "win32"
+comtypes; sys_platform == "win32"
+# Now playing / media control + image generation (recommended)
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Media.Control; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+huggingface_hub
+# Siri-style low-power wake word (free, offline): say "Hey Jarvis". Jarvis runs openWakeWord's models with ONNX Runtime itself - the
+# openwakeword package (and the scikit-learn / SciPy it pulls in, which crashed .exe builds) is NOT needed; the models download on demand.
+onnxruntime
+# Porcupine wake word - only used when PORCUPINE_ACCESS_KEY is set (Settings > Voice); harmless otherwise
+pvporcupine
+# Development (tests): pip install pytest
+# Optional - uncomment to enable
+# pvrecorder                    # not needed: Jarvis feeds Porcupine from its own microphone stream
+# No pip package is needed for the local AI (llama.cpp) or Whisper (whisper.cpp): Jarvis downloads those engines and models itself
+# (Local AI & add-ons page). faster-whisper below is only an optional alternative for Whisper.
+# faster-whisper                # alternative offline speech recognition
+# screen-brightness-control     # brightness on external monitors
+# pyttsx3                       # extra offline voice fallback

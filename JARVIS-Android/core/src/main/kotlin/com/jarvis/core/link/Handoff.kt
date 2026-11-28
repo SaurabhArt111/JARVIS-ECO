@@ -1,0 +1,58 @@
+package com.jarvis.core.link
+
+/**
+ * Which device should do this? (docs/LINK_PROTOCOL.md §8). Same rules and test table (docs/tests/handoff_cases.json) as Desktop's
+ * Backend/link/handoff.py.
+ *
+ *     route("snap chrome left", here = "android")      -> Route("pc", "snap chrome left", "capability")
+ *     route("open vs code on my computer", "android")  -> Route("pc", "open vs code", "explicit")
+ */
+object Handoff {
+    data class Route(val target: String, val text: String, val reason: String = "", val tool: String = "")
+
+    private val I = setOf(RegexOption.IGNORE_CASE)
+    private const val PHONE_WORDS = "(?:phone|mobile|android|cell ?phone|smartphone)"
+    private const val PC_WORDS = "(?:pc|computer|laptop|desktop|windows)"
+    private val ON_PHONE = Regex("(?:^|[\\s,])(?:on|from|using|via|in)\\s+(?:my\\s+|the\\s+)?$PHONE_WORDS\\b[\\s,]*", I)
+    private val ON_PC = Regex("(?:^|[\\s,])(?:on|from|using|via|in)\\s+(?:my\\s+|the\\s+)?$PC_WORDS\\b[\\s,]*", I)
+    private const val VIDEO = "(?:zoom|meet|google meet|teams|microsoft teams|skype|discord|whatsapp video)"
+
+    private val PHONE_ONLY = listOf(
+        "^(?:please\\s+)?(?:call|dial|ring up|phone)\\s+(?!me\\b)(?!.*\\b(?:on|via|using|with|in|through)\\s+$VIDEO\\b)\\S",
+        "^(?:please\\s+)?(?:send\\s+(?:an?\\s+)?)?(?:sms|text message|text)\\s+\\S",
+        "\\bsms\\b",
+        "^(?:please\\s+)?(?:answer|pick up|accept|reject|decline|end)\\s+(?:the\\s+|this\\s+)?(?:call|phone)\\b",
+        "^(?:please\\s+)?hang up\\b",
+        "\\b(?:flash ?light|torch)\\b",
+        "\\bread\\s+(?:out\\s+)?(?:my\\s+)?(?:notifications|messages|texts)\\b",
+        "\\b(?:phone|mobile)(?:'s)?\\s+(?:battery|notifications|volume|storage)\\b",
+    ).map { Regex(it, I) }
+    private val RING = Regex("\\b(?:find|ring|locate|where(?:'s| is)|lost)\\s+my\\s+(?:phone|mobile)\\b", I)
+    private val PC_ONLY = listOf(
+        "\\b(?:snap|side by side|next to each other|minimi[sz]e|maximi[sz]e)\\b",
+        "\\b(?:second|other|external|main|primary|left|right)\\s+(?:display|monitor)\\b",
+        "^(?:please\\s+)?(?:type|press|hit)\\s+\\S",
+        "^(?:please\\s+)?(?:lock|sleep|shut ?down|turn off|restart|reboot|log ?off|log out of|sign out of|hibernate)\\s+(?:the\\s+|my\\s+)?$PC_WORDS\\b",
+        "^(?:please\\s+)?(?:close|quit|exit|kill)\\s+\\S",
+        "\\b$PC_WORDS(?:'s)?\\s+(?:volume|brightness|battery|screen|stats|specs|cpu|ram|memory|storage|disk|gpu)\\b",
+        "\\b(?:cpu|gpu|ram)\\s+usage\\b",
+    ).map { Regex(it, I) }
+
+    private fun strip(rx: Regex, text: String): String {
+        val out = rx.replaceFirst(text, " ").replace(Regex("\\s{2,}"), " ").trim(' ', ',')
+        return out.ifEmpty { text }
+    }
+
+    /** [here] = "android" or "desktop". */
+    fun route(text: String, here: String): Route {
+        val t = text.trim()
+        val other = if (here == "desktop") "phone" else "pc"
+        val me = if (here == "desktop") "pc" else "phone"
+        if (here == "desktop" && RING.containsMatchIn(t)) return Route("phone", t, "capability", "ring")
+        if (ON_PHONE.containsMatchIn(t)) return Route(if (me == "phone") "local" else "phone", strip(ON_PHONE, t), "explicit")
+        if (ON_PC.containsMatchIn(t)) return Route(if (me == "pc") "local" else "pc", strip(ON_PC, t), "explicit")
+        val rules = if (here == "desktop") PHONE_ONLY else PC_ONLY
+        if (rules.any { it.containsMatchIn(t) }) return Route(other, t, "capability")
+        return Route("local", t)
+    }
+}
