@@ -12,8 +12,13 @@ import os
 
 NAME = "JARVIS"
 RESOURCES = ("Icons", "Graphics", "Voice")
+# modules imported inside functions (PyInstaller can't see them): name them
+HIDDEN = ["websockets.asyncio.server", "websockets.asyncio.client", "cryptography.hazmat.primitives.ciphers.aead",
+          "Backend.link.linkmanager", "Backend.link.host", "Backend.link.store", "Backend.link.discovery", "Backend.link.ear",
+          "Backend.link.location", "Backend.voice.Sherpa", "Backend.core.Crash", "Backend.core.Watchdog", "Backend.ai.Places"]
 EXCLUDES = ["openwakeword", "sklearn", "scipy", "tflite_runtime", "matplotlib", "IPython", "pytest"]
 HAS_PORCUPINE = importlib.util.find_spec("pvporcupine") is not None     # optional: Porcupine wake word (your access key), with its DLL
+HAS_SHERPA = importlib.util.find_spec("sherpa_onnx") is not None        # the fast offline voice engine (its DLLs must travel with the exe)
 
 
 def auto_py_to_exe_config(root):
@@ -32,6 +37,9 @@ def auto_py_to_exe_config(root):
     opts += [{"optionDest": "excludes", "value": m} for m in EXCLUDES]
     if HAS_PORCUPINE:
         opts.append({"optionDest": "collect_all", "value": "pvporcupine"})
+    if HAS_SHERPA:
+        opts.append({"optionDest": "collect_all", "value": "sherpa_onnx"})
+    opts += [{"optionDest": "hiddenimports", "value": m} for m in HIDDEN]
     return {"version": "auto-py-to-exe-configuration_v1", "pyinstallerOptions": opts,
             "nonPyinstallerOptions": {"increaseRecursionLimit": True, "manualArguments": ""}}
 
@@ -50,11 +58,11 @@ else:                                                                    # run b
     datas = [(os.path.join(ROOT, "Frontend", d), os.path.join("Frontend", d)) for d in RESOURCES]
     binaries, hidden = [], []
     # JARVIS Link (phone <-> PC): imported inside functions, so name them for PyInstaller
-    hidden += ["websockets.asyncio.server", "websockets.asyncio.client", "cryptography.hazmat.primitives.ciphers.aead",
-               "Backend.link.linkmanager", "Backend.link.host", "Backend.link.store", "Backend.link.discovery"]
-    if HAS_PORCUPINE:
-        d, b, h = collect_all("pvporcupine")
-        datas += d; binaries += b; hidden += h
+    hidden += HIDDEN
+    for pkg, present in (("pvporcupine", HAS_PORCUPINE), ("sherpa_onnx", HAS_SHERPA)):
+        if present:
+            d, b, h = collect_all(pkg)
+            datas += d; binaries += b; hidden += h
 
     a = Analysis(
         [os.path.join(ROOT, "main.py")],

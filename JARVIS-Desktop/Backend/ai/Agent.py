@@ -38,6 +38,8 @@ def _label(name: str, a: dict) -> str:
         "timer": "Starting a timer…" if act == "start" else "Checking the timer…", "web_search": "Searching the web…", "search_in_browser": "Searching…",
         "weather": "Checking the weather…", "message": f"Messaging {g('to')}…", "call": "Starting the call…", "save_document": "Saving your document…",
         "image": "Creating your image…", "keyboard": "Typing…", "calculate": "Calculating…", "jarvis": "On it…",
+        "find_songs": f"Finding {g('query')}…", "places": f"Looking for {g('what')} nearby…", "location": "Checking the location…",
+        "ear": "Connecting to your phone's microphone…", "phone": "Handing over to your phone…",
     }.get(name, "Working…")
 
 

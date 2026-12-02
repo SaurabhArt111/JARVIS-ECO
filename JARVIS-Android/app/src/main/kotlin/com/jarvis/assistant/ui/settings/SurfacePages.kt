@@ -12,7 +12,6 @@ import com.jarvis.core.model.Requirement
 import com.jarvis.core.ports.PermState
 import com.jarvis.assistant.voice.ModelProgress
 import com.jarvis.core.settings.Keys
-import com.jarvis.core.wake.WakeModels
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -32,31 +31,33 @@ class WakePage : SettingsPage() {
             val battery = app.permissions.state(Requirement.BATTERY_OPTIMIZATION)
             link(s(R.string.ui_wake_battery), s(R.string.ui_wake_battery_sub), "battery", if (battery == PermState.GRANTED) s(R.string.ui_wake_battery_ok) else s(R.string.ui_wake_battery_no)) { activity.grant(Requirement.BATTERY_OPTIMIZATION) { host.rebuild() } }
         }
-        c.group(s(R.string.ui_wake_models), s(R.string.ui_wake_models_sub)) {
-            val installed = app.wakeModels.verified()
-            link(s(R.string.ui_wake_models), null, "download", if (installed) s(R.string.ui_wake_models_installed) else s(R.string.ui_wake_models_missing)) { showModels(installed) }
+        c.group(s(R.string.voice_pack_title), s(R.string.voice_pack_sub)) {
+            val installed = app.voicePacks.missing().isEmpty()
+            link(s(R.string.voice_pack_title), null, "download", if (installed) s(R.string.voice_pack_ready) else s(R.string.voice_pack_missing, app.voicePacks.missingMb())) { showModels(installed) }
+            choice(s(R.string.voice_engine), Keys.VOICE_ENGINE, listOf("auto" to s(R.string.voice_engine_auto), "system" to s(R.string.voice_engine_system)), "auto", s(R.string.voice_engine_sub))
+            choice(s(R.string.voice_tts), Keys.VOICE_TTS, listOf("auto" to s(R.string.voice_tts_auto), "system" to s(R.string.voice_tts_system)), "auto", s(R.string.voice_tts_sub))
         }
         c.group(s(R.string.ui_wake_detect), s(R.string.ui_wake_detect_note)) {
-            choice(s(R.string.ui_wake_engine), Keys.WAKE_ENGINE, listOf("auto" to s(R.string.ui_ai_auto), "openwakeword" to s(R.string.ui_wake_engine_oww), "speech" to s(R.string.ui_wake_engine_speech), "off" to s(R.string.ui_off)), "auto", s(R.string.ui_wake_engine_sub))
+            choice(s(R.string.ui_wake_engine), Keys.WAKE_ENGINE, listOf("auto" to s(R.string.ui_ai_auto), "openwakeword" to s(R.string.voice_wake_jarvis), "speech" to s(R.string.ui_wake_engine_speech), "off" to s(R.string.ui_off)), "auto", s(R.string.ui_wake_engine_sub))
             choice(s(R.string.ui_wake_sens), Keys.WAKE_SENSITIVITY, listOf("low" to s(R.string.ui_wake_sens_low), "medium" to s(R.string.ui_wake_sens_medium), "high" to s(R.string.ui_wake_sens_high), "max" to s(R.string.ui_wake_sens_max)), "medium", s(R.string.ui_wake_sens_sub))
             textRow(s(R.string.ui_wake_words), Keys.WAKE_WORDS, "jarvis", s(R.string.ui_wake_words_sub), { v -> if (v.split(',').any { it.trim().length in 1..1 }) s(R.string.ui_wake_words_bad) else null })
         }
     }
 
     private fun showModels(installed: Boolean) {
-        val mb = "%.1f".format(WakeModels.ALL.sumOf { it.approxBytes } / 1_000_000.0)
+        val mb = app.voicePacks.missingMb().toString()
         var job: Job? = null
         val dialog = Dialogs.show(activity, ui) { c, dismiss ->
-            c.addView(ui.title(s(R.string.ui_wake_models), 19f))
-            c.addView(ui.text(s(R.string.ui_wake_models_body, mb), 14.5f))
-            c.addView(ui.text(s(R.string.ui_wake_models_licence), 12.5f, ui.pal.muted))
+            c.addView(ui.title(s(R.string.voice_pack_title), 19f))
+            c.addView(ui.text(s(R.string.voice_pack_body, mb), 14.5f))
+            c.addView(ui.text(s(R.string.voice_pack_licence), 12.5f, ui.pal.muted))
             val status = ui.text(if (installed) s(R.string.ui_wake_models_installed) else s(R.string.ui_wake_models_missing), 13.5f, ui.pal.muted)
             c.addView(status)
             if (installed) {
                 c.addView(ui.button(s(R.string.ui_wake_models_remove), Ui.Kind.DANGER) {
                     dismiss()
                     Dialogs.confirm(activity, ui, s(R.string.ui_wake_models), s(R.string.ui_wake_models_remove_q), s(R.string.ui_wake_models_remove), danger = true) {
-                        app.wakeModels.deleteAll(); host.rebuild()
+                        app.voicePacks.deleteAll(); host.rebuild()
                     }
                 })
                 c.addView(ui.button(s(R.string.ui_wake_models_close), Ui.Kind.GHOST) { dismiss() })
@@ -65,7 +66,7 @@ class WakePage : SettingsPage() {
                 go = ui.button(s(R.string.ui_wake_models_download), Ui.Kind.PRIMARY) {
                     go.isEnabled = false; go.alpha = 0.5f
                     job = viewScope.launch {
-                        app.wakeDownloader.download().collect { p ->
+                        app.voicePacks.download().collect { p ->
                             when (p) {
                                 is ModelProgress.Downloading -> status.text = s(R.string.ui_wake_models_progress, p.fileName, p.index, p.count, if (p.total > 0) (p.bytes * 100 / p.total).toInt().coerceIn(0, 100) else 0)
                                 ModelProgress.Verifying -> status.text = s(R.string.ui_wake_models_verifying)
@@ -123,6 +124,7 @@ class IslandPage : SettingsPage() {
             textRow(s(R.string.ui_island_offy), Keys.ISLAND_OFFSET_Y, "0", s(R.string.ui_island_off_sub), range(-100, 400)) { sync() }
             textRow(s(R.string.ui_island_size), Keys.ISLAND_SIZE, "100", s(R.string.ui_island_size_sub), range(60, 160)) { sync() }
             textRow(s(R.string.ui_island_collapse), Keys.ISLAND_COLLAPSE_SECONDS, "4", s(R.string.ui_island_collapse_sub), range(2, 20))
+            flag(s(R.string.ui_island_follow), s(R.string.ui_island_follow_sub), Keys.ISLAND_FOLLOW_ROTATION, true) { sync() }
             link(s(R.string.ui_island_reset), null, "refresh-cw") { settings.set(Keys.ISLAND_OFFSET_X, null); settings.set(Keys.ISLAND_OFFSET_Y, null); settings.set(Keys.ISLAND_SIZE, null); sync(); host.rebuild() }
         }
         c.group(s(R.string.ui_island_behaviour)) {

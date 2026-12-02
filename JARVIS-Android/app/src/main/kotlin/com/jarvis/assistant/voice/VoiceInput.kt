@@ -40,7 +40,7 @@ sealed class VoiceEvent {
  * "prefer on-device recognition" setting JARVIS asks for an on-device recogniser (Android 12+) and reports UNAVAILABLE if there isn't one, instead of silently going online.
  * JARVIS itself stores no audio.
  */
-class VoiceInput(context: Context, private val settings: Settings, private val log: JarvisLog = JarvisLog.None) {
+class VoiceInput(context: Context, private val settings: Settings, private val log: JarvisLog = JarvisLog.None, private val packs: VoicePackStore? = null) {
     private val ctx = context.applicationContext
 
     companion object {
@@ -55,9 +55,15 @@ class VoiceInput(context: Context, private val settings: Settings, private val l
         }
     }
 
-    fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(ctx)
+    fun isAvailable(): Boolean = offlineReady() || SpeechRecognizer.isRecognitionAvailable(ctx)
 
-    fun listenOnce(): Flow<VoiceEvent> = callbackFlow {
+    /** Jarvis' own recogniser (Moonshine, offline, ~0.2 s) is used when it is downloaded, the engine isn't set to "system" and the language is English. */
+    fun offlineReady(): Boolean = packs != null && settings.get(Keys.VOICE_ENGINE).ifBlank { "auto" }.lowercase() != "system" &&
+        settings.get(Keys.INPUT_LANGUAGE).ifBlank { "en" }.lowercase().startsWith("en") && packs.asrReady()
+
+    fun listenOnce(): Flow<VoiceEvent> = if (offlineReady()) SherpaListener(ctx, packs!!, log).listenOnce() else platformListen()
+
+    private fun platformListen(): Flow<VoiceEvent> = callbackFlow {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             trySend(VoiceEvent.Failed(VoiceError.NO_PERMISSION, errorText(VoiceError.NO_PERMISSION))); close(); return@callbackFlow
         }

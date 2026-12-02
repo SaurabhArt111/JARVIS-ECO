@@ -159,7 +159,7 @@ class AssistantForegroundService : Service() {
 
     // ------------------------------------------------------------------------------------------------ wake controller
     private fun ensureWake(): WakeController = wake ?: WakeController(
-        context = this, settings = c.settings, permissions = c.permissions, models = c.wakeModels, log = c.appLog,
+        context = this, settings = c.settings, permissions = c.permissions, models = c.voicePacks, log = c.appLog,
         onWake = { ev -> handle(ev) },
     ).also { w ->
         wake = w

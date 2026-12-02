@@ -34,6 +34,12 @@ class DesktopHost(QObject):
 
     def run_tool(self, tool, args, peer) -> dict:
         from Backend.ai import Tools
+        if tool == "location":                           # the phone asks where this PC is (Windows location, else by IP address)
+            from Backend.link import location as L
+            pos = L.here()
+            if pos.get("lat") is None:
+                return {"ok": False, "text": "The PC couldn't find its location (Windows location is off and the internet lookup failed)."}
+            return {"ok": True, "text": L.describe(pos, "The PC"), **pos}
         if tool not in Tools.HANDLERS:
             return {"ok": False, "text": f"The PC has no tool called {tool}."}
         o = Tools.execute(tool, dict(args or {}), self.engine)
@@ -125,7 +131,7 @@ class DesktopHost(QObject):
                 out["playing"] = tr.describe()[:120]
         except Exception:
             pass
-        out["caps"] = ["windows", "keyboard", "apps", "media", "volume", "screenshot", "files", "clipboard"]
+        out["caps"] = ["windows", "keyboard", "apps", "media", "volume", "screenshot", "files", "clipboard", "ear", "location"]
         return out
 
     def vault(self):

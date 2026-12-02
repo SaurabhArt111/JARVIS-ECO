@@ -202,8 +202,17 @@ class OpenWakeWord:
 
 
 def make_engine():
-    """The wake engine to use (or None -> the speech fallback), as (engine, name). Order for 'auto': Porcupine (needs a key) -> OpenWakeWord -> speech."""
+    """The wake engine to use (or None -> the speech fallback), as (engine, name). Order for 'auto': Jarvis' own keyword spotter (sherpa-onnx, once
+    downloaded) -> Porcupine (needs a key) -> OpenWakeWord -> speech."""
     pref = Config.get("WakeEngine", "auto").lower()
+    if pref in ("auto", "jarvis"):
+        try:
+            from Backend.voice import Sherpa
+            k = Sherpa.Kws()
+            if k.start():
+                return k, "jarvis"
+        except Exception as e:
+            _once("sherpa-wake", "offline wake word could not start: %s", e)
     if pref in ("auto", "porcupine"):
         p = Porcupine()
         if p.start():

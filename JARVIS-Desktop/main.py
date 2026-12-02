@@ -4,7 +4,8 @@
 Run:  python main.py          (add --hidden to start in the tray; --startup is what the "start with Windows" entry uses)
 
 Crash protection: every error is logged (Data/Logs/jarvis.log), native crashes are captured (Data/Logs/crash.log),
-slots/threads can't take the app down, only one copy runs at a time, and run_jarvis.bat restarts after a hard crash.
+slots/threads can't take the app down, only one copy runs at a time, and a small watchdog parent (Backend/core/Watchdog.py) restarts Jarvis
+after a crash or a freeze and files a report (Backend/core/Crash.py; sent to your JARVIS Server when one is set).
 """
 import sys
 
@@ -33,6 +34,18 @@ if sys.platform == "win32":
 
 from Backend.core import Config
 from Backend.core.Config import LOG_DIR, log
+
+if sys.platform == "win32":
+    # No "Bad Image" / "missing DLL" message boxes from Windows for us or the helper programs we start (llama-server, whisper-server): when
+    # Smart App Control or a broken download blocks one, Jarvis notices the exit code and explains it in the app instead (Backend/ai/Runner.py).
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)      # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
+    except Exception:
+        pass
+
+from Backend.core import Watchdog
+Watchdog.supervise()                              # becomes the small auto-restart parent and never returns there; returns at once in the real app
 from Backend.addons import Components as _Components
 _Components.activate_paths()                      # add-ons Jarvis installed itself (Components\py) can be imported
 
@@ -69,7 +82,7 @@ if STARTUP:
     from Backend.core import Startup
     Startup.wait_for_desktop()                   # the Run entry fires before the desktop exists: wait for the taskbar (windowless, nobody sees it)
 
-from PyQt5.QtCore import QObject, Qt, QTimer
+from PyQt5.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QAction, QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -106,6 +119,12 @@ def _thread_hook(args):
 
 sys.excepthook = _excepthook
 threading.excepthook = _thread_hook
+try:
+    from Backend.core import Crash
+    Crash.install_hooks()                         # ... and every unhandled error also becomes a report (Data/Logs/crashes, + your JARVIS Server)
+except Exception:
+    Crash = None
+    log.exception("crash reports unavailable")
 SERVER_NAME = "jarvis-hud-single-instance"
 
 
@@ -162,12 +181,57 @@ class Runtime(QObject):
         self._tray()
         self._apply_icon()
         self._register_hotkeys()
+        self._ear_setup()
         e.start_audio()                               # the AudioHub owns the microphone from here on
         if not _start_hidden():
             self.win.show()
         QTimer.singleShot(1500, self._greet)
         QTimer.singleShot(4000, self._sync_startup)
         QTimer.singleShot(6000, self._eco_start)
+
+    # ----------------------------------------------------------- Walls with Ear (privacy prompt + "mic is live" indicator)
+    _earAsk = pyqtSignal(str, object)
+    _earEvent = pyqtSignal(dict)
+
+    def _ear_setup(self):
+        try:
+            from Backend import link
+            m = link.manager()
+        except Exception:
+            m = None
+        if m is None:
+            return
+        self._earAsk.connect(self._ear_prompt)
+        self._earEvent.connect(self._ear_indicator)
+        m.listeners.append(lambda ev, data: self._earEvent.emit(data) if ev == "ear" else None)
+
+        def ask(peer_name):                                  # called from a link worker thread; blocks until answered (max 20 s)
+            done, box = threading.Event(), {"ok": False}
+            self._earAsk.emit(peer_name, (done, box))
+            done.wait(21)
+            return box["ok"]
+        m.ear.ask = ask
+
+    def _ear_prompt(self, peer_name, handle):
+        done, box = handle
+        mb = QMessageBox(QMessageBox.Question, "Walls with Ear", f"{peer_name} wants to listen through this PC's microphone, live.\n\n"
+                         "Allow it? (It stops when you say so, after 60 minutes, or when the phone disconnects.)", QMessageBox.Yes | QMessageBox.No)
+        mb.setDefaultButton(QMessageBox.No)
+        mb.setWindowFlags(mb.windowFlags() | Qt.WindowStaysOnTopHint)
+        QTimer.singleShot(20000, mb.reject)                  # nobody there: refused
+        box["ok"] = mb.exec_() == QMessageBox.Yes
+        done.set()
+
+    def _ear_indicator(self, d):
+        live = d.get("state") == "live"
+        if d.get("role") == "streaming":
+            text = f"{d.get('peer', 'Your phone')} is listening to this PC's microphone" if live else "Microphone streaming stopped"
+        else:
+            text = f"Listening to {d.get('peer', 'your phone')}'s microphone" if live else "Stopped listening to the phone"
+        self.engine.notify.emit("warn" if live and d.get("role") == "streaming" else "info", "Walls with Ear", text)
+        self.engine.activity.emit("radio", text, True)
+        if getattr(self, "tray", None) is not None:
+            self.tray.setToolTip(f"{Config.assistant_name()} - {text}" if live else f"{Config.assistant_name()} - ready")
 
     # ----------------------------------------------------------- tray
     def _apply_icon(self):
@@ -283,6 +347,12 @@ class Runtime(QObject):
             started = Features.auto_setup()              # the very first start: Jarvis fetches its own AI by itself (engine + Quick model)
         except Exception:
             log.exception("automatic AI setup failed to start")
+        try:
+            from Backend.addons import Features
+            if Features.voice_auto_setup():              # ... and its fast offline voice (wake word, recognition, Piper voice)
+                QTimer.singleShot(9000, lambda: self.engine.notify.emit("info", "Setting up the fast voice", "Downloading Jarvis' offline voice in the background (about 190 MB, once)."))
+        except Exception:
+            log.exception("voice setup failed to start")
         if started:
             QTimer.singleShot(2500, lambda: self.engine.notify.emit("info", "Setting up offline AI", "Downloading Jarvis' own AI in the background (about 430 MB, once). Everything else works now."))
         elif not self.engine.ai_ready():
@@ -350,6 +420,14 @@ def main():
             rt.show_main()
     server.newConnection.connect(_on_connection)
     app.aboutToQuit.connect(rt.engine.shutdown)
+    beat = QTimer(app)                               # the watchdog's heartbeat: comes from the UI thread, so a frozen window stops it
+    beat.timeout.connect(Watchdog.beat)
+    beat.start(int(Watchdog.HEARTBEAT_EVERY * 1000))
+    Watchdog.beat()
+    if os.environ.get("JARVIS_RESTARTS", "0") not in ("", "0"):
+        log.warning("started again by the watchdog (restart #%s)", os.environ.get("JARVIS_RESTARTS"))
+    if Crash is not None:
+        QTimer.singleShot(20000, lambda: threading.Thread(target=Crash.upload_pending, daemon=True, name="crash-upload").start())
     return app.exec_()
 
 

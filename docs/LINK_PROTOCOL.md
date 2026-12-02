@@ -14,7 +14,7 @@ to each other and share data. Both implementations follow this file exactly; the
 * **Local first.** Android always tries the PC directly (discovery, then the last address that worked, then a manual address).
   Only when that fails does it use the relay. When the PC becomes reachable directly again, the relay session is dropped.
 * **End-to-end encrypted.** After authentication every frame is AES-256-GCM sealed with per-session keys. The relay
-  (JARVIS-Relay, Node.js) sees only a random room id and ciphertext. It never learns names, keys, commands or data.
+  (JARVIS-Server, Node.js) sees only a random room id and ciphertext. It never learns names, keys, commands or data.
 * **Pairing needs the same network.** Pairing is done over the LAN, so neither the relay nor anyone else can watch it.
   After pairing, the devices can connect from anywhere through the relay.
 
@@ -128,7 +128,7 @@ Both apps use the same rules (`Handoff` in `Backend/link/handoff.py` and `core/l
 The receiver runs the text with origin `remote`, its own safety rules (no deleting by voice) and its own lock-screen policy.
 Each device has a switch "Let <peer> control this device" (on after pairing) and may refuse.
 
-## 9. Relay (JARVIS-Relay)
+## 9. Relay (JARVIS-Server)
 
 ```
 C → relay  {"r":"join","room":"<hex32>","dev":"<hex16>","kind":"desktop","token":"<optional>"}
@@ -141,7 +141,47 @@ relay → C  {"r":"peer","state":"online"|"offline","dev":"<hex16>"}
   connection with the same `dev` replaces the old one). The inner protocol starts at §5 (auth) when both are online.
 * `RELAY_TOKEN` (optional) must match `token`. Rooms are forgotten when empty. Nothing is stored.
 
-## 10. Limits and honesty
+## 10. Location
+
+Inside `sec` frames:
+
+```
+tool  {"t":"tool","id":…,"tool":"location","args":{"fresh":true}}
+      -> tool_result {"ok":true,"lat":12.97,"lon":77.59,"acc":12,"at":<ms>,"src":"phone"|"windows"|"ip","text":"…"}
+loc   {"t":"loc","lat":…,"lon":…,"acc":…,"at":<ms>,"until":<ms>}      live updates while the phone shares with the PC
+```
+
+The phone answers `location` only while location is on. When it is off, JARVIS Android shows the system's location panel (Android
+does not let an app switch location on by itself) and answers `{"ok":false,"text":"Location is off on the phone…"}`.
+
+**Live location groups** (2–20 people, through JARVIS-Server, end-to-end encrypted; vectors in `docs/tests/location-vectors.json`):
+
+* Invite code: 12 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, shown as `XXXX-XXXX-XXXX`. It is the only secret.
+* `PBKDF2-HMAC-SHA256(code, "JARVIS-LOC1", 120000, 48 bytes)`: `gid = hex(bytes 0..15)`, `key = bytes 16..47`.
+* `member = hex(SHA-256(deviceId + "|" + gid))[0:16]`.
+* `blob = base64(nonce12 || AES-256-GCM(key, nonce, {"n":name,"lat","lon","acc","at","src","until"}, aad = gid))`.
+* `POST /api/loc/<gid> {member, blob, ttl}` (ttl 60…86400 s), `GET /api/loc/<gid>`, `DELETE /api/loc/<gid>/<member>`.
+  The server keeps blobs in memory until `ttl` and never sees names or positions.
+
+## 11. Walls with Ear (live microphone)
+
+```
+listener → source  {"t":"ear_start","sid":"<hex8>","rate":16000,"codec":"ulaw"}
+source → listener  {"t":"ear_state","sid","state":"live"|"denied"|"ended","why":"…"}
+source → listener  {"t":"ear_audio","sid","seq":n,"d":"<base64 of 1600 mu-law bytes = 100 ms>"}
+listener → source  {"t":"ear_ping","sid"}            every 5 s; the source stops after 20 s without one
+either             {"t":"ear_stop","sid"}
+```
+
+* Audio: 16 kHz mono 16-bit PCM → G.711 mu-law (Sun reference; vectors in `docs/tests/ear-vectors.json`), ~21 kB/s after base64.
+  It travels in the normal AES-GCM frames, so the relay cannot hear it.
+* The **source decides**: setting `EarAllow` = `ask` (default: an on-screen prompt that must be accepted within 20 s), `allow`, or `off`.
+  It always shows that its microphone is live (Android: the foreground-service notification of type `microphone`; PC: island, notification,
+  tray). Maximum duration `EarMaxMinutes` (60).
+* Android can start its microphone only while JARVIS is visible or already running a foreground service; when it can't, it answers
+  `denied` with the reason ("open JARVIS on the phone once"), rather than failing silently.
+
+## 12. Limits and honesty
 
 * Pairing over the relay is not supported (by design, see top).
 * Phone → PC clipboard needs a user action on Android 10+ (share sheet, the "Send clipboard to PC" tile or the button in the

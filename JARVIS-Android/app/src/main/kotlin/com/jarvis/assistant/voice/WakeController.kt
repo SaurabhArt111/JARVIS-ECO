@@ -17,7 +17,6 @@ import com.jarvis.core.wake.WakeDetection
 import com.jarvis.core.wake.WakeEngineChooser
 import com.jarvis.core.wake.WakeStats
 import com.jarvis.core.wake.WakeWordEngine
-import com.jarvis.core.wake.NeuralWakeEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +49,7 @@ class WakeController(
     context: Context,
     private val settings: Settings,
     private val permissions: PermissionChecker,
-    private val models: WakeModelStore,
+    private val models: VoicePackStore,
     private val log: JarvisLog = JarvisLog.None,
     private val onWake: (WakeEvent) -> Unit,
 ) {
@@ -67,7 +66,7 @@ class WakeController(
     private var wanted = false
     private var generation = 0
     private var backend = WakeBackend.NONE
-    @Volatile private var neural: NeuralWakeEngine? = null
+    @Volatile private var neural: WakeWordEngine? = null
     private var speech: SpeechWakeEngine? = null
     private val pauseReasons = linkedSetOf<String>()
     private var silenced = false
@@ -78,7 +77,7 @@ class WakeController(
     fun invalidateModels() { modelsVerified = null }
 
     /** Counters of the neural engine for the diagnostics screen (null when another engine runs). */
-    fun stats(): WakeStats? = neural?.stats
+    fun stats(): WakeStats? = null      // the sherpa keyword spotter keeps no per-frame counters
 
     // ------------------------------------------------------------------------------------------------ public API (main thread)
     fun start() {
@@ -155,7 +154,7 @@ class WakeController(
         _status.value = WakeStatus.Starting
         val gen = ++generation
         worker.execute {
-            val engine = try { OpenWakeWordEngine.create(models, settings) } catch (e: Throwable) {
+            val engine: WakeWordEngine = try { SherpaWakeEngine.create(models) ?: throw IllegalStateException("the voice engine isn't installed") } catch (e: Throwable) {
                 log.w("Wake", "could not load the wake word models (${e.javaClass.simpleName})")
                 main.post { if (gen == generation) { modelsVerified = null; fail("The wake word models couldn't be loaded (${e.javaClass.simpleName}). Try removing and downloading them again.") } }
                 return@execute

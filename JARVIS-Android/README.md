@@ -8,9 +8,32 @@ assistant gesture ("Jarvis Air").
 > It has **never been built with Gradle** and **never run on a device**. What *has* been checked is listed under [Verification](#verification). Treat the first Android Studio build as the real
 > first build: fix-ups (a dependency version, a lint error) are possible. `docs/FEATURE_STATUS.md` says, feature by feature, what is tested, compiled only, or unverified.
 
+## New in 0.3.0: Jarvis voice, Walls with Ear, live location, rotation
+* **Jarvis' own voice on the phone** (`voice/SherpaVoice.kt`, sherpa-onnx in C++ through JNI): "Hey Jarvis" keyword spotter, Moonshine offline
+  recognition and the Piper "Alan" voice, the same as on the PC. It replaces the ONNX Runtime openWakeWord engine. The voice pack (≈190 MB) downloads on
+  Wi-Fi by itself, or from Settings › Wake word › *Jarvis voice pack*. Android's recogniser and TTS stay as the fallback (other languages: Settings ›
+  Speech recognition = Android). The packs are `.tar.bz2`; `core/util/BZip2.kt` unpacks them on the phone.
+* **Walls with Ear** (`link/Ear.kt`): hear the PC's microphone here ("listen to my PC"), or let the PC hear this phone ("turn on my phone's mic and play it
+  on the PC"). Settings › PC link › Walls with Ear: ask (a notification with Allow / Deny) / allow / off. Streaming runs in a foreground service of type
+  microphone, so its notification is always visible.
+* **Location**: "where am I", nearby places ("best pizza within 3 km"), "where is my PC", and **live location** groups like WhatsApp (PC link › Live
+  location; end-to-end encrypted through JARVIS-Server; a `location` foreground service while sharing). If location is off, JARVIS opens the switch, since
+  Android doesn't let apps turn it on.
+* **WhatsApp voice / video calls** after a confirmation ("WhatsApp video call Rahul"), through the contact's WhatsApp call entry.
+* **Follow-ups / multi-step** shared with the PC: "find the best songs of Alan Walker and play the 4th", "call him", "send it to her".
+* **Split screen / floating window**: "open YouTube in split screen", "open Calculator in a floating window". Freeform windows only on phones that
+  support them; otherwise JARVIS uses split screen and says so.
+* **Rotation**: landscape layouts (the tabs become a side rail). The **island stays at the camera** (or your chosen spot) when the screen turns:
+  a slim pill on that edge that opens upright beside it (Settings › Island › *Stay at the camera*).
+* **Gesture bar fix**: the tab bar no longer sits under the gesture handle on phones that report a zero navigation-bar inset (HyperOS/MIUI).
+* **Crashes**: the record and a report are saved, and the wake word, PC link and island restart through the alarm service (at most 3 times in
+  10 minutes). Reports go to your JARVIS Server's admin panel (PC link › Problems and crashes, including *Report a problem*).
+* **Build**: the first build downloads the sherpa-onnx native libraries (Gradle task `fetchSherpaLibs`, v1.13.8, ~46 MB, into `app/build/sherpa`).
+  APKs are split per ABI (arm64-v8a, armeabi-v7a, x86_64) plus a universal APK. The `onnxruntime-android` dependency is gone.
+
 ## New in 0.2.0: PC link, Brain, Home, more AI
 * **PC link** (Settings › PC link, or the PC card on Home): pair with JARVIS Desktop using the 6-digit PIN it shows (same Wi-Fi). The phone then keeps
-  a foreground service of type `connectedDevice` connected to the PC: **directly on the same Wi-Fi**, through your **JARVIS Relay** elsewhere, and
+  a foreground service of type `connectedDevice` connected to the PC: **directly on the same Wi-Fi**, through your **JARVIS Server** elsewhere, and
   back to direct automatically. Requests that only the PC can do ("snap Chrome left", "type …", "lock my laptop", "… on my PC") are handed over. The
   PC hands over calls, texts, find-my-phone, the torch and "… on my phone". Clipboard, files (`Download/JARVIS`), contacts and status are shared, and
   notifications too if you opt in. You also get a **"Send to PC"** share target and a **"Clipboard to PC"** Quick Settings tile. Everything is end-to-end
@@ -79,21 +102,23 @@ not added to the AI prompt unless a tool result is needed to answer. Speech reco
 What was actually run, in this sandbox:
 | Check | Command | Result when last run |
 |---|---|---|
-| JVM unit tests of `:core` (routing, agent, tools, time, organizer, AI gateway with fake HTTP, safety, lock policy, notification rules, island geometry/state, wake pipeline, storage names) | `tools/offline-verify/build_core.sh` (stand-in for `./gradlew :core:test`) | **699 tests pass** with a plain JUnit runner. Gradle itself was not run |
+| JVM unit tests of `:core` (routing, agent, tools, time, organizer, AI gateway with fake HTTP, safety, lock policy, notification rules, island geometry/state incl. rotation, follow-ups, bzip2/tar, live-location crypto, mu-law, link, Brain, storage names) | `tools/offline-verify/build_core.sh` (stand-in for `./gradlew :core:test`) | **729 tests pass** with a plain JUnit runner. Gradle itself was not run |
 | Android code compiles against the real SDK API | `tools/offline-verify/build_app.sh` (core + app against `android.jar` API 36, stub `R`) | **passes**, then resource and manifest cross-checks (`check_res.py`) pass |
 | SQL schema and 38 queries on real SQLite | `tools/offline-verify/check_sql.py app/src/main/kotlin/com/jarvis/assistant/data/Sql.kt` | **passes** |
 | Instrumented tests compile | `tools/offline-verify/build_android_tests.sh` | **compiles** (androidx test stubbed); never executed |
-| Wake pipeline equals the reference openWakeWord | golden fixture from `tools/wake-models/make_golden.py` | model inputs identical (worst diff 0.0 over 315,936 values) |
+| Voice models (wake word, recognition, voice) | run on the PC side with the same models (`JARVIS-Desktop/tests/test_voice_sherpa.py`); the Kotlin bindings are type-checked against `android.jar` | the native engine itself was not run on Android here |
 
 The offline scripts need local JDK/Kotlin jars and the AOSP `android.jar` and are provided for transparency; on your machine use Gradle.
 
 **Not verified (needs a device, Gradle or credentials):** the Gradle/AGP build itself; any UI rendering; alarms, notifications, TTS, contacts, MediaStore, overlay, lock-screen, assistant-gesture and foreground-service behaviour on real phones and OEM skins;
-the real ONNX Runtime API (compiled only against stubs); wake-word accuracy, latency and battery; live provider calls; the instrumented tests.
+the sherpa-onnx native library on a phone (the Kotlin bindings are compiled, the .so files come from the official release); wake-word accuracy, latency and battery; Walls with Ear and live location on real networks; live provider calls; the instrumented tests.
 
 ## Known limits (also in the docs)
 * Android 12+/14+ block starting foreground services (and microphone services after boot) from the background: listening is started from the visible app and, after a reboot, from a "tap to resume" notification.
 * OEM battery managers can kill the listening service; nothing in code can prevent that.
-* Neural wake phrase is fixed to "hey jarvis"; custom wake words need the speech engine, which costs battery and may beep.
+* The offline wake word listens for "Hey Jarvis", "OK Jarvis", "Hi Jarvis" and "Jarvis"; other names need the Android speech engine (more battery, may beep).
+* Walls with Ear can start the phone's microphone only while JARVIS is visible or right after you tap its notification (Android rule); otherwise the PC is told why.
+* Android never lets an app switch location on silently: JARVIS opens the switch (or posts a notification that does).
 * Google Play: the island's `specialUse` foreground service, microphone foreground service, `SYSTEM_ALERT_WINDOW`, full-screen intents, the notification listener and the accessibility service each need a Play Console declaration/justification.
 * After an uninstall/reinstall, scoped storage lets the user see old `Documents/JARVIS` files but the new install cannot list or modify them.
 * "Cancel reminder" marks it cancelled in JARVIS's own data; alarms handed to the Clock app are never reported as verified (Android gives no read-back).

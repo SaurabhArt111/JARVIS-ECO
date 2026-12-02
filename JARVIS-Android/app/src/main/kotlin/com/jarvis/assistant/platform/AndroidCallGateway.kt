@@ -37,6 +37,38 @@ class AndroidCallGateway(
     override fun call(number: String, displayName: String): ActionResult = call(number, displayName, false)
 
     /**
+     * WhatsApp voice / video call: WhatsApp adds "Voice call" / "Video call" entries to each contact it knows (ContactsContract data rows with its own mime
+     * types). Opening that entry starts the call in WhatsApp. When the contact has no WhatsApp entry, the chat is opened instead (the user taps the call icon).
+     */
+    override fun whatsappCall(number: String, displayName: String, video: Boolean): ActionResult {
+        val pkgs = listOf("com.whatsapp", "com.whatsapp.w4b").filter { p -> try { ctx.packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false } }
+        if (pkgs.isEmpty()) return ActionResult.fail("WhatsApp isn't installed on this phone.")
+        val digits = number.filter { it.isDigit() }
+        if (digits.length < 6) return ActionResult.fail("I need a phone number for $displayName to call on WhatsApp.")
+        val tail = digits.takeLast(10)
+        val mime = if (video) "vnd.android.cursor.item/vnd.com.whatsapp.video.call" else "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+        if (granted(Manifest.permission.READ_CONTACTS)) {
+            try {
+                ctx.contentResolver.query(android.provider.ContactsContract.Data.CONTENT_URI, arrayOf(android.provider.ContactsContract.Data._ID, android.provider.ContactsContract.Data.DATA1, android.provider.ContactsContract.Data.DATA3),
+                    "${android.provider.ContactsContract.Data.MIMETYPE} = ?", arrayOf(mime), null)?.use { cur ->
+                    while (cur.moveToNext()) {
+                        val d1 = (cur.getString(1) ?: "").filter { it.isDigit() }
+                        if (d1.isNotEmpty() && d1.endsWith(tail)) {
+                            val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.contacts/data/${cur.getLong(0)}"), mime)
+                                .setPackage(pkgs.first()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val r = starter.start(i, "WhatsApp", "Started a WhatsApp ${if (video) "video" else "voice"} call to $displayName.")
+                            if (r.ok) return r
+                        }
+                    }
+                }
+            } catch (e: Exception) { log.w("Calls", "WhatsApp call lookup failed (${e.javaClass.simpleName})") }
+        }
+        val chat = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).setPackage(pkgs.first()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val r = starter.start(chat, "WhatsApp", "Opened your WhatsApp chat with $displayName. Tap the ${if (video) "video" else "phone"} icon at the top to call - WhatsApp has no call entry for this contact on this phone.")
+        return if (r.ok) r.copy(verified = false) else ActionResult.fail("I couldn't open WhatsApp.")
+    }
+
+    /**
      * [speaker] asks Android to start the call on the loudspeaker: through the documented extra EXTRA_START_CALL_WITH_SPEAKERPHONE, and, because some phone makers' dialers
      * ignore it, by switching the speaker on once the call is really connected (the audio mode becomes IN_CALL). Neither is confirmed back by Android, so the result says "asked".
      */

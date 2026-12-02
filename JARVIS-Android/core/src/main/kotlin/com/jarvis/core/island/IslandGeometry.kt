@@ -35,7 +35,9 @@ enum class IslandAnchor { LEFT, CENTER, RIGHT }
 enum class IslandSource { CUTOUT, SETTING, FALLBACK }
 
 /** The user's choices from Settings (position, offsets in dp, size in percent). */
-data class IslandConfig(val position: IslandPosition = IslandPosition.AUTO, val offsetXdp: Float = 0f, val offsetYdp: Float = 0f, val sizePercent: Int = 100)
+data class IslandConfig(val position: IslandPosition = IslandPosition.AUTO, val offsetXdp: Float = 0f, val offsetYdp: Float = 0f, val sizePercent: Int = 100,
+                        /** Keep the island where it physically is (at the camera / where the user put it) when the screen rotates. */
+                        val followDevice: Boolean = true)
 
 data class IslandInputs(
     /** Size of the window the island lives in (current window bounds, so folding and split-screen are handled). */
@@ -85,7 +87,75 @@ object IslandGeometry {
     private const val CENTER_BAND = 0.12f      // cutout centre within 12 % of the middle of the screen counts as "centred"
     private const val MIN_TOUCH_DP = 48f
 
-    fun place(i: IslandInputs): IslandPlacement {
+    fun place(i: IslandInputs): IslandPlacement =
+        if (i.config.followDevice && i.rotation in 1..3 && i.displayWidth > 0 && i.displayHeight > 0) placeFollowingDevice(i) else placeUpright(i)
+
+    /**
+     * Rotated screen: work out the placement in the phone's natural (portrait) orientation - where the camera and the user's chosen spot really are - and turn
+     * it with the screen, so the island stays at the same physical place: in landscape it is a vertical pill on the camera's edge. When it opens, the card
+     * appears upright beside it (readable), and shrinks back into the pill.
+     */
+    private fun placeFollowingDevice(i: IslandInputs): IslandPlacement {
+        val r = i.rotation
+        val w = i.displayWidth; val h = i.displayHeight
+        val w0 = if (r == 2) w else h                   // natural width / height
+        val h0 = if (r == 2) h else w
+        val toNat: (RectPx) -> RectPx = { c ->
+            when (r) {
+                1 -> RectPx(w0 - c.bottom, c.left, w0 - c.top, c.right)
+                3 -> RectPx(c.top, h0 - c.right, c.bottom, h0 - c.left)
+                else -> RectPx(w0 - c.right, h0 - c.bottom, w0 - c.left, h0 - c.top)
+            }
+        }
+        val fromNat: (RectPx) -> RectPx = { n ->
+            when (r) {
+                1 -> RectPx(n.top, w0 - n.right, n.bottom, w0 - n.left)
+                3 -> RectPx(h0 - n.bottom, n.left, h0 - n.top, n.right)
+                else -> RectPx(w0 - n.right, h0 - n.bottom, w0 - n.left, h0 - n.top)
+            }
+        }
+        val si = i.safeInsets
+        val natIns = when (r) {
+            1 -> InsetsPx(left = si.bottom, top = si.left, right = si.top, bottom = si.right)
+            3 -> InsetsPx(left = si.top, top = si.right, right = si.bottom, bottom = si.left)
+            else -> InsetsPx(left = si.right, top = si.bottom, right = si.left, bottom = si.top)
+        }
+        val nat = placeUpright(i.copy(displayWidth = w0, displayHeight = h0, rotation = 0, statusBarHeight = natIns.top, safeInsets = natIns,
+            cutouts = i.cutouts.map(toNat), expanded = false))
+        val d = if (i.density.isFinite() && i.density > 0f) i.density else 1f
+        fun dp(v: Float) = (v * d).roundToInt()
+        val pill = fromNat(nat.bounds)
+        val keep = nat.keepOut.map(fromNat)
+        val anchor = when (r) { 1 -> IslandAnchor.LEFT; 3 -> IslandAnchor.RIGHT; else -> IslandAnchor.CENTER }
+        val why = nat.reason + "; kept at the same physical place after rotating the screen"
+        if (!i.expanded) return IslandPlacement(pill.left, pill.top, pill.width, pill.height, anchor, nat.source, why, hitRect(pill, dp(MIN_TOUCH_DP), w, h), keep)
+
+        val margin = dp(8f); val gap = dp(6f)
+        val scale = i.config.sizePercent.coerceIn(60, 160) / 100f
+        val minX = si.left + margin; val maxR = w - si.right - margin
+        val minY = si.top + margin; val maxB = h - si.bottom - margin
+        val ew = min(dp(i.expandedSize.width * scale), max(maxR - minX, 1))
+        val eh = min(dp(i.expandedSize.height * scale), max(maxB - minY, 1))
+        val (ex, ey) = when (r) {
+            1 -> (pill.right + gap) to (pill.centerY - eh / 2f).roundToInt()
+            3 -> (pill.left - gap - ew) to (pill.centerY - eh / 2f).roundToInt()
+            else -> (pill.centerX - ew / 2f).roundToInt() to (pill.top - gap - eh)
+        }
+        val x = clampRange(ex, minX, maxR - ew); val y = clampRange(ey, minY, maxB - eh)
+        val card = RectPx(x, y, x + ew, y + eh)
+        val clipped = i.cutouts.mapNotNull { clip(it, w, h) }
+        return IslandPlacement(x, y, ew, eh, anchor, nat.source, "$why; opened beside it", hitRect(card, dp(MIN_TOUCH_DP), w, h), keepOutFor(card, clipped, gap))
+    }
+
+    /** A drag on the rotated screen, turned into the natural orientation (where offsets are stored). */
+    fun toNaturalDelta(rotation: Int, dx: Int, dy: Int): Pair<Int, Int> = when (rotation) {
+        1 -> -dy to dx
+        2 -> -dx to -dy
+        3 -> dy to -dx
+        else -> dx to dy
+    }
+
+    private fun placeUpright(i: IslandInputs): IslandPlacement {
         val d = if (i.density.isFinite() && i.density > 0f) i.density else 1f
         fun dp(v: Float) = (v * d).roundToInt()
         val w = i.displayWidth

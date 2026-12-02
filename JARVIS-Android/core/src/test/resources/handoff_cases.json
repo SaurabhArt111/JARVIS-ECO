@@ -1,42 +1,293 @@
 {
-  "_about": "Command handover rules (docs/LINK_PROTOCOL.md §8). Run by JARVIS-Desktop/tests/test_link.py and the Android HandoffTest. target: local | phone | pc. out: the text that runs there (null = unchanged). tool: a direct tool instead of text.",
-  "cases": [
-    {"here": "desktop", "text": "call Mom", "target": "phone", "out": "call Mom"},
-    {"here": "desktop", "text": "please call rahul sharma", "target": "phone", "out": null},
-    {"here": "desktop", "text": "call Rahul on zoom", "target": "local", "out": null},
-    {"here": "desktop", "text": "start a google meet call", "target": "local", "out": null},
-    {"here": "desktop", "text": "dial 9876543210", "target": "phone", "out": null},
-    {"here": "desktop", "text": "send an sms to Priya saying I'm late", "target": "phone", "out": null},
-    {"here": "desktop", "text": "text Priya I'm on my way", "target": "phone", "out": null},
-    {"here": "desktop", "text": "send a whatsapp message to Priya saying hi", "target": "local", "out": null},
-    {"here": "desktop", "text": "answer the call", "target": "phone", "out": null},
-    {"here": "desktop", "text": "hang up", "target": "phone", "out": null},
-    {"here": "desktop", "text": "where is my phone", "target": "phone", "tool": "ring"},
-    {"here": "desktop", "text": "ring my phone", "target": "phone", "tool": "ring"},
-    {"here": "desktop", "text": "turn on the flashlight", "target": "phone", "out": null},
-    {"here": "desktop", "text": "read my notifications", "target": "phone", "out": null},
-    {"here": "desktop", "text": "what's my phone battery", "target": "phone", "out": null},
-    {"here": "desktop", "text": "open youtube on my phone", "target": "phone", "out": "open youtube"},
-    {"here": "desktop", "text": "on my mobile, set an alarm for 6 am", "target": "phone", "out": "set an alarm for 6 am"},
-    {"here": "desktop", "text": "open chrome on my pc", "target": "local", "out": "open chrome"},
-    {"here": "desktop", "text": "open youtube", "target": "local", "out": null},
-    {"here": "desktop", "text": "lock my pc", "target": "local", "out": null},
-    {"here": "desktop", "text": "set volume to 40", "target": "local", "out": null},
-    {"here": "android", "text": "snap chrome to the left", "target": "pc", "out": null},
-    {"here": "android", "text": "put chrome and edge side by side", "target": "pc", "out": null},
-    {"here": "android", "text": "minimise spotify", "target": "pc", "out": null},
-    {"here": "android", "text": "move vlc to the second monitor", "target": "pc", "out": null},
-    {"here": "android", "text": "type hello world", "target": "pc", "out": null},
-    {"here": "android", "text": "press ctrl+s", "target": "pc", "out": null},
-    {"here": "android", "text": "lock my laptop", "target": "pc", "out": null},
-    {"here": "android", "text": "shut down the computer", "target": "pc", "out": null},
-    {"here": "android", "text": "close notepad", "target": "pc", "out": null},
-    {"here": "android", "text": "what's my pc's cpu usage", "target": "pc", "out": null},
-    {"here": "android", "text": "open vs code on my computer", "target": "pc", "out": "open vs code"},
-    {"here": "android", "text": "on my pc play lofi on youtube", "target": "pc", "out": "play lofi on youtube"},
-    {"here": "android", "text": "call Mom", "target": "local", "out": null},
-    {"here": "android", "text": "open youtube on my phone", "target": "local", "out": "open youtube"},
-    {"here": "android", "text": "set a timer for 5 minutes", "target": "local", "out": null},
-    {"here": "android", "text": "turn on the flashlight", "target": "local", "out": null}
-  ]
+ "_about": "Command handover rules (docs/LINK_PROTOCOL.md \u00a78). Run by JARVIS-Desktop/tests/test_link.py and the Android HandoffTest. target: local | phone | pc. out: the text that runs there (null = unchanged). tool: a direct tool instead of text.",
+ "cases": [
+  {
+   "here": "desktop",
+   "text": "call Mom",
+   "target": "phone",
+   "out": "call Mom"
+  },
+  {
+   "here": "desktop",
+   "text": "please call rahul sharma",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "call Rahul on zoom",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "start a google meet call",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "dial 9876543210",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "send an sms to Priya saying I'm late",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "text Priya I'm on my way",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "send a whatsapp message to Priya saying hi",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "answer the call",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "hang up",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "where is my phone",
+   "target": "phone",
+   "tool": "ring"
+  },
+  {
+   "here": "desktop",
+   "text": "ring my phone",
+   "target": "phone",
+   "tool": "ring"
+  },
+  {
+   "here": "desktop",
+   "text": "turn on the flashlight",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "read my notifications",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "what's my phone battery",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "open youtube on my phone",
+   "target": "phone",
+   "out": "open youtube"
+  },
+  {
+   "here": "desktop",
+   "text": "on my mobile, set an alarm for 6 am",
+   "target": "phone",
+   "out": "set an alarm for 6 am"
+  },
+  {
+   "here": "desktop",
+   "text": "open chrome on my pc",
+   "target": "local",
+   "out": "open chrome"
+  },
+  {
+   "here": "desktop",
+   "text": "open youtube",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "lock my pc",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "set volume to 40",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "snap chrome to the left",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "put chrome and edge side by side",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "minimise spotify",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "move vlc to the second monitor",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "type hello world",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "press ctrl+s",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "lock my laptop",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "shut down the computer",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "close notepad",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "what's my pc's cpu usage",
+   "target": "pc",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "open vs code on my computer",
+   "target": "pc",
+   "out": "open vs code"
+  },
+  {
+   "here": "android",
+   "text": "on my pc play lofi on youtube",
+   "target": "pc",
+   "out": "play lofi on youtube"
+  },
+  {
+   "here": "android",
+   "text": "call Mom",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "open youtube on my phone",
+   "target": "local",
+   "out": "open youtube"
+  },
+  {
+   "here": "android",
+   "text": "set a timer for 5 minutes",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "turn on the flashlight",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "make a call to Rahul",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "can you call mom",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "please make a phone call to akshat college",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "give Priya a call",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "whatsapp video call Priya",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "video call Rahul on whatsapp",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "call Rahul on WhatsApp",
+   "target": "phone",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "make a call to the team on zoom",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "desktop",
+   "text": "do a youtube search in phone",
+   "target": "phone",
+   "out": "do a youtube search"
+  },
+  {
+   "here": "desktop",
+   "text": "hi",
+   "target": "local",
+   "out": null
+  },
+  {
+   "here": "android",
+   "text": "make a call to Rahul",
+   "target": "local",
+   "out": null
+  }
+ ]
 }

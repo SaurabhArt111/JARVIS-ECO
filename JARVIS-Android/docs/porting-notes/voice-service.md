@@ -1,28 +1,31 @@
-# Porting notes: wake word, audio, speech (`Backend/Wake.py`, `Audio.py`, `Ducking.py`, `TextToSpeech.py`)
+# Porting notes: wake word, audio, speech (`Backend/voice/Sherpa.py`, `Wake.py`, `Audio.py`, `TextToSpeech.py`)
 
-| Python | Android |
+Since 0.3.0 both apps use the **same C++ voice engine** (sherpa-onnx 1.13.x with its bundled ONNX Runtime) and the **same models**.
+
+| Python (PC) | Android |
 |---|---|
+| `Sherpa.Kws` (keyword spotter, "Hey Jarvis") | `app/voice/SherpaVoice.kt` › `SherpaWakeEngine` (implements `core/wake/WakeWordEngine`) |
+| `Sherpa.transcribe` (Moonshine tiny / base) | `SherpaListener` (own `AudioRecord` loop with an energy endpointer, then one decode) used by `VoiceInput` when the pack is installed |
+| `Sherpa.synth` (Piper "Alan") + edge-tts fallback | `JarvisSpeaker` (AudioTrack, float PCM) + `platform/AndroidSpeaker` fallback |
+| `Components` (downloads, `.tar.bz2` unpacking) | `VoicePackStore` + `core/util/BZip2.kt` / `Tar` (pure Kotlin, tested against Python's bz2 and the real pack) |
 | `Wake.extract_command`, `is_dangling` | `core/wake/WakeText.kt` (JVM-tested) |
-| `Wake.Porcupine` (Picovoice, needs an access key and licence) | **Dropped.** A vendor key/licence cannot be shipped in an open project |
-| `Wake.OpenWakeWord` (Python, onnxruntime) | `core/wake/OpenWakeWordPipeline.kt` (pure Kotlin streaming feature extraction and prediction logic) + `app/voice/OrtNeuralRunner.kt` (the only file that touches ONNX Runtime) + `OpenWakeWordEngine` |
-| `Wake.make_engine` | `core/wake/WakeWordEngine.kt` + `app/voice/WakeController` (engine selection: openWakeWord, speech, auto, off; restart back-off; pause for calls / user / command) |
-| `Audio.AudioHub`, `_PyAudioSource` (PortAudio, VAD) | `app/voice/AudioCapture` (`AudioRecord` 16 kHz mono, silenced-microphone detection) + `core/wake/EnergyVad` |
-| `Audio.transcribe` | `app/voice/VoiceInput` (Android `SpeechRecognizer`; optional on-device only) |
-| `Ducking.py` | audio focus in `platform/AndroidSpeaker` |
-| `TextToSpeech.py` | `platform/AndroidSpeaker` (system TextToSpeech) |
+| `Wake.make_engine` (Jarvis KWS → Porcupine → OpenWakeWord → speech) | `app/voice/WakeController` (Jarvis KWS → Android speech → off; restart back-off; pause for calls / user / command) |
+| `Audio.AudioHub` | `app/voice/AudioCapture` (16 kHz mono, silenced-microphone detection) |
 | background thread | foreground service `AssistantForegroundService` (type microphone, visible notification) |
 
+Keyword tokens: the spotter needs the keywords as BPE tokens of its `bpe.model`. They were computed once (`▁HE Y ▁JA R VI S` etc.) and are a constant
+table in both apps, so neither needs sentencepiece at run time.
+
 ## What was verified
-* **Pipeline equivalence.** `tools/wake-models/make_golden.py` runs the reference openWakeWord (0.6.0) on seeded synthetic audio and records every call to its three ONNX models. The Kotlin test
-  `OpenWakeWordGoldenTest` feeds the same audio and checks that the pipeline builds **the same neural inputs** (315,936 values compared across two scenarios, worst absolute difference 0.0) and
-  reproduces the per-feed scores when the models are replaced by the recorded answers.
-* Debounce, VAD, sensitivity profiles, restart back-off, wake-text parsing: JVM unit tests.
+* On the PC side (same models): Piper speaks "Hey Jarvis, play the fourth song by Alan Walker" → the keyword spotter fires on "hey_jarvis" and stays quiet
+  on ordinary speech → Moonshine returns the command text (`JARVIS-Desktop/tests/test_voice_sherpa.py`, needs the models).
+* On Android: the vendored Kotlin bindings (`com.k2fsa.sherpa.onnx`, unchanged from v1.13.8) and everything using them compile against API 36;
+  bzip2/tar unpacking is unit-tested, including against the real 20 MB keyword pack.
 
 ## What was not verified
-* **Real detection.** The synthetic audio contains no spoken wake word (scores stay near 0.007). False accepts / rejects, latency and battery use on real phones are unmeasured.
-* **ONNX Runtime on Android.** `OrtNeuralRunner` was compiled against hand-written stubs of the ORT classes (Maven Central is not reachable here). A real Gradle build will resolve the real library;
-  a signature mismatch, if any, would show as a compile error there. ORT numerics were not exercised (the golden test replaces the networks).
-* Background behaviour on real devices (Doze, OEM killers, silenced microphone, speech recogniser from a foreground service with the screen off).
+* The native library on a real phone (the `.so` files come from the official release via the `fetchSherpaLibs` Gradle task), detection accuracy, latency
+  and battery use on real devices, and background behaviour (Doze, OEM killers).
 
-## Licence
-The openWakeWord **models** are CC BY-NC-SA 4.0 (non-commercial) and are not bundled; they are downloaded by the user in-app with pinned SHA-256 checks. The openWakeWord code is Apache-2.0.
+## Licences
+sherpa-onnx: Apache-2.0. Keyword spotter (icefall / GigaSpeech): Apache-2.0. Moonshine: MIT. Piper voices: see each voice's MODEL_CARD (Alan: CC BY 4.0
+style terms). Models are downloaded by the app, not bundled.

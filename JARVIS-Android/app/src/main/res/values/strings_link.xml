@@ -81,7 +81,7 @@
     <string name="link_direct">Direct connection on this network</string>
     <string name="link_direct_sub">Talk to the PC straight over Wi-Fi (fast, works without internet). Off = always use the relay (for testing).</string>
     <string name="link_relay">Relay address</string>
-    <string name="link_relay_sub">Your JARVIS Relay, e.g. wss://relay.example.com/ws. Used only when the PC isn\'t on this network.</string>
+    <string name="link_relay_sub">Your JARVIS Server, e.g. wss://relay.example.com/ws. Used only when the PC isn\'t on this network.</string>
     <string name="link_relay_found">Found on this network: %1$s</string>
     <string name="link_relay_token">Relay token</string>
     <string name="link_manual">PC address (optional)</string>
@@ -156,4 +156,9 @@
     <string name="ai_preferred_cloud">Preferred cloud</string>
     <string name="ai_preferred_cloud_sub">Which cloud answers first.</string>
     <string name="ai_model_of">%1$s model</string>
+    <!-- restricted settings (Android 13+, sideloaded apps) -->
+    <string name="perm_restricted_hint">If the switch is greyed out and Android says “Restricted setting”: open JARVIS\'s App info, tap ⋮ (top right) › “Allow restricted settings”, confirm, then come back and switch it on.</string>
+    <string name="perm_restricted_open">Open App info</string>
+    <string name="link_test">Test connection</string>
+    <string name="link_background_hint">Xiaomi / Redmi / POCO, Oppo, Vivo and others stop background apps: allow JARVIS “Autostart” and set its battery saver to “No restrictions” in App info, or the PC disconnects when the screen is off.</string>
 </resources>

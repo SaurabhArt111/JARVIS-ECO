@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- island -->
+    <string name="ui_island_follow">Stay at the camera when the screen turns</string>
+    <string name="ui_island_follow_sub">In landscape the island keeps its physical place (a slim pill on the camera\'s edge) and opens upright beside it. Off = always top centre.</string>
+    <!-- Walls with Ear -->
+    <string name="ear_channel">Walls with Ear</string>
+    <string name="ear_ask_title">Let your PC listen?</string>
+    <string name="ear_ask_text">%1$s wants to hear this phone\'s microphone live.</string>
+    <string name="ear_allow">Allow</string>
+    <string name="ear_deny">Deny</string>
+    <string name="ear_live_title">Your PC is listening</string>
+    <string name="ear_live_text">%1$s hears this phone\'s microphone. Tap Stop to end it.</string>
+    <string name="ear_stop">Stop</string>
+    <!-- location -->
+    <string name="loc_off_title">Turn on location</string>
+    <string name="loc_off_text">JARVIS needs your location for this. Tap to open the switch.</string>
+    <string name="loc_live_title">Sharing your live location</string>
+    <string name="loc_live_text">Group %1$s · tap Stop to end</string>
+    <string name="loc_stop">Stop</string>
+    <!-- Jarvis voice (sherpa-onnx) -->
+    <string name="voice_pack_title">Jarvis voice pack</string>
+    <string name="voice_pack_sub">The same wake word, speech recognition and voice as JARVIS on your PC, running on this phone - fast and offline.</string>
+    <string name="voice_pack_ready">Installed</string>
+    <string name="voice_pack_missing">Not downloaded (%1$d MB)</string>
+    <string name="voice_pack_body">Downloads about %1$s MB once (Wi-Fi recommended): "Hey Jarvis" wake word (17 MB), Moonshine speech recognition (107 MB) and the Piper "Alan" voice (67 MB). Everything runs on the phone; no audio is sent anywhere.</string>
+    <string name="voice_pack_licence">Models from the sherpa-onnx project (Apache 2.0), Moonshine (MIT) and Piper voices (CC BY 4.0 / MIT). Downloaded from GitHub only.</string>
+    <string name="voice_engine">Speech recognition</string>
+    <string name="voice_engine_auto">Jarvis (offline)</string>
+    <string name="voice_engine_system">Android</string>
+    <string name="voice_engine_sub">Jarvis = instant and private once the voice pack is downloaded (English). Android = the phone\'s own recogniser (other languages).</string>
+    <string name="voice_tts">Voice</string>
+    <string name="voice_tts_auto">Jarvis (Alan)</string>
+    <string name="voice_tts_system">Android voice</string>
+    <string name="voice_tts_sub">The Jarvis voice is the same as on your PC.</string>
+    <string name="voice_wake_jarvis">Jarvis (offline)</string>
+    <!-- link screen -->
+    <string name="ear_section">Walls with Ear</string>
+    <string name="ear_section_sub">Hear the other device\'s microphone live, like a one-way call. The device whose microphone is on always shows it.</string>
+    <string name="ear_policy">Let the PC listen to this phone</string>
+    <string name="ear_policy_ask">Ask each time</string>
+    <string name="ear_policy_allow">Allow</string>
+    <string name="ear_policy_sub">Ask = a notification here must be accepted within 20 s. Allow = starts without asking (the notification still shows it is on).</string>
+    <string name="ear_listen_pc">Listen to the PC</string>
+    <string name="ear_stop_listen">Stop listening</string>
+    <string name="ear_listen_pc_sub">Plays the PC\'s microphone on this phone. The PC must allow it.</string>
+    <string name="ear_let_pc">Let the PC hear this phone</string>
+    <string name="ear_let_pc_sub">Asks the PC to start listening to this phone\'s microphone.</string>
+    <string name="loc_section">Live location</string>
+    <string name="loc_section_sub">Share where you are with family or friends for a set time, like WhatsApp live location. End-to-end encrypted through your JARVIS Server.</string>
+    <string name="loc_permission">Allow location</string>
+    <string name="loc_permission_sub">Needed for "where am I", nearby places and live location.</string>
+    <string name="loc_code">Group code</string>
+    <string name="loc_code_sub">Empty = a new group is made when you share. Give the code only to people who should see you.</string>
+    <string name="loc_share_hour">Share my location for 1 hour</string>
+    <string name="loc_stop_sharing">Stop sharing my location</string>
+    <string name="loc_members">Who\'s where</string>
+    <string name="crash_section">Problems and crashes</string>
+    <string name="crash_section_sub">If JARVIS crashes it restarts by itself and keeps a report. Reports go to your JARVIS Server\'s admin panel when a server is set.</string>
+    <string name="crash_send">Send crash reports to my JARVIS Server</string>
+    <string name="crash_send_sub">Error, app version and phone model, with personal text removed. Never chats, contacts or files.</string>
+    <string name="crash_report_problem">Report a problem</string>
+    <string name="crash_report_problem_sub">Tell what went wrong; the recent app log is attached.</string>
+    <string name="crash_report_hint">What happened? What did you expect?</string>
+    <string name="crash_send_now">Send</string>
+    <string name="crash_sent">Thank you - the report was sent.</string>
+    <string name="crash_queued">Saved. It will be sent when your JARVIS Server is reachable (set its address above).</string>
+</resources>

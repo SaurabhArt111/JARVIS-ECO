@@ -82,6 +82,27 @@ class LinkScreen : SettingsPage() {
             dot.setColorFilter(if (now.connected) ui.pal.ok else ui.pal.muted)
         }
 
+        // ---- diagnostics
+        if (peers.isNotEmpty()) {
+            val diag = ui.column(gap = 4)
+            c.addView(ui.card {
+                addView(ui.button(s(R.string.link_test), Ui.Kind.GHOST, "activity") {
+                    diag.removeAllViews(); diag.addView(ui.muted("…", 13f))
+                    viewScope.launch {
+                        val steps = app.link.diagnose()
+                        diag.removeAllViews()
+                        steps.forEach { (ok, text) -> diag.addView(ui.row(8) {
+                            addView(ui.icon(if (ok) "check-circle" else "alert-triangle", 16, if (ok) ui.pal.ok else ui.pal.warn))
+                            addView(ui.text(text, 13.5f), LinearLayout.LayoutParams(0, WRAP, 1f))
+                        }) }
+                    }
+                })
+                addView(diag)
+                addView(ui.muted(s(R.string.link_background_hint), 12.5f))
+                addView(ui.button(s(R.string.perm_restricted_open), Ui.Kind.TEXT) { try { activity.startActivity(app.permissions.appDetailsIntent()) } catch (e: Exception) { } })
+            })
+        }
+
         // ---- the paired PC
         peers.firstOrNull()?.let { pc ->
             c.group(s(R.string.link_pc_section)) {
@@ -137,6 +158,75 @@ class LinkScreen : SettingsPage() {
         st.relays.firstOrNull()?.let { r ->
             if (settings.get(Keys.LINK_RELAY_URL).isBlank()) c.addView(ui.banner(s(R.string.link_relay_found, r), ui.pal.accent, "info", "Use" to { settings.set(Keys.LINK_RELAY_URL, r); app.link.kickNow(); host.rebuild() }))
         }
+        // ---- Walls with Ear
+        c.group(s(R.string.ear_section), s(R.string.ear_section_sub)) {
+            choice(s(R.string.ear_policy), Keys.EAR_ALLOW, listOf("ask" to s(R.string.ear_policy_ask), "allow" to s(R.string.ear_policy_allow), "off" to s(R.string.ui_off)), "ask", s(R.string.ear_policy_sub))
+            val listening = com.jarvis.assistant.link.Ear.sinkSid.isNotEmpty()
+            link(if (listening) s(R.string.ear_stop_listen) else s(R.string.ear_listen_pc), s(R.string.ear_listen_pc_sub), "radio") {
+                viewScope.launch {
+                    val r = app.extras.ear(if (listening) "stop" else "listen")
+                    Dialogs.message(activity, ui, s(R.string.ear_section), r.message)
+                    host.rebuild()
+                }
+            }
+            link(s(R.string.ear_let_pc), s(R.string.ear_let_pc_sub), "mic") {
+                viewScope.launch { val r = app.extras.ear("stream"); Dialogs.message(activity, ui, s(R.string.ear_section), r.message) }
+            }
+        }
+
+        // ---- live location
+        c.group(s(R.string.loc_section), s(R.string.loc_section_sub)) {
+            if (!app.extras.locationPermitted()) link(s(R.string.loc_permission), s(R.string.loc_permission_sub), "map-pin") {
+                activity.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7301)
+            }
+            textRow(s(R.string.loc_code), Keys.LOCATION_GROUP, "7KQ4-M2XP-9RTA", s(R.string.loc_code_sub))
+            val sharing = (settings.get(Keys.LOCATION_SHARE_UNTIL).toLongOrNull() ?: 0L) > System.currentTimeMillis()
+            link(if (sharing) s(R.string.loc_stop_sharing) else s(R.string.loc_share_hour), null, "navigation") {
+                viewScope.launch {
+                    val r = if (sharing) app.extras.stopSharing() else app.extras.shareLocation(60, settings.get(Keys.LOCATION_GROUP))
+                    Dialogs.message(activity, ui, s(R.string.loc_section), r.message); host.rebuild()
+                }
+            }
+            link(s(R.string.loc_members), null, "users") {
+                viewScope.launch {
+                    val (ms, why) = app.extras.groupMembers(settings.get(Keys.LOCATION_GROUP))
+                    if (ms.isEmpty()) Dialogs.message(activity, ui, s(R.string.loc_section), why)
+                    else Dialogs.show(activity, ui) { cc, dismiss ->
+                        cc.addView(ui.title(s(R.string.loc_members), 19f))
+                        ms.forEach { m ->
+                            val lat = m["lat"] as Double; val lon = m["lon"] as Double
+                            cc.addView(ui.button("${m["name"]}${if (m["me"] == true) " (you)" else ""}", Ui.Kind.GHOST, "map-pin") {
+                                activity.startActivityOrToast(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.jarvis.core.link.LocationGroups.mapsLink(lat, lon, "${m["name"]}"))))
+                            })
+                        }
+                        cc.addView(ui.button(s(R.string.ui_dismiss), Ui.Kind.PRIMARY) { dismiss() })
+                    }
+                }
+            }
+        }
+
+        // ---- crash reports
+        c.group(s(R.string.crash_section), s(R.string.crash_section_sub)) {
+            flag(s(R.string.crash_send), s(R.string.crash_send_sub), Keys.CRASH_REPORTS, true)
+            link(s(R.string.crash_report_problem), s(R.string.crash_report_problem_sub), "alert") {
+                val field = EditText(activity).apply { hint = s(R.string.crash_report_hint); minLines = 3 }
+                Dialogs.show(activity, ui) { cc, dismiss ->
+                    cc.addView(ui.title(s(R.string.crash_report_problem), 19f))
+                    cc.addView(field)
+                    cc.addView(ui.button(s(R.string.crash_send_now), Ui.Kind.PRIMARY) {
+                        val note = field.text.toString().trim()
+                        dismiss()
+                        if (note.isEmpty()) return@button
+                        com.jarvis.assistant.data.CrashReporter.queue(activity, "issue", note.lines().first().take(120), logs = com.jarvis.core.util.LogRedactor.redact(app.appLog.readTail(16 * 1024), 16_000), note = note)
+                        viewScope.launch {
+                            val n = withContext(Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, settings.get(Keys.LINK_RELAY_URL), settings.get(Keys.LINK_RELAY_TOKEN).trim(), true) }
+                            Dialogs.message(activity, ui, s(R.string.crash_report_problem), if (n > 0) s(R.string.crash_sent) else s(R.string.crash_queued))
+                        }
+                    })
+                }
+            }
+        }
+
         c.group(s(R.string.link_sharing_section)) {
             flag(s(R.string.link_handoff), s(R.string.link_handoff_sub), Keys.LINK_HANDOFF, true)
             flag(s(R.string.link_clip_to_pc), s(R.string.link_clip_to_pc_sub), Keys.LINK_CLIPBOARD_TO_PC, true)

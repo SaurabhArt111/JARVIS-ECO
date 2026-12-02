@@ -26,7 +26,7 @@ from Backend.link.session import LinkSession, PairingWindow    # noqa: E402
 from link_harness import FakeHost, MemStore, PhoneClient       # noqa: E402
 
 CASES = json.loads((ROOT.parent / "docs" / "tests" / "handoff_cases.json").read_text(encoding="utf-8"))["cases"]
-RELAY_DIR = ROOT.parent / "JARVIS-Relay"
+RELAY_DIR = ROOT.parent / "JARVIS-Server"
 
 
 def free_port():
@@ -234,7 +234,7 @@ def _start_relay():
     if not node or not (RELAY_DIR / "node_modules" / "ws").exists():
         pytest.skip("node or JARVIS-Relay/node_modules missing")
     port = free_port()
-    proc = subprocess.Popen([node, "src/server.js"], cwd=RELAY_DIR, env={**os.environ, "PORT": str(port), "HOST": "127.0.0.1"},
+    proc = subprocess.Popen([node, "src/app.js"], cwd=RELAY_DIR, env={**os.environ, "PORT": str(port), "HOST": "127.0.0.1"},
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for _ in range(100):
         try:

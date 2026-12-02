@@ -3,6 +3,34 @@
 Calm light/dark interface, a Siri-style **Dynamic Island**, voice + text control, multi-display window management,
 cloud **and local** AI with automatic fallback. Windows 10/11 is the primary target.
 
+## What's new in v5.5 (fast offline voice · Walls with Ear · live location · crash-proof)
+* **Voice rewritten** (`Backend/voice/Sherpa.py`, sherpa-onnx in C++): "Hey Jarvis" keyword spotter (17 MB; nothing is transcribed until it hears its
+  name, so no clips go to Google), Moonshine speech recognition (~0.15 s per command, offline, English) and the Piper "Alan" voice (≈15× real time).
+  Downloaded by itself on first start (about 190 MB). Settings › Voice: recognition `auto | fast | google | whisper`, voice `auto | piper | edge | windows`,
+  offline voice Alan / Northern English / Ryan. Commands end after 0.6 s of silence instead of 0.75 s. Needs `sherpa-onnx` **below 2.0**; version 2 dropped
+  the phonemizer the Piper voices need.
+* **The phone does phone things**: a `phone` tool plus wider handover rules. "call Rahul", "WhatsApp video call Priya" (asks to confirm), "open Instagram
+  on my phone". An intent guard stops message/call tools when you didn't ask ("hi" can't send a WhatsApp any more).
+* **Walls with Ear** (`Backend/link/ear.py`): "turn on my phone's mic and play it here", "stop listening". The phone can also listen to this PC.
+  Settings › Phone link › *Let the phone listen*: ask (a prompt here, 20 s) / allow / off. A notification, the island and the tray show it while it runs.
+* **Location** (`Backend/link/location.py`): "locate my phone" (its GPS through the link), "where am I", "share my location for 1 hour" (group code,
+  end-to-end encrypted through JARVIS-Server), "who's where". Phone page › **Live location**.
+* **Nearby places** (`Backend/ai/Places.py`): "find the best game zone within 10 km with a good price for PS games". Google Maps ratings and prices with a
+  SerpAPI key, otherwise OpenStreetMap. Then "open the 2nd one".
+* **Follow-ups** (`Backend/core/Followups.py`): "find the best songs of Alan Walker and play the 4th", "call him", "send it to her". Same rules as the
+  phone (`docs/tests/followup_cases.json`).
+* **Floating window**: "open Spotify in a floating window" (small, always on top, in the corner; "unfloat spotify" to undo); "open X in split screen" snaps it.
+* **Crash reports + auto-restart**: `Backend/core/Watchdog.py` (a ~15 MB parent restarts Jarvis after a crash, or after 90 s without a UI heartbeat; at
+  most 5 times in 10 minutes) and `Backend/core/Crash.py` (reports in `Data\Logs\crashes`, keys removed, sent to your JARVIS Server). Settings ›
+  **Crashes & restarts**, including *Report a problem*. `--no-watchdog` for development.
+* **Firewall check** on the Phone page (the usual reason the phone says "not connected") with an *Allow through firewall* button.
+* **Smart App Control** (0xC0E9000x) is recognised as "Windows blocked the engine". The Windows "Bad Image" box is suppressed for helper programs.
+
+### Building the .exe (auto-py-to-exe)
+Don't add `Backend` as additional files: Python packages are compiled in automatically. Only `Frontend/Icons`, `Frontend/Graphics` and `Frontend/Voice`
+are data. Run `auto_py_to_exe.bat` (it writes `auto-py-to-exe.json` with every option, including `collect_all sherpa_onnx` and the hidden imports),
+or `build_exe.bat` for a plain PyInstaller build. Never pack `.env`; your keys live in `JarvisData\config.env` (sealed).
+
 ## What's new in v5.4 (the Brain · your phone · more AI)
 
 * **Brain (sidebar › Brain).** Long-term memory as an **Obsidian-compatible vault** of linked Markdown notes in `Data\Brain` (or any folder you pick in
@@ -12,7 +40,7 @@ cloud **and local** AI with automatic fallback. Windows 10/11 is the primary tar
   (Settings › Brain › *Memory sent to the AI*). A Daily note logs one line per request. The page has search, an editor, links and backlinks, a graph view
   and "Open in Obsidian". Formats and rules: `../docs/BRAIN.md`.
 * **Phone (sidebar › Phone).** Pair JARVIS on Android with a 6-digit PIN (same Wi-Fi). After that they find each other by themselves: directly on the
-  same network, through your **JARVIS Relay** elsewhere (`../JARVIS-Relay`, Settings › Phone link › Relay address).
+  same network, through your **JARVIS Server** elsewhere (`../JARVIS-Server`, Settings › Phone link › Relay address).
   * "call Mom", "text Priya I'm late", "ring my phone", "turn on the flashlight" and "... on my phone" are **handed to the phone**. The phone hands you
     "snap Chrome left", "type ...", "lock my laptop".
   * Clipboard to the phone (automatic), from the phone, files both ways (`Downloads\JARVIS`), contacts, the phone's battery, phone notifications on the

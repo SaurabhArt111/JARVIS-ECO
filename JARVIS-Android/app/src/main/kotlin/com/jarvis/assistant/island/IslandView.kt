@@ -235,7 +235,7 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     // ------------------------------------------------------------------------------------------------ drawing
     override fun onDraw(canvas: Canvas) {
         if (current.isEmpty) return
-        val radius = min(current.height() / 2f, dp(28f))
+        val radius = min(min(current.width(), current.height()) / 2f, dp(28f))
         canvas.drawRoundRect(current, radius, radius, fill)
         stroke.color = when {
             moving || armedMove -> accent
@@ -257,6 +257,21 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     private fun modeColor(): Int = if (state.mode == IslandMode.ERROR) 0xFFFF6259.toInt() else accent
 
     private fun drawCompact(canvas: Canvas) {
+        if (current.height() > current.width() * 1.2f) {          // vertical pill (screen rotated, island kept at the camera): draw the row turned 90°
+            val cx = current.centerX(); val cy = current.centerY()
+            val saved = RectF(current)
+            canvas.save()
+            canvas.rotate(if (placement?.anchor == com.jarvis.core.island.IslandAnchor.LEFT) 90f else -90f, cx, cy)
+            current.set(cx - saved.height() / 2f, cy - saved.width() / 2f, cx + saved.height() / 2f, cy + saved.width() / 2f)
+            val ko = keepOut
+            keepOut = emptyList()
+            try { drawCompactRow(canvas) } finally { current.set(saved); keepOut = ko; canvas.restore() }
+            return
+        }
+        drawCompactRow(canvas)
+    }
+
+    private fun drawCompactRow(canvas: Canvas) {
         val r = current
         val pad = dp(12f)
         val icon = dp(18f)

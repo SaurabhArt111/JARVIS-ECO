@@ -38,7 +38,8 @@ class BlockedError(ServerError):
 # exit codes / Windows errors that mean "Code Integrity blocked a file"
 _BLOCK_CODES = {0xC0000428,          # STATUS_INVALID_IMAGE_HASH - a DLL's signature / reputation was rejected
                 0xC0000361, 0xC0000362, 0xC0000364,          # STATUS_ACCESS_DISABLED_BY_POLICY_*
-                0xC0000190}          # STATUS_TRUST_FAILURE
+                0xC0000190,          # STATUS_TRUST_FAILURE
+                0xC0E90001, 0xC0E90002, 0xC0E90003}   # STATUS_SYSTEM_INTEGRITY_* - Smart App Control / WDAC rejected a DLL ("Bad Image ... 0xc0e90002")
 _BLOCK_WINERR = {4551, 4556, 1260, 225}   # "An Application Control policy has blocked this file", "...by group policy", "virus / unwanted"
 
 

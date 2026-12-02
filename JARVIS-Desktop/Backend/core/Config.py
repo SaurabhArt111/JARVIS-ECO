@@ -198,7 +198,7 @@ DEFAULTS = {
     "Username": "Sir",
     "Assistantname": "Jarvis",
     "WakeWords": "jarvis,null",
-    "WakeEngine": "auto",          # auto | porcupine | speech | off
+    "WakeEngine": "auto",          # auto (Jarvis' own offline keyword spotter once downloaded) | jarvis | porcupine | openwakeword | speech | off
     "Hotkey": "ctrl+alt+j",
     "LLMProvider": "groq",         # groq | ollama | openai
     "ModelName": "",                # empty = pick the best model your key can use
@@ -248,7 +248,19 @@ DEFAULTS = {
     "CommandReader": "auto",        # which local model reads commands: auto (Balanced 1.5B when installed and the PC has 6 GB+) | quick | balanced    # Windows blocked the engine: look for a recent build it accepts              # use Ollama too when it is already running on this PC (nothing to set up)
     "MicEnabled": "On",
     "MicDevice": "",
-    "STTEngine": "google",          # google | whisper
+    "STTEngine": "auto",            # auto (fast offline once downloaded, Google until then) | fast | google | whisper
+    "TTSEngine": "auto",            # auto (Piper offline voice once downloaded, else edge-tts) | piper | edge | windows
+    "FastSTTModel": "tiny",         # tiny (instant) | base (more accurate)  - Backend/voice/Sherpa.py
+    "JarvisVoice": "alan",          # alan | northern | ryan  (offline Piper voices)
+    "JarvisVoiceSpeed": "1.05",
+    "VoiceSetup": "",               # "" = the fast offline voice was not fetched automatically yet | done
+    "VoiceAutoSetup": "On",
+    "EarAllow": "ask",              # Walls with Ear - may the paired phone listen through this PC's mic: ask | allow | off
+    "EarMaxMinutes": "60",
+    "LocationGroup": "",            # the live location group code (sealed with the other secrets would be nicer; it is not a password)
+    "AutoRestart": "On",            # a small watchdog restarts Jarvis after a crash or a freeze (Backend/core/Watchdog.py)
+    "CrashReports": "On",           # send crash / error reports to your JARVIS Server (only when a server address is set)
+    "CrashReportURL": "",           # "" = derived from LinkRelayURL         # first start: download the fast offline voice (about 190 MB) in the background
     "BrowserMode": "countdown",     # countdown | ask | direct
     "PreferredBrowser": "",
     "HotkeyType": "ctrl+alt+k",

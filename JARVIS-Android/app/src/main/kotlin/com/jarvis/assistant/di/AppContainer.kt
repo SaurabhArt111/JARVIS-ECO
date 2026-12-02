@@ -100,9 +100,10 @@ class AppContainer(val app: Application) {
     val appLauncher: AndroidAppLauncher by lazy { AndroidAppLauncher(app, activityStarter, appLog) }
     val device: AndroidDeviceControl by lazy { AndroidDeviceControl(app, appLog) }
     val islandSwitch: com.jarvis.assistant.platform.IslandSwitch by lazy { com.jarvis.assistant.platform.IslandSwitch(app, settings, permissions, appLog) }
-    val voice: com.jarvis.assistant.voice.VoiceInput by lazy { com.jarvis.assistant.voice.VoiceInput(app, settings, appLog) }
-    val wakeModels: com.jarvis.assistant.voice.WakeModelStore by lazy { com.jarvis.assistant.voice.WakeModelStore(app) }
-    val wakeDownloader: com.jarvis.assistant.voice.WakeModelDownloader by lazy { com.jarvis.assistant.voice.WakeModelDownloader(wakeModels, appLog) }
+    val voicePacks: com.jarvis.assistant.voice.VoicePackStore by lazy { com.jarvis.assistant.voice.VoicePackStore(app, settings, appLog) }
+    val voice: com.jarvis.assistant.voice.VoiceInput by lazy { com.jarvis.assistant.voice.VoiceInput(app, settings, appLog, voicePacks) }
+    /** The voice the user hears: Piper "Alan" (like the PC) when downloaded, Android's TTS otherwise. */
+    val jarvisSpeaker: com.jarvis.assistant.voice.JarvisSpeaker by lazy { com.jarvis.assistant.voice.JarvisSpeaker(app, settings, voicePacks, speaker, appLog) }
     val images: com.jarvis.assistant.ui.kit.ImageLoader by lazy { com.jarvis.assistant.ui.kit.ImageLoader(app, appLog) }
 
     @Volatile private var notifications: NotificationGateway? = null
@@ -115,7 +116,8 @@ class AppContainer(val app: Application) {
     val navigator: SystemNavigator get() = navigatorImpl ?: navigatorFallback
 
     // ---- network services (core)
-    private val http by lazy { JdkHttpClient() }
+    val http by lazy { JdkHttpClient() }
+    val extras: com.jarvis.assistant.link.PhoneExtrasImpl by lazy { com.jarvis.assistant.link.PhoneExtrasImpl(app, this) }
     val llm: DefaultLlmGateway by lazy { DefaultLlmGateway(settings, http, clock, appLog) }
 
     // ---- the ports, assembled
@@ -134,11 +136,12 @@ class AppContainer(val app: Application) {
             device = device,
             navigator = object : SystemNavigator { override suspend fun perform(action: GlobalAction) = navigator.perform(action) },
             media = AndroidMediaGateway(app, activityStarter, appLauncher, appLog),
-            speaker = speaker, documents = documents, memory = memory,
+            speaker = jarvisSpeaker, documents = documents, memory = memory,
             web = DefaultWebSearch(http, settings, appLog), weather = OpenMeteoWeather(http, settings, appLog),
             images = DefaultImageService(http, settings, documents, scope, clock, appLog),
             control = control,
             contactChecker = com.jarvis.core.contacts.AiContactNameChecker(llm, appLog),
+            extras = extras,
         )
     }
 

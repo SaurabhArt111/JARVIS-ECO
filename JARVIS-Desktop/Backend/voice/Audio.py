@@ -171,10 +171,25 @@ def _warn_once(key, msg, *a):
 
 
 def transcribe(pcm: bytes) -> str:
-    """Speech -> text. Google by default; STTEngine=whisper runs offline: the whisper.cpp Jarvis downloads itself (Backend/voice/WhisperLocal.py),
+    """Speech -> text. STTEngine=auto (default): Jarvis' own fast offline recognizer (Backend/voice/Sherpa.py, ~0.15 s) once it is downloaded,
+    Google until then. STTEngine=whisper runs offline: the whisper.cpp Jarvis downloads itself (Backend/voice/WhisperLocal.py),
     or the faster-whisper Python package when that is installed; if neither works the Google service is the fallback."""
     global _whisper, _fw_missing
-    if Config.get("STTEngine", "google").lower() == "whisper":
+    eng = Config.get("STTEngine", "auto").lower()
+    if eng in ("auto", "fast") and Config.get("InputLanguage", "en").lower().startswith("en"):
+        try:
+            from Backend.voice import Sherpa
+            if Sherpa.asr_ready():
+                t0 = time.time()
+                text = Sherpa.transcribe(pcm, RATE)
+                Health.ok("stt", (time.time() - t0) * 1000)
+                return text
+            if eng == "fast":
+                _warn_once("fast-missing", "Fast offline speech recognition is selected but not downloaded yet - using Google meanwhile")
+        except Exception as e:
+            Health.fail("stt", f"Offline recognition failed: {e}", "error")
+            _warn_once("sherpa", "Fast offline speech recognition failed (%s); using the next engine", e)
+    if eng == "whisper":
         try:
             from Backend.voice import WhisperLocal
             if WhisperLocal.ready():
@@ -271,6 +286,7 @@ class AudioHub:
         self._barged = False
         self._quiet = False              # the current listening window is a follow-up: no "didn't catch that" when nothing is said
         self.redact = False              # the next utterance is a PIN: never written to the log
+        self.taps = []                   # callables(frame) that also get the raw microphone audio (Walls with Ear, Backend/link/ear.py)
 
     # ------------------------------------------------------------------ control
     def start(self):
@@ -421,9 +437,19 @@ class AudioHub:
         buf, in_speech, run, silence, voiced = [], False, 0, 0, 0
         seg_cmd = False
         tick = 0
+        try:                                               # with the instant offline recognizer a shorter pause is enough to end a command
+            from Backend.voice import Sherpa
+            cmd_end = 0.6 if (Config.get("STTEngine", "auto").lower() in ("auto", "fast") and Sherpa.asr_ready()) else 0.75
+        except Exception:
+            cmd_end = 0.75
         while not self._stop.is_set() and self.enabled and not self._reopen:
             frame = src.read()
             self.clock += FRAME_S
+            for tap in list(self.taps):
+                try:
+                    tap(frame)
+                except Exception:
+                    pass
             rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2))) / 32768.0
             if self.speaking and not self._barged:
                 recent.append(frame)
@@ -478,7 +504,7 @@ class AudioHub:
                 voiced += 1 if sp else 0
                 dur = len(buf) * FRAME_S
                 seg_cmd = seg_cmd or self._listening_cmd
-                end_sil, max_dur = (0.75, 15.0) if seg_cmd else (0.55, 6.0)
+                end_sil, max_dur = (cmd_end, 15.0) if seg_cmd else (0.55, 6.0)
                 if silence * FRAME_S >= end_sil or dur >= max_dur:
                     min_voiced = 0.4 if (seg_cmd and self._quiet) else 0.22          # follow-up windows ignore coughs and clicks
                     if voiced * FRAME_S >= min_voiced and (seg_cmd or eng != "off") and not (use_porc and not seg_cmd):

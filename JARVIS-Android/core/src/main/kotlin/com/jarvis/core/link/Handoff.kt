@@ -17,9 +17,15 @@ object Handoff {
     private val ON_PC = Regex("(?:^|[\\s,])(?:on|from|using|via|in)\\s+(?:my\\s+|the\\s+)?$PC_WORDS\\b[\\s,]*", I)
     private const val VIDEO = "(?:zoom|meet|google meet|teams|microsoft teams|skype|discord|whatsapp video)"
 
+    private const val POLITE = "^(?:(?:please|can you|could you|would you|will you|jarvis|hey jarvis|ok|okay|now|just)[\\s,]+)*"
     private val PHONE_ONLY = listOf(
-        "^(?:please\\s+)?(?:call|dial|ring up|phone)\\s+(?!me\\b)(?!.*\\b(?:on|via|using|with|in|through)\\s+$VIDEO\\b)\\S",
-        "^(?:please\\s+)?(?:send\\s+(?:an?\\s+)?)?(?:sms|text message|text)\\s+\\S",
+        POLITE + "(?:call|dial|ring up|phone)\\s+(?!me\\b)(?!.*\\b(?:on|via|using|with|in|through)\\s+$VIDEO\\b)\\S",
+        POLITE + "(?:make|place|start|do|give)\\s+(?:a\\s+)?(?:phone\\s+|voice\\s+|quick\\s+)?call\\s+(?:to|with|for)\\s+(?!.*\\b$VIDEO\\b)\\S",
+        POLITE + "give\\s+\\S+(?:\\s+\\S+)?\\s+a\\s+(?:call|ring)\\b",
+        "\\bwhats ?app\\s+(?:voice\\s+|video\\s+|audio\\s+)?call",
+        "\\b(?:video|voice|audio)\\s+call\\s+.*\\bon\\s+whats ?app\\b",
+        "\\bcall\\s+.*\\bon\\s+whats ?app\\b",
+        POLITE + "(?:send\\s+(?:an?\\s+)?)?(?:sms|text message|text)\\s+\\S",
         "\\bsms\\b",
         "^(?:please\\s+)?(?:answer|pick up|accept|reject|decline|end)\\s+(?:the\\s+|this\\s+)?(?:call|phone)\\b",
         "^(?:please\\s+)?hang up\\b",

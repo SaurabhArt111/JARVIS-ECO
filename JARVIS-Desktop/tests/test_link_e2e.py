@@ -56,10 +56,10 @@ def _compile():
 def test_kotlin_phone_against_python_pc(tmp_path):
     cp = _compile()
     node = shutil.which("node")
-    if not node or not (ROOT.parent / "JARVIS-Relay/node_modules/ws").exists():
+    if not node or not (ROOT.parent / "JARVIS-Server/node_modules/ws").exists():
         pytest.skip("node / relay missing")
     rport = _free()
-    relay = subprocess.Popen([node, "src/server.js"], cwd=ROOT.parent / "JARVIS-Relay", env={**os.environ, "PORT": str(rport), "HOST": "127.0.0.1"},
+    relay = subprocess.Popen([node, "src/app.js"], cwd=ROOT.parent / "JARVIS-Server", env={**os.environ, "PORT": str(rport), "HOST": "127.0.0.1"},
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pc_vault = Vault(tmp_path / "pc-vault", "desktop")
     pc_vault.create("Rahul", "person", ["Relation: user's brother"])

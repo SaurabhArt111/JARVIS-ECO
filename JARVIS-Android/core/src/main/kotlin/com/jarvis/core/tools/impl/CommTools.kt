@@ -166,7 +166,8 @@ class CallTool : Tool {
         "call", "Phone call to a contact or number. Places the call directly when JARVIS has phone permission, otherwise opens the dialer with the number ready. " +
             "service=meet opens a new Google Meet video call in the browser. action=answer answers the ringing call, action=hang_up ends the current call.",
         mapOf(
-            "contact" to T.p("Contact name or phone number"), "service" to T.p("phone | meet (optional)"),
+            "contact" to T.p("Contact name or phone number"), "service" to T.p("phone | whatsapp | meet (optional); whatsapp needs video=true for a video call"),
+            "video" to T.p("true for a WhatsApp video call", "boolean"),
             "action" to T.p("call (default) | answer | hang_up", enum = listOf("call", "answer", "hang_up")),
             "speaker" to T.p("true to start the call on the loudspeaker (\"call Mom on speaker\")", "boolean"),
         ),
@@ -197,6 +198,23 @@ class CallTool : Tool {
         }
         var who = args.str("contact", "to", "person", "number", "name")
         if (who.isEmpty()) return T.fail("Who should I call?", "phone")
+        if (service.contains("whatsapp") || service == "wa") {
+            val video = args.bool("video") == true || service.contains("video") || args.str("type").lowercase().contains("video")
+            val kind = if (video) "video" else "voice"
+            suspend fun place(): AssistantReply = ContactFlow.resolve(who, ctx, "call") { name, number ->
+                val r = svc.calls.whatsappCall(number, name, video)
+                if (r.ok) Outcome(true, r.message.ifBlank { "Started a WhatsApp $kind call to $name." }, AssistantReply(r.message.ifBlank { "WhatsApp $kind call to $name." }, icon = "phone", sensitive = true), verified = false)
+                else T.failed(r, "I couldn't start the WhatsApp call.", "phone")
+            }.let { it.reply ?: AssistantReply(it.note, ok = it.ok, icon = "phone") }
+            // WhatsApp calls are confirmed first (a request handed over by the PC was already confirmed there)
+            if (ctx.origin == com.jarvis.core.model.Origin.REMOTE || args.bool("confirmed") == true) return Outcome(true, "WhatsApp call requested.", place(), verified = false)
+            ctx.dialog.ask("wa-call", answers = T.AFFIRM) { answer -> if (T.isYes(answer)) place() else AssistantReply.chat("Okay, I won't call.", "x") }
+            val q = "Start a WhatsApp $kind call with $who? Say yes to call."
+            return Outcome(true, "ASKED THE USER to confirm the WhatsApp call; nothing has been done yet. Do not say it was done.",
+                AssistantReply(q, kind = com.jarvis.core.model.ReplyKind.CHAT, icon = "phone",
+                    actions = listOf(UiAction("Call", ActionType.CONFIRM, mapOf("answer" to "yes")), UiAction("Cancel", ActionType.CANCEL, mapOf("answer" to "no"))),
+                    extras = mapOf("expect_reply" to true, "question" to true, "pending" to "wa-call")))
+        }
         // "call Mom on speaker" must not look for a contact called "Mom on speaker"
         var speaker = args.bool("speaker", "speakerphone", "loudspeaker")
         SPEAKER_TAIL.find(who)?.let { who = who.removeRange(it.range).trim(' ', ',', '.'); speaker = true }

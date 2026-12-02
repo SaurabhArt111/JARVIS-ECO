@@ -139,6 +139,7 @@ class IslandController(private val service: Context, private val c: AppContainer
         IslandPosition.fromSetting(c.settings.get(Keys.ISLAND_POSITION)),
         c.settings.int(Keys.ISLAND_OFFSET_X, 0).toFloat(), c.settings.int(Keys.ISLAND_OFFSET_Y, 0).toFloat(),
         c.settings.int(Keys.ISLAND_SIZE, 100),
+        followDevice = c.settings.flag(Keys.ISLAND_FOLLOW_ROTATION, true),
     )
 
     private fun place(expanded: Boolean, cfg: IslandConfig = config()): IslandPlacement {
@@ -375,8 +376,12 @@ class IslandController(private val service: Context, private val c: AppContainer
         val info = display ?: return
         // offsets are stored relative to where the geometry would have put the island with no offsets
         val base = place(expanded = false, cfg = config().copy(offsetXdp = 0f, offsetYdp = 0f))
-        val ox = ((params.x - base.hit.left) / info.density).roundToInt()
-        val oy = ((params.y - base.hit.top) / info.density).roundToInt()
+        // offsets live in the phone's natural orientation, so a spot chosen in landscape is the same physical spot in portrait
+        val cfgNow = config()
+        val (nx, ny) = if (cfgNow.followDevice) IslandGeometry.toNaturalDelta(info.rotation, params.x - base.hit.left, params.y - base.hit.top)
+                       else (params.x - base.hit.left) to (params.y - base.hit.top)
+        val ox = (nx / info.density).roundToInt()
+        val oy = (ny / info.density).roundToInt()
         c.settings.set(Keys.ISLAND_OFFSET_X, ox.toString())
         c.settings.set(Keys.ISLAND_OFFSET_Y, oy.toString())
         c.appLog.i("Island", "moved by the user to offset ($ox, $oy) dp")

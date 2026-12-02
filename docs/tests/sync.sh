@@ -6,7 +6,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 RES="$ROOT/JARVIS-Android/core/src/test/resources"
 mkdir -p "$RES"
-cp "$HERE/brain_cases.json" "$HERE/handoff_cases.json" "$RES/"
+cp "$HERE/brain_cases.json" "$HERE/handoff_cases.json" "$HERE/followup_cases.json" "$HERE/location-vectors.json" "$HERE/ear-vectors.json" "$RES/"
 cd "$ROOT/JARVIS-Desktop"
 python3 tests/make_link_vectors.py
 python3 tests/make_brain_vectors.py

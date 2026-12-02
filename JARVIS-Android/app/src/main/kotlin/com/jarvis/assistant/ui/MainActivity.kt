@@ -48,6 +48,9 @@ class MainActivity : BaseActivity(), PageOpener {
         super.onResume()
         host.onActivityResumed()
         com.jarvis.assistant.link.LinkService.startIfPaired(this)     // from the visible app: Android allows starting the link service
+        if (container.settings.flag(com.jarvis.core.settings.Keys.LINK_ENABLED, true) && container.linkStore.peers().isNotEmpty()) {
+            container.link.start(); container.link.kickNow()           // reconnect even if the system refused or stopped the service
+        }
         if (resumeListening) { resumeListening = false; window.decorView.post { startListeningFromForeground() } }
     }
 

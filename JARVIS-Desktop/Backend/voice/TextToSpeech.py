@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Text to speech.
 
+* Jarvis' own offline voice (Piper, Backend/voice/Sherpa.py) once it is downloaded: ~15x faster than real time, no network. Otherwise
 * edge-tts neural voices, **pipelined**: the first sentence is synthesised and starts playing while the next
   sentences are synthesised in the background (much lower time-to-first-audio on long answers).
 * Fallbacks: Windows built-in SAPI (via PowerShell, no extra packages) or pyttsx3 when edge-tts / the network fails.
@@ -126,8 +127,25 @@ def _mixer(reset=False):
         return _mixer_ok
 
 
+def _piper_on() -> bool:
+    """Speak with the offline Piper voice (Backend/voice/Sherpa.py)? TTSEngine auto = yes once it is downloaded; edge = never."""
+    eng = Config.get("TTSEngine", "auto").lower()
+    if eng not in ("auto", "piper"):
+        return False
+    try:
+        from Backend.voice import Sherpa
+        return Sherpa.tts_ready()
+    except Exception:
+        return False
+
+
 def warmup():
     threading.Thread(target=_mixer, daemon=True, name="tts-warmup").start()
+    try:
+        from Backend.voice import Sherpa
+        Sherpa.warm()
+    except Exception:
+        pass
 
 
 async def _synth_once(text, path):
@@ -243,12 +261,25 @@ def speak(text: str, on_start=lambda: None, on_end=lambda: None, channel: str = 
             q = queue.Queue(maxsize=1)
             files = _files(channel)
 
+            use_piper = _piper_on()
+            if Config.get("TTSEngine", "auto").lower() == "windows":
+                return _sapi(text, gen)
+
             def producer():
+                nonlocal use_piper
                 for i, part in enumerate(parts):
                     if gen != _gen:
                         break
                     try:
                         path = files[i % 3]
+                        if use_piper:
+                            try:
+                                from Backend.voice import Sherpa
+                                q.put((Sherpa.synth_to_wav(part, path.with_suffix(".wav")), part))
+                                continue
+                            except Exception as e:
+                                use_piper = False
+                                log.warning("offline voice failed (%s) - using edge-tts", e)
                         asyncio.run(_synth(part, path))
                         q.put((path, part))
                     except Exception as e:

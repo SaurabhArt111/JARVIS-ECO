@@ -29,13 +29,4 @@ class RestartBackoffTest {
         repeat(3) { b.nextDelayMs() }
         assertTrue(b.exhausted)
     }
-
-    @Test
-    fun closingTheEngineClosesWhatItOwns() {
-        var closed = 0
-        val runner = FakeRunner()
-        val e = NeuralWakeEngine(OpenWakeWordPipeline(runner), owned = AutoCloseable { closed++ })
-        e.close()
-        assertEquals(1, closed)
-    }
 }

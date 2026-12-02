@@ -12,6 +12,7 @@ from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout,
                              QWidget)
 
+from Backend.core import Config
 from Frontend.GUI import icons, theme
 from Frontend.GUI.widgets import Card, IconButton, Pill, Switch
 
@@ -28,6 +29,7 @@ class PhonePage(QWidget):
     linkEvent = pyqtSignal(str, object)
     goSettings = pyqtSignal()
     _done = pyqtSignal(str, str, str)
+    _fwStatus = pyqtSignal(bool)
 
     def __init__(self, engine, parent=None):
         super().__init__(parent)
@@ -65,6 +67,18 @@ class PhonePage(QWidget):
         self.pair_card.hide()
         self.body.addWidget(self.pair_card)
 
+        # Windows Firewall: the usual reason a paired phone stays "not connected"
+        self.fw_card = Card("Windows Firewall is blocking your phone", "shield")
+        fw_lbl = QLabel("The phone can't reach this PC until Windows allows JARVIS on port 47800 (and 47801 for finding it). "
+                        "Press the button and say Yes to the Windows prompt. Nothing can connect without a paired phone's key.")
+        fw_lbl.setWordWrap(True); fw_lbl.setProperty("role", "muted")
+        fw_btn = QPushButton("  Allow through firewall"); fw_btn.setProperty("kind", "primary"); fw_btn.setCursor(Qt.PointingHandCursor)
+        fw_btn.setIcon(icons.icon("shield", "#FFFFFF", 16)); fw_btn.clicked.connect(self._allow_firewall)
+        self.fw_card.body.addWidget(fw_lbl); self.fw_card.body.addWidget(fw_btn)
+        self.fw_card.hide()
+        self.body.addWidget(self.fw_card)
+        QTimer.singleShot(800, self._check_firewall)
+
         self.devices = QVBoxLayout(); self.devices.setSpacing(14)
         self.body.addLayout(self.devices)
 
@@ -80,6 +94,22 @@ class PhonePage(QWidget):
         tip.setProperty("role", "muted"); tip.setWordWrap(True); self.cmd_card.body.addWidget(tip)
         self.body.addWidget(self.cmd_card)
 
+        # live location (WhatsApp-style, 2+ people, end-to-end encrypted through the JARVIS Server)
+        self.loc_card = Card("Live location", "navigation")
+        lr = QHBoxLayout()
+        self.loc_code = QLineEdit(); self.loc_code.setPlaceholderText("Group code, e.g. 7KQ4-M2XP-9RTA (empty = start a new group)")
+        self.loc_code.setText(Config.get("LocationGroup", ""))
+        share = QPushButton("Share for 1 hour"); share.setProperty("kind", "primary"); share.setCursor(Qt.PointingHandCursor); share.clicked.connect(self._loc_share)
+        stop = QPushButton("Stop"); stop.setProperty("kind", "ghost"); stop.setCursor(Qt.PointingHandCursor); stop.clicked.connect(self._loc_stop)
+        see = QPushButton("Who's where"); see.setProperty("kind", "ghost"); see.setCursor(Qt.PointingHandCursor); see.clicked.connect(self._loc_members)
+        lr.addWidget(self.loc_code, 1); lr.addWidget(share); lr.addWidget(stop); lr.addWidget(see)
+        self.loc_card.body.addLayout(lr)
+        self.loc_lbl = QLabel("Share where you are with family or friends for a set time - like WhatsApp live location. Everyone with the code sees "
+                              "everyone who shares; the server can't read positions. The PC uses your phone's GPS when connected, else Windows location.")
+        self.loc_lbl.setProperty("role", "muted"); self.loc_lbl.setWordWrap(True); self.loc_lbl.setOpenExternalLinks(True)
+        self.loc_card.body.addWidget(self.loc_lbl)
+        self.body.addWidget(self.loc_card)
+
         self.log_card = Card("Recent", "activity")
         self.log_lbl = QLabel("Nothing yet."); self.log_lbl.setProperty("role", "muted"); self.log_lbl.setWordWrap(True)
         self.log_lbl.setTextFormat(Qt.PlainText)
@@ -88,6 +118,7 @@ class PhonePage(QWidget):
         self.body.addStretch()
 
         self.linkEvent.connect(self._on_event)
+        self._fwStatus.connect(self.fw_card.setVisible)
         self._done.connect(lambda lvl, title, msg: (self.toast.emit(lvl, title, msg), self._log(f"{title}: {msg}")))
         m = self._m()
         if m is not None:
@@ -211,6 +242,10 @@ class PhonePage(QWidget):
         btn("Send clipboard", "clipboard", "Send clipboard\nPut what is on the PC's clipboard on the phone.", self._send_clip, on)
         btn("Send file…", "upload", "Send a file\nSaved in Downloads/JARVIS on the phone.", self._send_file, on)
         btn("Find contact", "user", "Find a contact\nLook a contact up in the phone's address book.", self._find_contact, on)
+        btn("Locate", "map-pin", "Where is my phone?\nAsks the phone for its GPS position and opens it on a map.", self._locate, on)
+        listening = bool(m.ear.sink)
+        btn("Stop listening" if listening else "Listen", "radio", "Walls with Ear\nHear the phone's microphone live on this PC. The phone shows that its "
+            "microphone is on and must allow it (Settings › PC link on the phone).", self._ear_toggle, on)
         actions.addStretch()
         card.body.addLayout(actions)
 
@@ -238,6 +273,78 @@ class PhonePage(QWidget):
             except Exception as e:
                 self._done.emit("error", title, str(e)[:120])
         threading.Thread(target=work, daemon=True).start()
+
+    def _locate(self):
+        def work():
+            from Backend.link import location as L
+            pos = L.phone()
+            if pos.get("lat") is None:
+                return {"ok": False, "text": pos.get("error") or "The phone didn't answer."}
+            import webbrowser
+            webbrowser.open(L.maps_link(pos["lat"], pos["lon"]))
+            return {"ok": True, "text": L.describe(pos, "Your phone")}
+        self._bg("Locate phone", work)
+
+    def _ear_toggle(self):
+        m = self._m()
+        if m is None:
+            return
+        self._bg("Walls with Ear", m.ear.stop_listening if m.ear.sink else m.ear.listen)
+        QTimer.singleShot(1500, self.refresh)
+
+    def _loc_share(self):
+        code = self.loc_code.text().strip()
+
+        def work():
+            from Backend.ai import Tools
+            o = Tools.execute("location", {"action": "start_sharing", "minutes": 60, "code": code}, self.engine)
+            return {"ok": o.ok, "text": o.result.text if o.result else o.text}
+        self._bg("Live location", work)
+        QTimer.singleShot(4000, lambda: self.loc_code.setText(Config.get("LocationGroup", "")))
+
+    def _loc_stop(self):
+        def work():
+            from Backend.ai import Tools
+            o = Tools.execute("location", {"action": "stop_sharing"}, self.engine)
+            return {"ok": o.ok, "text": o.text}
+        self._bg("Live location", work)
+
+    def _loc_members(self):
+        code = self.loc_code.text().strip() or Config.get("LocationGroup", "")
+        if not code:
+            self.toast.emit("info", "Live location", "Enter a group code first, or press Share to start a group.")
+            return
+
+        def work():
+            from Backend.link import location as L
+            try:
+                ms = L.Group(code).members()
+            except Exception as e:
+                return {"ok": False, "text": str(e)}
+            if not ms:
+                return {"ok": True, "text": "Nobody in this group is sharing right now."}
+            import webbrowser
+            for mm in ms[:5]:
+                if not mm["me"]:
+                    webbrowser.open(L.maps_link(mm["lat"], mm["lon"], mm["name"]))
+            return {"ok": True, "text": "; ".join(f"{mm['name']}{' (you)' if mm['me'] else ''} - updated {_ago((mm.get('at') or 0) / 1000)}" for mm in ms)}
+        self._bg("Live location", work)
+
+    def _check_firewall(self):
+        def work():
+            from Backend.link import firewall
+            st = firewall.status()
+            self._fwStatus.emit(st is False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _allow_firewall(self):
+        from Backend.link import firewall
+        m = self._m()
+        if firewall.allow(m.port if m else 47800):
+            self.toast.emit("info", "Windows Firewall", "Say Yes to the Windows prompt. Then press Test on the phone (Settings › PC link).")
+            QTimer.singleShot(6000, self._check_firewall)
+        else:
+            self.toast.emit("warn", "Windows Firewall", "Couldn't open the prompt. Run JARVIS once as administrator, or allow it in Windows Security › Firewall.")
 
     def _pair(self):
         m = self._m()

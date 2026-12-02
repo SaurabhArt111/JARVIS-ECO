@@ -32,7 +32,9 @@ data class LinkConfig(
     val autoAcceptFiles: Boolean = true,
 )
 
-data class CmdResult(val ok: Boolean, val text: String, val kind: String = "action", val offline: Boolean = false)
+data class CmdResult(val ok: Boolean, val text: String, val kind: String = "action", val offline: Boolean = false,
+                     /** Extra fields of a tool result (e.g. lat / lon / acc of `location`). */
+                     val data: Map<String, Any?> = emptyMap())
 
 /** Where a received file goes; [finish] returns a short "where" text ("Downloads/JARVIS") or "" when it was discarded. */
 interface FileSink {
@@ -59,6 +61,8 @@ interface LinkHost {
     fun presence(): Map<String, Any?>
     fun vault(): Vault?
     fun onEvent(event: String, data: Map<String, Any?>) {}
+    /** Walls with Ear (`ear_*`) and live location (`loc`) messages, docs/LINK_PROTOCOL.md §10-11. */
+    fun onMessage(type: String, m: Map<String, Any?>) {}
 }
 
 data class PeerStatus(val peer: LinkPeer, val online: Boolean, val route: String, val presence: Map<String, Any?>, val sinceMs: Long)
@@ -303,6 +307,45 @@ class LinkClient(
         })
     }
 
+    /**
+     * Step-by-step check of the way to the PC, in plain words, for the "Test connection" button: broadcast discovery, then a TCP connect to every known
+     * address (a timeout almost always means Windows Firewall, "refused" means JARVIS isn't running there), then the relay.
+     */
+    suspend fun diagnose(): List<Pair<Boolean, String>> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Pair<Boolean, String>>()
+        val pc = store.peers().firstOrNull() ?: return@withContext listOf(false to "No PC is paired yet.")
+        val cfg = config()
+        if (connected()) out += true to "Connected to ${pcName()} (${active?.route ?: ""})."
+        val hit = discover(1500).firstOrNull { it.id == pc.id }
+        out += if (hit != null) true to "${pc.name} answered the network broadcast from ${hit.address}."
+        else false to "${pc.name} didn't answer the broadcast. Some routers block broadcasts - that's fine if an address below works."
+        val addrs = LinkedHashSet<Pair<String, Int>>()
+        hit?.let { addrs += it.address to it.port }
+        parseAddress(pc.lastAddress)?.let { addrs += it }
+        parseAddress(cfg.manualAddress)?.let { addrs += it }
+        if (addrs.isEmpty()) out += false to "No address for ${pc.name} is known. Enter it under “PC address” (on the PC: Jarvis › Phone shows it)."
+        for ((a, port) in addrs) {
+            out += try {
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress(a, port), 3000) }
+                true to "$a:$port accepts connections."
+            } catch (e: java.net.SocketTimeoutException) {
+                false to "$a:$port doesn't answer. Windows Firewall is probably blocking JARVIS: on the PC open Jarvis › Phone › “Allow through firewall”."
+            } catch (e: java.net.ConnectException) {
+                false to "$a:$port refused the connection: JARVIS isn't running on the PC, or its phone link is switched off."
+            } catch (e: java.net.NoRouteToHostException) {
+                false to "$a is not reachable from this network. Are the phone and the PC on the same Wi-Fi?"
+            } catch (e: Exception) {
+                false to "$a:$port: ${e.javaClass.simpleName}."
+            }
+        }
+        if (cfg.relayUrl.isNotBlank()) {
+            out += try { dial(cfg.relayUrl.trim(), 6000).close(); true to "The relay at ${cfg.relayUrl} is reachable." }
+            catch (e: Exception) { false to "The relay at ${cfg.relayUrl} isn't reachable (${e.message?.take(60) ?: e.javaClass.simpleName})." }
+        } else if (!connected()) out += false to "No relay is set, so away from this Wi-Fi the PC can't be reached."
+        kickNow()
+        out
+    }
+
     fun unpair(peerId: String) {
         if (active?.peer?.id == peerId) { active?.close("unpaired"); active = null }
         store.remove(peerId)
@@ -417,7 +460,7 @@ class LinkClient(
             "tool" -> {
                 val res = if (!peer.allowControl) CmdResult(false, "Control from ${peer.name} is switched off on this phone.")
                 else try { host.runTool(Json.str(m["tool"]).orEmpty(), Json.obj(m["args"]).orEmpty(), peer) } catch (e: CancellationException) { throw e } catch (e: Exception) { CmdResult(false, "That failed on the phone.") }
-                c.send(mapOf("t" to "tool_result", "id" to m["id"], "ok" to res.ok, "text" to res.text))
+                c.send(res.data + mapOf("t" to "tool_result", "id" to m["id"], "ok" to res.ok, "text" to res.text))
             }
             "clip" -> Json.str(m["text"])?.take(100_000)?.takeIf { it.isNotEmpty() }?.let { host.setClipboard(it, peer); host.onEvent("clip", mapOf("text" to it.take(80))) }
             "contact" -> host.onContact(m - "t", peer)
@@ -430,6 +473,7 @@ class LinkClient(
             "file_done" -> onFileDone(c, m)
             "brain_manifest" -> onManifest(c, m)
             "brain_notes" -> onBrainNotes(m)
+            "ear_start", "ear_stop", "ear_ping", "ear_state", "ear_audio", "loc" -> host.onMessage(t, m)
             "bye" -> c.ws.close()
         }
     }
@@ -462,7 +506,19 @@ class LinkClient(
         if (!connected()) return CmdResult(false, "Your PC isn't connected right now.", offline = true)
         val id = UUID.randomUUID().toString().replace("-", "")
         val r = request(mapOf("t" to "tool", "id" to id, "tool" to tool, "args" to args), "tool:$id", timeoutMs) ?: return CmdResult(false, "Your PC didn't answer in time.")
-        return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty())
+        return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty(), data = r - setOf("t", "id", "ok", "text"))
+    }
+
+    // ---- ordered stream for Walls with Ear audio (one sender, so frames arrive in order)
+    private val outbound = kotlinx.coroutines.channels.Channel<Map<String, Any?>>(64, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    private val outboundJob = scope.launch(Dispatchers.IO) {
+        for (m in outbound) { val c = active?.takeIf { it.session.state == LinkSession.State.OPEN } ?: continue; try { c.send(m) } catch (e: Exception) { } }
+    }
+
+    /** Sends one message on the secure link, in order with the other [post]ed ones. False when no PC is connected. */
+    fun post(obj: Map<String, Any?>): Boolean {
+        if (!connected()) return false
+        return outbound.trySend(obj).isSuccess
     }
 
     fun sendClipboard(text: String): Boolean = send(mapOf("t" to "clip", "text" to text.take(100_000)))

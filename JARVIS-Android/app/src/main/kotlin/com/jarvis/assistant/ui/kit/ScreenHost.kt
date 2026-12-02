@@ -16,7 +16,10 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
 
     private val stack = ArrayList<Screen>()
     val root = FrameLayout(activity)
-    private val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    /** Portrait: [column] only (top bar, content, bottom tabs). Landscape on a phone: a navigation rail beside [column], so the content keeps its height. */
+    private val page = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+    private val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private var rail = false
     private val topBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val content = FrameLayout(activity)
     private val nav = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -29,11 +32,26 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
     val depth: Int get() = stack.size
 
     init {
-        page.addView(topBar, LinearLayout.LayoutParams(MATCH, WRAP))
-        page.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        page.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP))
+        column.addView(topBar, LinearLayout.LayoutParams(MATCH, WRAP))
+        column.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        page.addView(column, LinearLayout.LayoutParams(0, MATCH, 1f))
+        arrangeNav()
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER_HORIZONTAL))
         Edge.listen(root) { insets = it; applyInsets() }
+    }
+
+    /** Landscape on a phone (short screen): tabs become a rail on the side instead of a bar that eats a fifth of the height. */
+    private fun wantsRail(): Boolean {
+        val dm = activity.resources.displayMetrics
+        val hDp = dm.heightPixels / dm.density
+        return dm.widthPixels > dm.heightPixels && hDp < 600
+    }
+
+    private fun arrangeNav() {
+        rail = wantsRail()
+        (nav.parent as? ViewGroup)?.removeView(nav)
+        if (rail) page.addView(nav, 0, LinearLayout.LayoutParams(WRAP, MATCH))
+        else column.addView(nav, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     // ------------------------------------------------------------------------------------------------ navigation
@@ -85,6 +103,7 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
     private fun render() {
         val s = current ?: return
         val ui = ui
+        if (rail != wantsRail()) arrangeNav()
         root.setBackgroundColor(ui.pal.bg)
         content.removeAllViews()
         content.addView(s.buildView(), FrameLayout.LayoutParams(MATCH, MATCH))
@@ -110,11 +129,11 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
         val ui = ui
         if (!s.topLevel) { nav.visibility = View.GONE; return }
         nav.visibility = View.VISIBLE
-        nav.orientation = LinearLayout.VERTICAL
+        nav.orientation = if (rail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         nav.setBackgroundColor(ui.pal.panel)
 
         val divider = ui.divider()
-        val itemsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val itemsRow = LinearLayout(activity).apply { orientation = if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
 
         tabs.forEach { t ->
             val sel = stack.firstOrNull()?.id == t.id
@@ -136,11 +155,17 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
                 addView(ui.text(t.label, 11f, tint, bold = sel).apply { setPadding(0, ui.dp(2), 0, 0) })
                 setOnClickListener { openTab(t.id) }
             }
-            itemsRow.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (rail) itemsRow.addView(item, LinearLayout.LayoutParams(ui.dp(84), 0, 1f).apply { setMargins(0, ui.dp(2), 0, ui.dp(2)) })
+            else itemsRow.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
 
-        nav.addView(divider, LinearLayout.LayoutParams(MATCH, ui.dp(1)))
-        nav.addView(itemsRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        if (rail) {
+            nav.addView(itemsRow, LinearLayout.LayoutParams(WRAP, MATCH))
+            nav.addView(divider, LinearLayout.LayoutParams(ui.dp(1), MATCH))
+        } else {
+            nav.addView(divider, LinearLayout.LayoutParams(MATCH, ui.dp(1)))
+            nav.addView(itemsRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
     }
 
     private fun applyInsets() {
@@ -154,9 +179,15 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
         root.setPadding(i.left, 0, i.right, 0)
         topBar.setPadding(ui.dp(4), i.top, ui.dp(4), 0)
         val imeUp = i.imeBottom > i.bottom
-        nav.visibility = if (current?.topLevel == true && !imeUp) View.VISIBLE else View.GONE
-        nav.setPadding(0, 0, 0, i.bottom)
-        content.setPadding(0, if (current?.ownHeader == true) i.top else 0, 0, if (current?.topLevel == true && !imeUp) 0 else maxOf(i.bottom, i.imeBottom))
+        val tabsShown = current?.topLevel == true && !imeUp
+        nav.visibility = if (tabsShown) View.VISIBLE else View.GONE
+        if (rail) {
+            nav.setPadding(0, i.top, 0, i.bottom)                                    // rail: clear of the status bar and the gesture bar
+            content.setPadding(0, if (current?.ownHeader == true) i.top else 0, 0, maxOf(i.bottom, i.imeBottom))
+        } else {
+            nav.setPadding(0, 0, 0, i.bottom + ui.dp(2))                             // bottom bar: always above the gesture handle
+            content.setPadding(0, if (current?.ownHeader == true) i.top else 0, 0, if (tabsShown) 0 else maxOf(i.bottom, i.imeBottom))
+        }
         page.requestLayout()
     }
 }

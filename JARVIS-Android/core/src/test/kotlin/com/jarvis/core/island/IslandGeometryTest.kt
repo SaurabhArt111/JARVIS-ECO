@@ -81,7 +81,7 @@ class IslandGeometryTest {
     @Test
     fun landscapeWithACutoutOnTheLeftEdgeStaysTopCentreAndClearsIt() {
         val side = RectPx(0, 480, 90, 600)
-        val p = IslandGeometry.place(phone(listOf(side), w = 2400, h = 1080, rotation = 1, insets = InsetsPx(left = 90), bar = 66))
+        val p = IslandGeometry.place(phone(listOf(side), IslandConfig(followDevice = false), w = 2400, h = 1080, rotation = 1, insets = InsetsPx(left = 90), bar = 66))
         assertEquals(IslandSource.FALLBACK, p.source)
         assertTrue(p.reason.contains("side edge"))
         assertEquals((2400 - p.width) / 2, p.x)
@@ -92,10 +92,45 @@ class IslandGeometryTest {
     @Test
     fun landscapeWithACutoutOnTheRightEdgeStaysTopCentreAndClearsIt() {
         val side = RectPx(2310, 480, 2400, 600)
-        val p = IslandGeometry.place(phone(listOf(side), w = 2400, h = 1080, rotation = 3, insets = InsetsPx(right = 90), bar = 66))
+        val p = IslandGeometry.place(phone(listOf(side), IslandConfig(followDevice = false), w = 2400, h = 1080, rotation = 3, insets = InsetsPx(right = 90), bar = 66))
         assertEquals(IslandSource.FALLBACK, p.source)
         assertFalse(p.overlaps(side))
         assertTrue(p.x + p.width <= 2400 - 90 - dp(8f))
+    }
+
+    /** Phone turned left (ROTATION_90): the punch hole that was top-centre is now on the left edge, middle. The island must stay there, as a vertical pill. */
+    @Test
+    fun rotatedScreenKeepsTheIslandAtTheCamera() {
+        // portrait hole (510,40,570,100) on 1080x2400 -> landscape 2400x1080: x = y0, y = 1080 - x0
+        val hole = RectPx(40, 1080 - 570, 100, 1080 - 510)
+        val p = IslandGeometry.place(phone(listOf(hole), w = 2400, h = 1080, rotation = 1, insets = InsetsPx(left = 100), bar = 66))
+        assertEquals(IslandSource.CUTOUT, p.source)
+        assertTrue("vertical pill: $p", p.height > p.width)
+        assertEquals("centred on the hole", hole.centerY, p.y + p.height / 2f, 3f)
+        assertTrue("at the left edge: $p", p.x < 200)
+        assertEquals(listOf(hole), p.keepOut)
+        val open = IslandGeometry.place(phone(listOf(hole), w = 2400, h = 1080, rotation = 1, insets = InsetsPx(left = 100), bar = 66, expanded = true))
+        assertTrue("opens upright beside it: $open", open.width > open.height && open.x >= p.x + p.width)
+        assertTrue(open.insideScreen(2400, 1080))
+        // turned right (ROTATION_270): x = H0 - y0, y = x0 -> the hole is on the right edge
+        val holeR = RectPx(2400 - 100, 510, 2400 - 40, 570)
+        val q = IslandGeometry.place(phone(listOf(holeR), w = 2400, h = 1080, rotation = 3, insets = InsetsPx(right = 100), bar = 66))
+        assertTrue(q.height > q.width && q.x + q.width > 2200)
+        assertEquals(holeR.centerY, q.y + q.height / 2f, 3f)
+        // back in portrait it is the normal wrap-around pill again
+        assertTrue(IslandGeometry.place(phone(listOf(centreHole))).let { it.width > it.height })
+    }
+
+    @Test
+    fun aChosenSpotFollowsTheRotationToo() {
+        val cfg = IslandConfig(IslandPosition.RIGHT)
+        val portrait = IslandGeometry.place(phone(config = cfg))
+        assertTrue(portrait.x + portrait.width > 900)                                   // top right corner
+        val turned = IslandGeometry.place(phone(config = cfg, w = 2400, h = 1080, rotation = 1))
+        // natural top-right corner -> after turning left it is the top-left corner (x = y0 small, y = 1080 - x0 small)
+        assertTrue("$turned", turned.x < 300 && turned.y < 400 && turned.height > turned.width)
+        assertEquals(-5 to 3, IslandGeometry.toNaturalDelta(1, 3, 5))
+        assertEquals(5 to -3, IslandGeometry.toNaturalDelta(3, 3, 5))
     }
 
     @Test

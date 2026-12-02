@@ -23,7 +23,7 @@ from Backend import brain as Mem          # long-term memory: the Obsidian-style
 from Backend import link as Link          # JARVIS Link: the paired phone (docs/LINK_PROTOCOL.md)
 from Backend.voice import Audio, Ducking, TextToSpeech
 from Backend.system import Automation, Organizer
-from Backend.core import Config, Context, Greeting, Health, Safety, Util
+from Backend.core import Followups, Config, Context, Greeting, Health, Safety, Util
 from Backend.integrations import ImageGeneration, NowPlaying
 from Backend.core.Dialog import Dialog
 from Backend.core.Config import log
@@ -343,6 +343,8 @@ class Engine(QObject):
                 self.gotoPage.emit(result.extra["goto"])
             if result.kind != "error" and not result.extra.get("ai_error"):
                 Chatbot.remember_turn(shown, result.text)          # one shared memory for the router AND the chat AI (never a PIN)
+                if result.kind == "chat" and not secret and not result.extra.get("expect_reply"):
+                    Followups.remember_reply(result.text)          # "send it to him" sends what Jarvis just wrote
                 if result.kind == "action" and result.ok:
                     self.dialog.note_action(result.text[:140].rstrip("."))
                 if Mem.enabled():
@@ -395,10 +397,80 @@ class Engine(QObject):
             if answered is not None:
                 return answered
         clean = Util.strip_wake(text) or text
+        if depth == 0:
+            fu = self._followups(clean, remote)
+            if isinstance(fu, Result):
+                return fu
+            clean = fu
+        self.current_text = clean                                   # tools that reach people check it (Tools.intent_ok)
         pre, clean = self._memory_and_link(clean, remote, depth)
         if pre is not None:
             return pre
         return self._think(clean)
+
+    # ------------------------------------------------------------ follow-ups: him / her / it / the 4th one, multi-step, confirmations
+    def _followups(self, clean, remote=False):
+        """Returns the request to go on with (pronouns resolved), or a finished Result (a question asked / a multi-step request done)."""
+        verdict, cmd = Followups.answer(clean)
+        if verdict == "no":
+            return Result("Okay, I won't.", icon="x-circle", kind="chat")
+        if verdict == "yes":
+            Followups.note_request(cmd)
+            return self._process(cmd, remote, depth=1)
+        resolved = Followups.resolve(clean)
+        if resolved != clean:
+            log.info("follow-up: %r -> %r", clean, resolved)
+            self.thinkingText.emit(resolved[:80])
+        steps = Followups.split(resolved)
+        if steps:
+            return self._multi_step(steps)
+        m = re.match(r"(?i)^(?:please\s+)?(?:open|launch|start|show|put)\s+(.+?)\s+(?:in|as|on|into)\s+(?:a\s+|the\s+)?(split(?:\s*screen|\s+view)?|floating(?:\s+window)?|pop[\s-]?up(?:\s+window)?|small window|mini window)\s*[.!?]*$", resolved)
+        if m:                                                      # "open Spotify in a floating window" / "... in split screen"
+            from Backend.ai import Tools
+            app, mode = m.group(1).strip(), m.group(2).lower()
+            if mode.startswith("split"):
+                o = Tools.execute("window", {"action": "snap", "app": app, "position": "right"}, self)
+            else:
+                o = Tools.execute("window", {"action": "float", "app": app}, self)
+            return o.result or Result(o.text, ok=o.ok, icon="layers", kind="action")
+        hit = Followups.direct(resolved)
+        if hit and not (remote and hit[0] == "ear"):                # (the phone asks for the PC's mic with ear_start, not with a command)
+            from Backend.ai import Tools
+            self.thinkingText.emit({"ear": "Connecting to the microphone…", "places": "Searching nearby…"}.get(hit[0], "Checking the location…"))
+            o = Tools.execute(hit[0], hit[1], self)
+            return o.result or Result(o.text, ok=o.ok, icon="map-pin", kind="action")
+        if not remote:                                              # a request from the phone was already confirmed there
+            q = Followups.needs_confirmation(resolved)
+            if q:
+                Followups.ask(q, resolved)
+                Followups.note_request(resolved)
+                r = Result(q, icon="phone-call", kind="chat")
+                r.extra["expect_reply"] = True                     # listen for the "yes" without the wake word
+                return r
+        Followups.note_request(resolved)
+        return resolved
+
+    def _multi_step(self, steps) -> Result:
+        """'find the best songs of Alan Walker and play the 4th': search, keep the list, play the picked one."""
+        from Backend.ai import Tools
+        out, ok = [], True
+        for kind, val in steps:
+            if kind == "find_songs":
+                self.thinkingText.emit(f"Finding {val}…")
+                o = Tools.execute("find_songs", {"query": val}, self)
+                query = val
+            elif kind == "pick":
+                self.thinkingText.emit(f"Playing number {val}…")
+                o = Tools.execute("play", {"query": query, "pick": val}, self)
+            else:
+                continue
+            ok = ok and o.ok
+            if o.result and o.result.text:
+                out.append(o.result.text)
+            if not o.ok:
+                break
+        r = Result(" ".join(out[-1:]) if ok else (out[-1] if out else "That didn't work."), ok=ok, icon="music", kind="action")
+        return r
 
     # ------------------------------------------------------------ memory + phone
     def _memory_and_link(self, clean, remote=False, depth=0):

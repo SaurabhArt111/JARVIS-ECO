@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -14,8 +16,8 @@ android {
         minSdk = 29
         // Android 16 (API 36): current Google Play target requirement. Edge-to-edge and predictive back are handled in BaseActivity.
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -42,8 +44,47 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        jniLibs.useLegacyPackaging = false
+    }
+
+    // One APK per processor type keeps each download small (the voice engine is ~10 MB of native code per ABI) + a universal APK for sideloading.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("sherpa/jniLibs"))
+}
+
+// ---- Jarvis' voice engine: sherpa-onnx native libraries, fetched from the official release at build time (not kept in git).
+// v1.13.x is the last line that includes the espeak-ng phonemizer the Piper voices need (2.x dropped it).
+val sherpaVersion = "1.13.8"
+val fetchSherpaLibs by tasks.registering {
+    val out = layout.buildDirectory.dir("sherpa")
+    outputs.dir(out)
+    doLast {
+        val dir = out.get().asFile
+        val marker = File(dir, "jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
+        if (marker.exists()) return@doLast
+        dir.mkdirs()
+        val archive = File(dir, "sherpa-onnx-v$sherpaVersion-android.tar.bz2")
+        if (!archive.exists()) {
+            val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-v$sherpaVersion-android.tar.bz2").toURL()
+            url.openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        }
+        project.copy {
+            from(project.tarTree(project.resources.bzip2(archive)))
+            into(dir)
+            include("jniLibs/arm64-v8a/**", "jniLibs/armeabi-v7a/**", "jniLibs/x86_64/**")
+            exclude("**/README.md")
+        }
     }
 }
+tasks.named("preBuild") { dependsOn(fetchSherpaLibs) }
 
 kotlin {
     compilerOptions {
@@ -54,8 +95,9 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(libs.kotlinx.coroutines.android)
-    // Optional local wake-word engine (openWakeWord models run on ONNX Runtime). Only loaded when the user downloads the models.
     implementation(libs.onnxruntime.android)
+    // The wake word, offline speech recognition and the Jarvis voice run on sherpa-onnx (native libraries: see fetchSherpaLibs above;
+    // Kotlin bindings vendored in src/main/kotlin/com/k2fsa/sherpa/onnx). ONNX Runtime Java API is provided by onnxruntime-android.
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)

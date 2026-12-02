@@ -63,6 +63,8 @@ class LinkManager:
         self.listeners = []                     # callbacks(event, data)
         self.discovery = Discovery(lambda: self.store.identity, port, lambda: self.window is not None and self.window.open, log)
         self.server_error = ""
+        from Backend.link.ear import Ear
+        self.ear = Ear(self, self.settings, ui=self._emit, hub=lambda: getattr(getattr(self.host, "engine", None), "hub", None), log=log)
 
     # ================================================================== lifecycle
     def start(self):
@@ -484,6 +486,11 @@ class LinkManager:
             await self._on_manifest(conn, m)
         elif t == "brain_notes":
             await self._on_brain_notes(conn, m)
+        elif t in ("ear_start", "ear_stop", "ear_ping", "ear_state", "ear_audio"):
+            await self.ear.on_message(conn, m)
+        elif t == "loc":                                   # the phone shares its live position (Settings > Location on the phone)
+            conn.presence["loc"] = {k: m.get(k) for k in ("lat", "lon", "acc", "at", "until")}
+            self._emit("location", {"peer": peer, "loc": conn.presence["loc"]})
         elif t == "bye":
             await self._close_conn(conn, "bye")
 

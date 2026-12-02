@@ -138,6 +138,10 @@ def _rem_line(r, now):
     return f"id={r['id']} | {r['text']} | {TP.nice(w, now)} | {state}"
 
 
+def _items_card(title, icon, items):
+    return {"type": "items", "title": title, "icon": icon, "items": items[:8]}
+
+
 def _rem_card(rems, title, now, icon="bell", calendar=False):
     items = [{"text": r["text"], "sub": TP.nice(dt.datetime.fromisoformat(r["when"]), now) + (" · done" if r.get("done") else "")} for r in rems[:6]]
     if calendar:
@@ -528,7 +532,138 @@ def t_play(args, ctx) -> Outcome:
     if not q:
         return _fail("What should I play?", "play-circle")
     where = _a(args, "where", "on", "app")
+    try:
+        n = int(args.get("pick") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n:                                                  # "play the 4th one" of a search: pick that result
+        from Backend.core import Followups
+        kind, items = Followups.items()
+        lst = items if (kind == "music" and items) else Automation.youtube_results(q, max(10, n))
+        if lst and not items:
+            Followups.remember_list("music", lst)
+        it = lst[(len(lst) if n < 0 else n) - 1] if lst and abs(n) <= len(lst) else None
+        if it and it.get("url"):
+            return _res(Automation.play_url(it["title"], it["url"]))
+        if it:
+            q = it.get("query") or it.get("title") or q
     return _res(Automation.play(f"{q} on {where}" if where else q))
+
+
+def t_find_songs(args, ctx) -> Outcome:
+    """A numbered list of songs / videos (YouTube) - so "play the 4th" can follow."""
+    q = _a(args, "query", "what", "artist")
+    if not q:
+        return _fail("Which songs should I look for?", "music")
+    lst = Automation.youtube_results(q, 10)
+    if not lst:
+        return _fail("I couldn't reach YouTube to look that up.", "music")
+    from Backend.core import Followups
+    Followups.remember_list("music", lst)
+    lines = [f"{i}. {it['title']}" + (f" - {it['channel']}" if it.get("channel") else "") for i, it in enumerate(lst, 1)]
+    return Outcome(True, "Results (numbered; the user can say 'play the 4th'):\n" + "\n".join(lines),
+                   Result(f"Top results for {q}. Say 'play the 2nd one' to play one.", icon="music",
+                          card=_items_card(f"Songs: {q}", "music", [{"text": f"{i}. {it['title']}", "sub": it.get("channel", "")} for i, it in enumerate(lst, 1)])))
+
+
+def t_places(args, ctx) -> Outcome:
+    """Places near the user (or near a named place) within a radius, ranked by rating, price and distance."""
+    from Backend.ai import Places
+    what = _a(args, "what", "query", "place")
+    try:
+        radius = float(str(args.get("radius_km") or 5).split()[0])
+    except ValueError:
+        radius = 5.0
+    res = Places.search(what, radius, _a(args, "sort", default="best"), _a(args, "price"), _a(args, "near"))
+    text = Places.summary(res, what or "places")
+    if not res.get("ok"):
+        return _fail(text, "map-pin")
+    card = _items_card(f"{(what or 'Places').title()} · {res['radius_km']:g} km", "map-pin",
+                       [{"text": f"{i}. {it['title']}", "sub": " · ".join(x for x in (f"{it['km']} km", f"{it['rating']}★" if it.get('rating') else "", it.get('price') or "") if x)}
+                        for i, it in enumerate(res["items"], 1)])
+    r = Result(text.split("\n")[0] if res["items"] else text, icon="map-pin", card=card)
+    r.extra["links"] = [{"label": it["title"][:28], "url": it["url"]} for it in res["items"][:3]]
+    return Outcome(True, text, r)
+
+
+def t_location(args, ctx) -> Outcome:
+    """Where am I / where is my phone, and live location sharing (groups with other people, through the JARVIS Server)."""
+    from Backend.link import location as L
+    act = _a(args, "action", default="where_is_phone").lower().replace(" ", "_")
+    if act in ("where_is_phone", "phone", "find_phone"):
+        pos = L.phone()
+        if pos.get("lat") is None:
+            return _fail(pos.get("error") or "Your phone isn't connected, so I can't ask it where it is.", "map-pin")
+        text = L.describe(pos, "Your phone")
+        r = Result(text, icon="map-pin"); r.extra["links"] = [{"label": "Open map", "url": L.maps_link(pos["lat"], pos["lon"])}]
+        return Outcome(True, text, r)
+    if act in ("where_am_i", "here", "my_location"):
+        pos = L.best()
+        text = L.describe(pos)
+        if pos.get("lat") is None:
+            return _fail(text, "map-pin")
+        r = Result(text, icon="map-pin"); r.extra["links"] = [{"label": "Open map", "url": L.maps_link(pos["lat"], pos["lon"])}]
+        return Outcome(True, text, r)
+    if act in ("start_sharing", "share"):
+        try:
+            minutes = int(args.get("minutes") or 60)
+        except ValueError:
+            minutes = 60
+        code = _a(args, "code") or Config.get("LocationGroup", "")
+        try:
+            g = L.Group(code) if code else L.Group.create()
+            pos = L.best()
+            if pos.get("lat") is None:
+                return _fail("I couldn't get a location to share.", "map-pin")
+            n = g.share(pos, minutes)
+            Config.save({"LocationGroup": g.pretty_code, "LocationSharingUntil": str(int(time.time() + minutes * 60))})
+        except Exception as e:
+            return _fail(f"Live location couldn't start: {e}", "map-pin")
+        text = (f"Sharing your live location for {minutes} minutes. Group code {g.pretty_code} - give it to the people who should see you; "
+                f"they enter it in JARVIS (Phone page › Live location). {n} in the group now.")
+        return Outcome(True, text, Result(text, icon="navigation"))
+    if act in ("stop_sharing", "stop"):
+        code = Config.get("LocationGroup", "")
+        if code:
+            try:
+                L.Group(code).stop()
+            except Exception:
+                pass
+        Config.save({"LocationSharingUntil": "0"})
+        return Outcome(True, "Stopped sharing your location.", Result("Stopped sharing your location.", icon="map-pin"))
+    if act in ("members", "who", "group"):
+        code = _a(args, "code") or Config.get("LocationGroup", "")
+        if not code:
+            return _fail("You're not in a live location group yet. Say 'share my location' to start one.", "map-pin")
+        try:
+            ms = L.Group(code).members()
+        except Exception as e:
+            return _fail(str(e), "map-pin")
+        if not ms:
+            return Outcome(True, "Nobody in the group is sharing right now.", Result("Nobody in the group is sharing right now.", icon="map-pin"))
+        lines = [f"{m['name']}{' (you)' if m['me'] else ''}: {m['lat']:.5f}, {m['lon']:.5f}" for m in ms]
+        r = Result("Live locations: " + "; ".join(lines), icon="navigation")
+        r.extra["links"] = [{"label": m["name"][:20], "url": L.maps_link(m["lat"], m["lon"])} for m in ms[:4]]
+        return Outcome(True, "\n".join(lines), r)
+    return _fail("Location: where_is_phone, where_am_i, start_sharing, stop_sharing, members.", "map-pin")
+
+
+def t_ear(args, ctx) -> Outcome:
+    """Walls with Ear: hear the phone's microphone live on this PC (and stop it)."""
+    m = _link()
+    if m is None:
+        return _fail("No phone is paired yet.", "radio")
+    act = _a(args, "action", default="listen").lower()
+    if act in ("stop", "off", "end"):
+        a, b = m.ear.stop_listening(), m.ear.stop_streaming()
+        text = a["text"] if m.ear.sink is None and "wasn't" not in a["text"] else b["text"]
+        return Outcome(True, text, Result(text, icon="radio"))
+    if act == "status":
+        st = m.ear.status()
+        text = "Listening to your phone." if st["listening"] else "Your phone is listening to this PC." if st["streaming"] else "Walls with Ear is off."
+        return Outcome(True, text, Result(text, icon="radio"))
+    r = m.ear.listen()
+    return Outcome(bool(r["ok"]), r["text"], Result(r["text"], ok=bool(r["ok"]), icon="radio"))
 
 
 def _music_card(tr):
@@ -642,6 +777,17 @@ def t_window(args, ctx) -> Outcome:
         ok = ok1 and ok2
         txt = f"{n1} is on the left and {n2} on the right of display {mon}." if ok else (m1 if not ok1 else m2)
         return Outcome(ok, txt, Result(txt, ok=ok, icon="columns", card=Skills._win_card(w2, "Side by side", {"title": f"{n1}  |  {n2}", "display": mon}) if ok else None))
+    if act in ("float", "floating", "pin", "always_on_top", "unfloat", "unpin"):
+        if not app:
+            return _fail("Which app should float?", "layers")
+        w, e = Skills._target_window(app, launch=True)
+        if e:
+            return _res(e)
+        on = act not in ("unfloat", "unpin")
+        ok, m = WC.float_window(w.hwnd, on)
+        n = w.process.replace(".exe", "").title()
+        txt = (f"{n} is floating on top in the corner. Say 'unfloat {app}' to put it back." if on else f"{n} is a normal window again.") if ok else m
+        return Outcome(ok, txt, Result(txt, ok=ok, icon="layers"))
     if act in ("close",):
         return t_close({"app": app}, ctx)
     cmd = {"focus": f"switch to {app}", "switch": f"switch to {app}", "minimize": f"minimize {app}", "maximize": f"maximize {app}", "restore": f"restore {app}",
@@ -843,9 +989,38 @@ def t_message(args, ctx) -> Outcome:
                           card={"type": "info", "title": f"{kind.title()} to {to}", "subtitle": text, "icon": "send"}))
 
 
+def _link():
+    try:
+        from Backend import link
+        m = link.manager()
+        return m if (m is not None and m.store.peers()) else None
+    except Exception:
+        return None
+
+
+def t_phone(args, ctx) -> Outcome:
+    """Anything that belongs on the paired phone (JARVIS Link): calls, SMS, WhatsApp from the phone, alarms, torch, phone apps ..."""
+    req = _a(args, "request", "command", "text").strip()
+    if not req:
+        return _fail("Tell me what to do on your phone.", "smartphone")
+    m = _link()
+    if m is None:
+        return _fail("No phone is paired yet. Open the Phone page and press Pair a phone.", "smartphone")
+    res = m.run_on_phone(req, origin=getattr(ctx, "_source", "text"))
+    text = (res.get("text") or "").strip() or ("Done on your phone." if res.get("ok") else "Your phone couldn't do that.")
+    if res.get("ok") and not text.lower().startswith(("on your phone", "your phone")):
+        text = f"On your phone: {text}"
+    return Outcome(bool(res.get("ok")), text, Result(text, ok=bool(res.get("ok")), icon="smartphone" if res.get("ok") else "alert-triangle"))
+
+
 def t_call(args, ctx) -> Outcome:
     svc = _a(args, "service", "app", default="meet").lower()
     who = _a(args, "contact", "to", "person")
+    m = _link()
+    if m is not None and m.phone_connected() and ("whatsapp" in svc or "phone" in svc or svc in ("", "voice", "normal")) and who:
+        video = "video" in svc or str(args.get("video", "")).lower() in ("true", "1", "yes")
+        kind = ("whatsapp video call" if video else "whatsapp call") if "whatsapp" in svc else "call"
+        return t_phone({"request": f"{kind} {who}"}, ctx)
     if "meet" in svc or "google" in svc:
         return _res(Automation.browse("Google Meet", "https://meet.google.com/new", "Starting a new Google Meet. Share the link it shows to invite people.", "video", "Google Meet"))
     if "zoom" in svc:
@@ -972,12 +1147,25 @@ SCHEMAS = [
     _t("close", "Ask an app's window to close politely (it can still ask to save). Never works on terminals, Jarvis itself or Windows system windows.",
        {"app": _s("App name, e.g. notepad, chrome")}, ["app"]),
     _t("play", "Start playing a song or video (pauses whatever else is playing). Use where for a specific place, e.g. spotify or a browser name.",
-       {"query": _s("Song, artist or video"), "where": _s("youtube | spotify | a browser (optional)")}, ["query"]),
+       {"query": _s("Song, artist or video"), "where": _s("youtube | spotify | a browser (optional)"),
+        "pick": {"type": "integer", "description": "Play the Nth search result (e.g. 4 for 'the 4th one'); -1 = the last"}}, ["query"]),
+    _t("find_songs", "Look up songs / videos and show them as a numbered list (YouTube). Use for 'find the best songs of X'; the user can then say 'play the 4th'.",
+       {"query": _s("Artist, song or kind of music, e.g. 'alan walker best songs'")}, ["query"]),
+    _t("places", "Find places near the user (their phone's GPS, else this PC) or near a named place, within a radius, ranked by rating, price and distance. "
+       "Use for 'best X near me', 'find a cheap Y within 10 km', 'gaming zone near Koramangala'.",
+       {"what": _s("What to find, e.g. 'gaming zone with PS5', 'pizza', 'park'"), "radius_km": {"type": "number", "description": "Search radius in km (default 5)"},
+        "sort": _s("best | cheap | near"), "price": _s("cheap | any (optional)"), "near": _s("A place name instead of the user's position (optional)")}, ["what"]),
+    _t("location", "Locations: where_is_phone (the paired phone's GPS position), where_am_i, start_sharing (live location with other people for `minutes`; "
+       "returns a group code to give them), stop_sharing, members (who in the group is where).",
+       {"action": _s("where_is_phone | where_am_i | start_sharing | stop_sharing | members"), "minutes": {"type": "integer"}, "code": _s("Group code (optional)")}, ["action"]),
+    _t("ear", "Walls with Ear: listen live through the paired phone's microphone on this PC (like a one-way call), or stop it. The phone must allow it.",
+       {"action": _s("listen | stop | status")}, ["action"]),
     _t("media", "Control or identify what is playing: now_playing (use this to answer 'which song is playing'), pause, resume, next, previous.",
        {"action": _s("now_playing | pause | resume | toggle | next | previous")}, ["action"]),
-    _t("window", "Windows and displays. list = what's open; focus/minimize/maximize/restore/close an app; snap an app (position left|right|top|bottom|top-left|top-right|"
+    _t("window", "Windows and displays. list = what's open; focus/minimize/maximize/restore/close an app; float = a small always-on-top window in the corner "
+       "(unfloat to undo; use for 'open X in a floating window'); side_by_side = split screen with two apps; snap an app (position left|right|top|bottom|top-left|top-right|"
        "bottom-left|bottom-right|center|full); move_display (display number); side_by_side puts app and app2 left/right together; list_displays; show_desktop.",
-       {"action": _s("list | focus | minimize | maximize | restore | snap | move_display | side_by_side | list_displays | show_desktop"),
+       {"action": _s("list | focus | minimize | maximize | restore | snap | float | unfloat | move_display | side_by_side | list_displays | show_desktop"),
         "app": _s("Target app"), "app2": _s("Second app (side_by_side)"), "position": _s("For snap"), "display": _s("Display number")}, ["action"]),
     _t("system", "PC controls. volume_set/volume_up/volume_down/volume_get/mute/unmute; brightness_set/up/down; screenshot (value: display 2 | window name); lock; sleep; "
        "stats (CPU/RAM/GPU/network - use for 'tell me about my PC'/'how is my system'); specs (hardware details); battery; network; clipboard; open_settings (value: wifi, "
@@ -1005,6 +1193,10 @@ SCHEMAS = [
     _t("search_in_browser", "Open a Google or YouTube search page in the browser for the user to look at (not for answering questions).",
        {"query": _s("What to search"), "site": _s("google | youtube")}, ["query"]),
     _t("weather", "Current weather. Leave city empty for the user's default location.", {"city": _s("City name (optional)")}),
+    _t("phone", "Do something on the user's paired Android phone (JARVIS Link): phone calls, SMS, WhatsApp messages or WhatsApp voice/video calls from the "
+       "phone, alarms, flashlight, opening apps on the phone, reading phone notifications, the phone's battery, sharing location. Use it whenever the user "
+       "says 'on my phone' or asks to call/text a person. Pass the whole request in plain words, e.g. 'call Rahul' or 'open Instagram'.",
+       {"request": _s("The request for the phone, in plain words")}, ["request"]),
     _t("message", "Send a WhatsApp or Telegram message. Only when the user clearly asked to send it, with who and what.",
        {"app": _s("whatsapp | telegram"), "to": _s("Contact name"), "text": _s("Message")}, ["to", "text"]),
     _t("call", "Start a video call: meet, zoom, teams, skype or whatsapp (opens the app/site; cannot dial a WhatsApp contact by itself).",
@@ -1025,10 +1217,11 @@ SCHEMAS = [
 ]
 
 HANDLERS = {"open": t_open, "close": t_close, "play": t_play, "media": t_media, "window": t_window, "system": t_system, "reminder": t_reminder, "task": t_task, "agenda": t_agenda, "note": t_note,
-            "timer": t_timer, "web_search": t_web_search, "search_in_browser": t_search_in_browser, "weather": t_weather, "message": t_message, "call": t_call,
-            "save_document": t_save_document, "image": t_image, "keyboard": t_keyboard, "calculate": t_calculate, "jarvis": t_jarvis, "radio": t_radio}
+            "timer": t_timer, "web_search": t_web_search, "search_in_browser": t_search_in_browser, "weather": t_weather, "message": t_message, "call": t_call, "phone": t_phone,
+            "save_document": t_save_document, "image": t_image, "keyboard": t_keyboard, "calculate": t_calculate, "jarvis": t_jarvis, "radio": t_radio,
+            "find_songs": t_find_songs, "places": t_places, "location": t_location, "ear": t_ear}
 
-ACTION_TOOLS = {"radio", "open", "close", "play", "window", "system", "message", "call", "save_document", "image", "keyboard", "search_in_browser", "jarvis", "timer", "reminder", "note", "media", "task"}
+ACTION_TOOLS = {"ear", "location", "phone", "radio", "open", "close", "play", "window", "system", "message", "call", "save_document", "image", "keyboard", "search_in_browser", "jarvis", "timer", "reminder", "note", "media", "task"}
 
 
 _LEAD = r"^\W*(?:(?:hey|ok|okay|hi|yo)[\s,]+)?(?:jarvis[\s,]+)?(?:please[\s,]+)?(?:(?:can|could|would|will) you[\s,]+(?:please[\s,]+)?)?(?:go ahead and[\s,]+)?"
@@ -1051,12 +1244,37 @@ def needs_tool(text: str) -> bool:
     return bool(re.search(r"\b(?:side by side|next to each other|snap (?:it|them)|full ?screen)\b", t, re.I))
 
 
+# Tools that reach other people must match what the user actually said: a small model once turned a plain "hi" into a WhatsApp message.
+INTENT = {
+    "message": re.compile(r"\b(send|sent|message|msg|text|texts|sms|tell|whats ?app|telegram|reply|ping|say|inform|let \w+ know|write|forward|share)\b", re.I),
+    "call": re.compile(r"\b(call|calls|calling|ring|dial|phone|video|meet|zoom|teams|skype|facetime)\b", re.I),
+}
+
+
+def intent_ok(name: str, ctx) -> bool:
+    rx = INTENT.get(name)
+    if rx is None:
+        return True
+    said = str(getattr(ctx, "current_text", "") or "")
+    try:
+        from Backend.ai import Chatbot
+        said += " " + " ".join(str(m.get("content", "")) for m in Chatbot.recent(4) if m.get("role") == "user")
+    except Exception:
+        pass
+    return bool(rx.search(said)) if said.strip() else True
+
+
 def execute(name: str, args: dict, ctx) -> Outcome:
     fn = HANDLERS.get(name)
     if fn is None:
         return Outcome(False, f"There is no tool called {name}. Available: {', '.join(HANDLERS)}.")
     if not isinstance(args, dict):
         args = {}
+    if not intent_ok(name, ctx):
+        log.warning("refused %s: the request didn't ask for it (%r)", name, str(getattr(ctx, "current_text", ""))[:80])
+        what = "send a message" if name == "message" else "start a call"
+        return Outcome(False, f"The user did not ask to {what}; nothing was done. Answer the request normally.",
+                       Result("Okay.", ok=True, kind="chat", speak=False))
     try:
         return fn(args, ctx)
     except Exception as e:                           # a tool must never take the assistant down

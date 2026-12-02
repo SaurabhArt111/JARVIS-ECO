@@ -105,6 +105,7 @@ class Settings(private val store: SettingsStore) {
             Keys.ISLAND_OFFSET_X to "0",
             Keys.ISLAND_OFFSET_Y to "0",
             Keys.ISLAND_SIZE to "100",
+            Keys.ISLAND_FOLLOW_ROTATION to "true",
             Keys.ISLAND_COLLAPSE_SECONDS to "4",
             Keys.ISLAND_ALWAYS_VISIBLE to "Off",
             Keys.ISLAND_SPEAK to "Off",
@@ -156,6 +157,12 @@ class Settings(private val store: SettingsStore) {
             Keys.LINK_MIRROR_NOTIFICATIONS to "Off",   // phone notifications on the PC: opt-in (needs the notification listener too)
             Keys.LINK_ACCEPT_FILES to "On",
             Keys.LINK_HANDOFF to "On",
+            Keys.CRASH_REPORTS to "On",
+            Keys.EAR_ALLOW to "ask",
+            Keys.EAR_MAX_MINUTES to "60",
+            Keys.VOICE_ENGINE to "auto",
+            Keys.VOICE_TTS to "auto",
+            Keys.VOICE_PACKS_AUTO to "On",
             Keys.PREFERRED_CLOUD to "auto",         // let the AI pick the right contact when the recogniser misheard the name (sends only a few similar-sounding names)
         )
     }
@@ -217,6 +224,7 @@ object Keys {
     const val ISLAND_ENABLED = "IslandEnabled"
     const val ISLAND_POSITION = "IslandPosition"
     const val ISLAND_OFFSET_X = "IslandOffsetX"
+    const val ISLAND_FOLLOW_ROTATION = "IslandFollowRotation"
     const val ISLAND_OFFSET_Y = "IslandOffsetY"
     const val ISLAND_SIZE = "IslandSize"
     const val ISLAND_COLLAPSE_SECONDS = "IslandCollapseSeconds"
@@ -275,6 +283,14 @@ object Keys {
     const val LINK_MIRROR_NOTIFICATIONS = "LinkMirrorNotifications"
     const val LINK_ACCEPT_FILES = "LinkAcceptFiles"
     const val LINK_HANDOFF = "LinkHandoff"
+    const val CRASH_REPORTS = "CrashReports"          // send crash / problem reports to the JARVIS Server set as the link server
+    const val EAR_ALLOW = "EarAllow"                   // Walls with Ear: may the PC listen through this phone's mic? ask | allow | off
+    const val EAR_MAX_MINUTES = "EarMaxMinutes"
+    const val LOCATION_GROUP = "LocationGroup"         // live location group code
+    const val LOCATION_SHARE_UNTIL = "LocationShareUntil"
+    const val VOICE_ENGINE = "VoiceEngine"             // auto (Jarvis' own offline voice once downloaded) | system
+    const val VOICE_TTS = "VoiceTts"                   // auto (Piper "Alan", like the PC) | system
+    const val VOICE_PACKS_AUTO = "VoicePacksAuto"      // download the offline voice on Wi-Fi by itself
     const val LINK_DEVICE_ID = "LinkDeviceId"
     const val LINK_DEVICE_NAME = "LinkDeviceName"
     const val LINK_PEERS = "LinkPeers"

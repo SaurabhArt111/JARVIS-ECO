@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """UDP discovery on port 47801 (docs/LINK_PROTOCOL.md §2): the PC announces itself every 3 s and answers probes from phones.
 
-It also notices a JARVIS Relay running in LAN mode on the network (`node src/server.js --lan`) so Settings can offer its address.
+It also notices a JARVIS Server running in LAN mode on the network (`npm run lan`) so Settings can offer its address.
 Plain JSON, no secrets: the beacon says only "a JARVIS PC called X listens on port 47800".
 """
 import json

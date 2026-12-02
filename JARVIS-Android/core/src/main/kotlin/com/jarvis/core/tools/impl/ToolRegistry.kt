@@ -50,6 +50,11 @@ class ToolRegistry(
                 SaveDocumentTool(),
                 ImageTool(),
                 CalculateTool(),
+                FindSongsTool(),
+                PlacesTool(),
+                LocationTool(),
+                EarTool(),
+                SplitScreenTool(),
                 JarvisTool { registry.get(it) },
             )
             registry = ToolRegistry(list, reminders, notes, organizer)

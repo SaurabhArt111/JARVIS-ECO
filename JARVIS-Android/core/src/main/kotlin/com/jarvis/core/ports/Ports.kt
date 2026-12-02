@@ -161,6 +161,8 @@ interface CallGateway {
     fun call(number: String, displayName: String, speaker: Boolean): ActionResult = call(number, displayName)
     fun answerRingingCall(): ActionResult
     fun endCall(): ActionResult
+    /** A WhatsApp voice or video call to a saved contact (through the contact's WhatsApp call entry). */
+    fun whatsappCall(number: String, displayName: String, video: Boolean): ActionResult = ActionResult.fail("WhatsApp calls aren't available on this phone.")
 }
 
 enum class MessagingApp { WHATSAPP, TELEGRAM, SMS }

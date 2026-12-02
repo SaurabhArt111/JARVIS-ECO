@@ -378,6 +378,63 @@ def _first_video(query: str):
     return None
 
 
+def youtube_results(query: str, n: int = 10) -> list:
+    """The first YouTube results for `query` as [{"title", "channel", "url", "query"}] (no browser, no API key). [] when offline."""
+    try:
+        import json as _json
+        import requests
+        r = requests.get("https://www.youtube.com/results", params={"search_query": query}, timeout=8,
+                         headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept-Language": "en"})
+        return parse_youtube(r.text, n)
+    except Exception as e:
+        log.info("YouTube results failed: %s", e)
+        return []
+
+
+def parse_youtube(html: str, n: int = 10) -> list:
+    out, seen = [], set()
+    for m in re.finditer(r'"videoRenderer":\{"videoId":"([\w-]{11})"', html or ""):
+        vid = m.group(1)
+        if vid in seen:
+            continue
+        chunk = html[m.end(): m.end() + 6000]
+        t = re.search(r'"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"', chunk)
+        c = re.search(r'"(?:ownerText|longBylineText)":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"', chunk)
+        if not t:
+            continue
+        try:
+            title = _json_unescape(t.group(1))
+            channel = _json_unescape(c.group(1)) if c else ""
+        except Exception:
+            continue
+        seen.add(vid)
+        out.append({"title": title, "channel": channel, "url": "https://www.youtube.com/watch?v=" + vid, "query": title})
+        if len(out) >= n:
+            break
+    return out
+
+
+def _json_unescape(s: str) -> str:
+    import json as _json
+    return _json.loads('"' + s + '"')
+
+
+def play_url(title: str, url: str) -> Result:
+    """Play a specific video (a numbered search result) - same tab reuse / pausing rules as play()."""
+    note = ""
+    if IS_WIN:
+        win = Media.youtube_window("")
+        if win and Media.navigate(win, url):
+            return Result(f"Playing {title}.", icon="play-circle", card={"type": "info", "title": f"Play: {title}", "subtitle": "in your YouTube tab", "icon": "play-circle"})
+        paused, names = Media.pause_playing()
+        if paused:
+            note = " I paused " + " and ".join(sorted({Media.pretty(n) for n in names})) + " first."
+    if Config.get("BrowserMode", "countdown").lower() == "direct":
+        ok, msg = Browsers.open_url(url, Config.get("PreferredBrowser") or None)
+        return Result((f"Playing {title}." if ok else msg) + note, ok=ok, icon="play-circle")
+    return browse(f"Play: {title}", url, f"Playing {title}.{note}", "play-circle", "YouTube")
+
+
 def play(query: str) -> Result:
     """Play a song / video.  'play faded', 'play faded on youtube', 'play faded on brave', 'play faded on spotify'.
     Whatever is already playing is paused first (or its YouTube tab is reused), so two things never play at once."""

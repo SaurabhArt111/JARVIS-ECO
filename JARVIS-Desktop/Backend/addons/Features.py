@@ -5,6 +5,7 @@ updated or removed on its own from Settings > Local AI & Add-ons.
 
     local_ai   Jarvis' own offline AI           engine (CPU / Vulkan / CUDA for this PC) + the small fast model
     smart_ai   Smarter offline conversations    the bigger model recommended for this PC
+    voice      Fast offline voice               sherpa-onnx wake word + Moonshine recognition + Piper voice (Backend/voice/Sherpa.py)
     whisper    Offline speech recognition       whisper.cpp + a Whisper model
     wake       Offline wake word                three small ONNX models (3.7 MB) run by Jarvis itself - no Python add-on
     porcupine  Porcupine wake word              pvporcupine (Python add-on; needs a free access key)
@@ -111,6 +112,37 @@ def _after_audio():
             log.debug("audio reload failed", exc_info=True)
 
 
+def _voice_ids():
+    from Backend.voice import Sherpa
+    return Sherpa.required_ids()
+
+
+def _voice_why():
+    from Backend.voice import Sherpa
+    return "" if Sherpa.lib() is not None else "The sherpa-onnx package is missing (pip install \"sherpa-onnx<2\"); it is included in the JARVIS.exe build."
+
+
+def _after_voice():
+    from Backend.voice import Sherpa
+    Sherpa.warm()
+    _after_audio()
+
+
+def voice_auto_setup() -> list:
+    """Called once at start-up: the first time, the fast offline voice (wake word + recognition + Piper voice, about 190 MB) is fetched in the
+    background. Jarvis keeps using Google / edge-tts until it is ready, then switches by itself."""
+    if Config.get("VoiceSetup", "") == "done" or Config.get("VoiceAutoSetup", "On").lower() in ("off", "false", "0", "no"):
+        return []
+    f = get("voice")
+    if f is None or f.blocked() or not f.enabled():
+        return []
+    Config.save({"VoiceSetup": "done"})
+    if f.ready():
+        return []
+    log.info("first start: downloading the fast offline voice in the background")
+    return C.manager.ensure(f.missing())
+
+
 def _build():
     from Backend.ai import LocalLLM as L
     return [
@@ -118,6 +150,9 @@ def _build():
                 "AI", {"LocalAI": "On"}, {"LocalAI": "Off"}, lambda g: g("LocalAI", "On").lower() in _ON, _local_ai_ids),
         Feature("smart_ai", "Smarter offline conversations", "A larger model for real conversations and reasoning, picked to fit this PC. Optional - bigger download, more memory.",
                 "AI", {}, {"LocalSmartModel": ""}, lambda g: bool(g("LocalSmartModel", "").strip()), _smart_ids, _smart_why),
+        Feature("voice", "Fast offline voice", "Jarvis' own wake word, speech recognition and voice on this PC: answers start instantly, nothing is sent to Google, works offline.",
+                "Voice", {"STTEngine": "auto", "WakeEngine": "auto", "TTSEngine": "auto"}, {"STTEngine": "google", "WakeEngine": "speech", "TTSEngine": "edge"},
+                lambda g: g("STTEngine", "auto").lower() in ("auto", "fast"), _voice_ids, _voice_why, _after_voice),
         Feature("whisper", "Offline speech recognition", "Understands your voice on this PC with Whisper instead of sending short clips to Google.",
                 "Voice", {"STTEngine": "whisper"}, {"STTEngine": "google"}, lambda g: g("STTEngine", "google").lower() == "whisper", _whisper_ids, None, _after_audio),
         Feature("wake", "Offline wake word", "Listens for \"Jarvis\" with a tiny on-device model (very low power) instead of speech recognition.",
@@ -158,6 +193,10 @@ def register_addons():
 
 
 register_addons()
+try:
+    from Backend.voice import Sherpa as _Sherpa          # registers the voice packs as components
+except Exception as _e:                                    # numpy missing etc.: the rest of Jarvis still works
+    log.info("voice packs not registered: %s", _e)
 
 
 def status(f: Feature) -> dict:
@@ -273,7 +312,7 @@ def on_settings_changed(old: dict, new: dict) -> list:
             was, now = f.enabled(old), f.enabled(new)
         except Exception:
             continue
-        if now and not was and not f.ready() and not f.blocked():
+        if now and (not was or f.id == "voice") and not f.ready() and not f.blocked():      # voice: a new voice / model size was picked
             provision(f)
             started.append(f.id)
     return started

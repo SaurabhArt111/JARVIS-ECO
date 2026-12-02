@@ -553,6 +553,28 @@ def snap(hwnd, where):
     return True, where
 
 
+def float_window(hwnd, on: bool = True):
+    """A small always-on-top window in the bottom-right corner of its display (like a phone's floating window); on=False puts it back to normal."""
+    if not IS_WIN:
+        return False, UNSUPPORTED
+    HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+    if not on:
+        user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE)
+        return True, "normal"
+    if user32.IsIconic(hwnd) or user32.IsZoomed(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        time.sleep(0.08)
+    mon = _window_monitor(hwnd)
+    if not mon:
+        return False, "I couldn't find which display the window is on."
+    w, h = max(480, mon.ww * 34 // 100), max(320, mon.wh * 38 // 100)
+    x, y = mon.wx + mon.ww - w - 24, mon.wy + mon.wh - h - 24
+    il, it, ir, ib = _insets(hwnd)
+    _place(hwnd, x - il, y - it, w + il + ir, h + it + ib)
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE)
+    return True, "floating"
+
+
 # ----------------------------------------------------------- desktop keys
 def show_desktop():
     if not IS_WIN:

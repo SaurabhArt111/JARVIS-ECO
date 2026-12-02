@@ -47,13 +47,23 @@ object Edge {
         root.requestApplyInsets()
     }
 
+    /**
+     * The bottom inset is the largest of the navigation bar, the tappable element and the mandatory "swipe home" gesture zone: some phones (HyperOS / MIUI,
+     * One UI with the gesture hint) report a 0 navigation-bar inset while still drawing the gesture handle, which put the tab bar under it.
+     */
     private fun read(wi: WindowInsets): InsetsPx {
         if (Build.VERSION.SDK_INT >= 30) {
             val bars = wi.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val nav = wi.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+            val tap = wi.getInsets(WindowInsets.Type.tappableElement())
+            val gest = wi.getInsets(WindowInsets.Type.mandatorySystemGestures())
             val ime = wi.getInsets(WindowInsets.Type.ime()).bottom
-            return InsetsPx(bars.left, bars.top, bars.right, bars.bottom, ime)
+            val bottom = maxOf(bars.bottom, nav.bottom, tap.bottom, gest.bottom)
+            return InsetsPx(maxOf(bars.left, nav.left), bars.top, maxOf(bars.right, nav.right), bottom, ime)
         }
         @Suppress("DEPRECATION")
-        return InsetsPx(wi.systemWindowInsetLeft, wi.systemWindowInsetTop, wi.systemWindowInsetRight, wi.systemWindowInsetBottom, 0)
+        val g = wi.mandatorySystemGestureInsets
+        @Suppress("DEPRECATION")
+        return InsetsPx(wi.systemWindowInsetLeft, wi.systemWindowInsetTop, wi.systemWindowInsetRight, maxOf(wi.systemWindowInsetBottom, g.bottom), 0)
     }
 }

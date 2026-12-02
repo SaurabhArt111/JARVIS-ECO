@@ -11,7 +11,7 @@ import psutil
 from PyQt5.QtCore import QPropertyAnimation, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import (QAbstractButton, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
-                             QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                             QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from Backend.voice import Audio, TextToSpeech
 from Backend.integrations import Browsers
@@ -26,7 +26,7 @@ VOICES = ["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-GuyNeural", "en-US-Jen
           "en-IN-NeerjaNeural", "en-AU-WilliamNeural", "en-CA-LiamNeural"]
 SECTIONS = [("general", "General", "user"), ("ai", "AI", "cpu"), ("voice", "Voice & microphone", "mic"), ("audio", "Audio ducking", "volume-2"),
             ("images", "Images", "image"), ("island", "Island & browser", "maximize"), ("look", "Appearance", "sun"), ("brain", "Brain (memory)", "database"),
-            ("link", "Phone link", "smartphone"), ("safety", "Safety & data", "shield")]
+            ("link", "Phone link", "smartphone"), ("reliability", "Crashes & restarts", "activity"), ("safety", "Safety & data", "shield")]
 CLOUD_KEYS = (("GeminiAPIKey", "GeminiModel", "Google Gemini", "Free key at aistudio.google.com (Get API key). Model empty = the newest Flash model."),
               ("CohereAPIKey", "CohereModel", "Cohere", "dashboard.cohere.com › API keys. Model empty = the best Command model your key can use."),
               ("OpenRouterAPIKey", "OpenRouterModel", "OpenRouter", "openrouter.ai/keys - one key for hundreds of models. Model empty = openrouter/auto."),
@@ -194,6 +194,19 @@ class SettingsPage(QWidget):
         QTimer(self).singleShot(400, self._async_loads)
 
     # ------------------------------------------------------------ builders
+    def _report_problem(self):
+        from PyQt5.QtWidgets import QInputDialog
+        text, ok = QInputDialog.getMultiLineText(self, "Report a problem", "What happened? (what you did, what you expected, what you saw)")
+        if not ok or not text.strip():
+            return
+        try:
+            from Backend.core import Crash
+            p = Crash.report("issue", text.strip().splitlines()[0][:120], note=text.strip())
+            QMessageBox.information(self, "Thank you", f"Saved as {p.name}" + (" and sent to your JARVIS Server." if Crash.server_url() else
+                                    ". Set a server address under Phone link to send reports automatically."))
+        except Exception as e:
+            QMessageBox.warning(self, "Report a problem", f"Couldn't save the report: {e}")
+
     def _card(self, key, title, icon):
         c = Card(title, icon); c.body.setSpacing(0)
         self.cards[key] = c
@@ -348,13 +361,18 @@ class SettingsPage(QWidget):
         self._add(c, Row("Check it works", "Press the button and speak. The bar shows your voice level.", tw, "test microphone level"))
         self._add(c, self._seg("WakeEngine", "Wake word method",
                                "Like Siri, a tiny always-on engine listens only for “Hey Jarvis” and wakes the speech recognizer after it hears it - so there are no speech-to-text "
-                               "calls and almost no CPU while idle. Auto = Porcupine if you have a key, else OpenWakeWord (free, offline - Jarvis installs it for you when you pick it), else Speech "
-                               "(free but sends short clips to Google). Off = hotkey / button only.",
-                               ["auto", "openwakeword", "porcupine", "speech", "off"]))
+                               "calls and almost no CPU while idle. Auto = Jarvis' own offline wake word (downloaded by itself on first start), else Porcupine if you have a key, "
+                               "else OpenWakeWord, else Speech (sends short clips to Google). Off = hotkey / button only.",
+                               ["auto", "jarvis", "openwakeword", "porcupine", "speech", "off"]))
         self._add(c, self._seg("WakeSensitivity", "Wake word sensitivity", "High wakes more easily (and sometimes by mistake); low needs a clearer “Hey Jarvis”.", ["low", "medium", "high"]))
         self._add(c, self._text("PORCUPINE_ACCESS_KEY", "Porcupine access key", "Optional, from console.picovoice.ai. Enables the offline wake word.", True))
         self._add(c, self._text("InputLanguage", "Speech language", "en, hi, gu …  English is recommended for commands.", width=120))
-        self._add(c, self._seg("STTEngine", "Speech recognition", "Google needs internet - when it can't be reached, Jarvis uses the offline Whisper if it is installed. Whisper runs offline; Jarvis downloads what it needs when you switch to it.", ["google", "whisper"]))
+        self._add(c, self._seg("STTEngine", "Speech recognition", "Auto / Fast = Jarvis' own offline recognizer (about 0.15 s per command, nothing leaves the PC; English). "
+                               "Google needs internet. Whisper is the larger offline option. Jarvis downloads what it needs when you switch.", ["auto", "fast", "google", "whisper"]))
+        self._add(c, self._seg("FastSTTModel", "Offline recognizer size", "Tiny is instant; Base is more accurate with accents, names and noise (bigger download).", ["tiny", "base"]))
+        self._add(c, self._seg("TTSEngine", "Speech engine", "Auto = Jarvis' offline voice (instant, works without internet) once downloaded, else the online neural voice below. "
+                               "Edge = always the online voice. Windows = the built-in voice.", ["auto", "piper", "edge", "windows"]))
+        self._add(c, self._seg("JarvisVoice", "Offline voice", "Alan (British, the classic Jarvis), Northern English, or Ryan (American).", ["alan", "northern", "ryan"]))
         vc = QWidget(); vl = QHBoxLayout(vc); vl.setContentsMargins(0, 0, 0, 0)
         vcombo = QComboBox(); vcombo.setEditable(True); vcombo.addItems(VOICES); vcombo.setFixedWidth(210)
         cur = Config.get("AssistantVoice"); (vcombo.findText(cur) < 0 and cur) and vcombo.addItem(cur); vcombo.setCurrentText(cur or VOICES[0])
@@ -476,12 +494,24 @@ class SettingsPage(QWidget):
         c = self._card("link", "Phone link (JARVIS Link)", "smartphone")
         self._add(c, self._switch("LinkEnabled", "Connect with JARVIS on your phone", "Pair your phone on the Devices page. On the same Wi-Fi they talk "
                                   "directly; elsewhere through your relay (below). Needs a restart after switching.", True), divider=False)
-        self._add(c, self._text("LinkRelayURL", "Relay address", "Optional. Your JARVIS Relay, e.g. wss://relay.example.com/ws (or ws://192.168.1.20:8787/ws "
+        self._add(c, self._text("LinkRelayURL", "Server address", "Optional. Your JARVIS Server, e.g. wss://relay.example.com/ws (or ws://192.168.1.20:8787/ws "
                                 "while testing). Used only when the phone is not on the same network.", ph="(not set)"))
         self._add(c, self._text("LinkRelayToken", "Relay token", "Only if your relay was started with RELAY_TOKEN. The same value goes into the phone.", True))
         self._add(c, self._switch("LinkClipboardSync", "Send what I copy to the phone", "Text you copy on the PC appears on the phone's clipboard.", True))
         self._add(c, self._switch("LinkMirrorNotifications", "Show phone notifications", "When the phone allows it, its notifications appear on the island.", True))
         self._add(c, self._switch("LinkAutoAcceptFiles", "Accept files from the phone", "Files shared from the phone are saved in Downloads\\JARVIS.", True))
+        self._add(c, self._seg("EarAllow", "Walls with Ear: let the phone listen to this PC", "Ask = a prompt here must be accepted (nobody can listen to an empty "
+                               "room). Allow = starts without asking - the PC still shows that its microphone is live. Off = never.", ["ask", "allow", "off"]))
+        self._add(c, self._combo("EarMaxMinutes", "Walls with Ear: stop after (minutes)", "Listening always ends by itself after this long.", ["15", "30", "60", "120"]))
+
+        # ---------------- Reliability
+        c = self._card("reliability", "Crashes & restarts", "activity")
+        self._add(c, self._switch("AutoRestart", "Restart Jarvis after a crash or freeze", "A tiny watchdog brings Jarvis back and saves a crash report "
+                                  "(Data\\Logs\\crashes). Takes effect at the next start.", True), divider=False)
+        self._add(c, self._switch("CrashReports", "Send crash reports to my JARVIS Server", "Only when a server address is set above. Reports hold the error, "
+                                  "the last log lines, the app and Windows version - keys and passwords are removed, chats and files are never included.", True))
+        rp = QPushButton("Report a problem…"); rp.setProperty("kind", "ghost"); rp.setCursor(Qt.PointingHandCursor); rp.clicked.connect(self._report_problem)
+        self._add(c, Row("Report a problem", "Describe what went wrong. The report (with the recent log) is saved in Data\\Logs\\crashes and sent to your server.", rp, "bug issue feedback report"))
 
         # ---------------- Safety
         c = self._card("safety", "Safety & data", "shield")

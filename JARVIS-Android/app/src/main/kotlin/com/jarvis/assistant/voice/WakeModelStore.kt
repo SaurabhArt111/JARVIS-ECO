@@ -36,12 +36,7 @@ class WakeModelStore(context: Context) {
     fun totalBytes(): Long = WakeModels.ALL.sumOf { file(it).length() }
 }
 
-sealed class ModelProgress {
-    data class Downloading(val fileName: String, val index: Int, val count: Int, val bytes: Long, val total: Long) : ModelProgress()
-    object Verifying : ModelProgress()
-    object Done : ModelProgress()
-    data class Failed(val message: String) : ModelProgress()
-}
+
 
 /**
  * Downloads the three wake-word models. Only ever runs because the user tapped "Download" (it is a cold Flow: nothing happens until collected, and cancelling

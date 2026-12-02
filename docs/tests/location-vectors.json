@@ -1,0 +1,20 @@
+{
+ "_doc": "Live location groups (docs/LINK_PROTOCOL.md \u00a710). PBKDF2-HMAC-SHA256(code normalized, 'JARVIS-LOC1', 120000, 48): gid = hex(first 16), key = last 32. member = hex(SHA-256(deviceId + '|' + gid))[0:16]. blob = base64(nonce12 || AES-256-GCM(key, nonce, compact JSON, aad = gid ascii)).",
+ "code": "7KQ4-M2XP-9RTA",
+ "normalized": "7KQ4M2XP9RTA",
+ "gid": "bc3ca404d76afe2d321266111946676d",
+ "key_hex": "154e5bf214a08e24962b872b828aa388dca2b1059d0ddfd41a0dc3bdd6e75b66",
+ "device_id": "dev-1",
+ "member": "2710dd2eedcd332a",
+ "nonce_hex": "000102030405060708090a0b",
+ "payload": {
+  "n": "Saurabh",
+  "lat": 12.971599,
+  "lon": 77.594566,
+  "acc": 12,
+  "at": 1764000000000,
+  "src": "phone",
+  "until": 1764003600000
+ },
+ "blob": "AAECAwQFBgcICQoL/lq1/muAJRWBKwOKFvelSHZqka1GtItzyUCf6uBi1aN6PBtsnHzdK821X9juUE8efTeO/d4XOIXOENBaNWOGQUN9DnRHFf6STXvlq20sbmeevKYxbyqX+s4E3CVVQ5kMM4OsHaYRNiLwiG/psInhoEVbP+c/LMpKThA4qBHnjQ=="
+}

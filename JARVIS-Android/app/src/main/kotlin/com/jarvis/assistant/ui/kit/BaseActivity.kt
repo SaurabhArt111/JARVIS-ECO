@@ -110,6 +110,14 @@ abstract class BaseActivity : Activity() {
         Dialogs.show(this, ui) { c, dismiss ->
             c.addView(ui.title(p.title(req), 19f))
             c.addView(ui.text(p.rationale(req), 14.5f))
+            // Android 13+: notification access and accessibility are "restricted settings" for apps not installed from a store - the switch is greyed out
+            // ("For your security, this setting is currently unavailable") until the user allows it on the app's info page.
+            if (android.os.Build.VERSION.SDK_INT >= 33 && (req == Requirement.NOTIFICATION_LISTENER || req == Requirement.ACCESSIBILITY)) {
+                c.addView(ui.muted(getString(com.jarvis.assistant.R.string.perm_restricted_hint), 13.5f))
+                c.addView(ui.button(getString(com.jarvis.assistant.R.string.perm_restricted_open), Ui.Kind.GHOST, "info") {
+                    try { startActivity(p.appDetailsIntent()) } catch (e: Exception) { }
+                })
+            }
             c.addView(ui.row(12) {
                 add(ui.button("Not now", Ui.Kind.GHOST) { dismiss(); onDone(p.state(req)) }, 0, WRAP, 1f)
                 add(ui.button("Continue") { dismiss(); startGrant(req, onDone) }, 0, WRAP, 1f)

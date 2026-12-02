@@ -1,0 +1,382 @@
+{
+ "_doc": "Follow-up resolution, shared by JARVIS Desktop (Backend/core/Followups.py) and JARVIS Android (core/.../Followups.kt). Each case: the memory before, the input, the expected rewrite.",
+ "resolve": [
+  {
+   "person": "Rahul",
+   "in": "call him",
+   "out": "call Rahul"
+  },
+  {
+   "person": "Priya",
+   "in": "message her that I'm late",
+   "out": "message Priya that I'm late"
+  },
+  {
+   "person": "Priya",
+   "in": "whatsapp her",
+   "out": "whatsapp Priya"
+  },
+  {
+   "person": "Mom",
+   "in": "video call her",
+   "out": "video call Mom"
+  },
+  {
+   "person": "",
+   "in": "call him",
+   "out": "call him"
+  },
+  {
+   "person": "Rahul",
+   "in": "call Amit",
+   "out": "call Amit"
+  },
+  {
+   "person": "Rahul",
+   "content": "Meeting moved to 5 pm",
+   "in": "send it",
+   "out": "send a whatsapp message to Rahul saying Meeting moved to 5 pm"
+  },
+  {
+   "person": "Rahul",
+   "content": "Meeting moved to 5 pm",
+   "in": "send it to Priya",
+   "out": "send a whatsapp message to Priya saying Meeting moved to 5 pm"
+  },
+  {
+   "person": "",
+   "content": "Meeting moved to 5 pm",
+   "in": "send this to Amit on telegram",
+   "out": "send a telegram message to Amit saying Meeting moved to 5 pm"
+  },
+  {
+   "person": "Rahul",
+   "content": "Hi",
+   "in": "forward it to him via sms",
+   "out": "send a sms message to Rahul saying Hi"
+  },
+  {
+   "person": "",
+   "content": "",
+   "in": "send it",
+   "out": "send it"
+  },
+  {
+   "items": [
+    "music",
+    [
+     "Alan Walker - Faded",
+     "Alan Walker - Alone",
+     "Alan Walker - Darkside",
+     "Alan Walker - The Spectre",
+     "Alan Walker - On My Way"
+    ]
+   ],
+   "in": "play the 4th one",
+   "out": "play Alan Walker - The Spectre"
+  },
+  {
+   "items": [
+    "music",
+    [
+     "A",
+     "B",
+     "C",
+     "D",
+     "E"
+    ]
+   ],
+   "in": "play number 2",
+   "out": "play B"
+  },
+  {
+   "items": [
+    "music",
+    [
+     "A",
+     "B",
+     "C",
+     "D",
+     "E"
+    ]
+   ],
+   "in": "play the last song",
+   "out": "play E"
+  },
+  {
+   "items": [
+    "music",
+    [
+     "A",
+     "B",
+     "C"
+    ]
+   ],
+   "in": "play the 9th one",
+   "out": "play the 9th one"
+  },
+  {
+   "items": [
+    "music",
+    [
+     "A",
+     "B",
+     "C"
+    ]
+   ],
+   "in": "play 3 number",
+   "out": "play C"
+  }
+ ],
+ "split": [
+  {
+   "in": "find the best song of alan walker and play the 4th",
+   "out": [
+    [
+     "find_songs",
+     "alan walker best song"
+    ],
+    [
+     "pick",
+     4
+    ]
+   ]
+  },
+  {
+   "in": "search top songs by arijit singh then play the second one",
+   "out": [
+    [
+     "find_songs",
+     "arijit singh best songs"
+    ],
+    [
+     "pick",
+     2
+    ]
+   ]
+  },
+  {
+   "in": "find songs of coldplay and play number 3",
+   "out": [
+    [
+     "find_songs",
+     "coldplay songs"
+    ],
+    [
+     "pick",
+     3
+    ]
+   ]
+  },
+  {
+   "in": "find a pizza place and open the 2nd",
+   "out": null
+  },
+  {
+   "in": "play faded",
+   "out": null
+  }
+ ],
+ "confirm": [
+  {
+   "in": "whatsapp video call Rahul",
+   "ask": true
+  },
+  {
+   "in": "make a whatsapp call to mom",
+   "ask": true
+  },
+  {
+   "in": "video call priya on whatsapp",
+   "ask": true
+  },
+  {
+   "in": "call Rahul",
+   "ask": false
+  },
+  {
+   "in": "send a whatsapp message to Rahul",
+   "ask": false
+  }
+ ],
+ "note": [
+  {
+   "in": "call Rahul",
+   "who": "Rahul"
+  },
+  {
+   "in": "message Priya that I'm late",
+   "who": "Priya"
+  },
+  {
+   "in": "whatsapp video call Mom",
+   "who": "Mom"
+  },
+  {
+   "in": "send a whatsapp message to Amit saying hi",
+   "who": "Amit"
+  },
+  {
+   "in": "call him",
+   "who": ""
+  },
+  {
+   "in": "make a call to Rahul Sharma",
+   "who": "Rahul Sharma"
+  },
+  {
+   "in": "text my brother",
+   "who": ""
+  }
+ ],
+ "direct": [
+  {
+   "in": "turn on my phone's mic and play it here",
+   "tool": "ear",
+   "args": {
+    "action": "listen"
+   }
+  },
+  {
+   "in": "walls with ear",
+   "tool": "ear",
+   "args": {
+    "action": "listen"
+   }
+  },
+  {
+   "in": "listen to my phone",
+   "tool": "ear",
+   "args": {
+    "action": "listen"
+   }
+  },
+  {
+   "in": "stop listening",
+   "tool": "ear",
+   "args": {
+    "action": "stop"
+   }
+  },
+  {
+   "in": "play music on my phone",
+   "tool": null,
+   "args": null
+  },
+  {
+   "in": "find my phone number",
+   "tool": null,
+   "args": null
+  },
+  {
+   "in": "where am i",
+   "tool": "location",
+   "args": {
+    "action": "where_am_i"
+   }
+  },
+  {
+   "in": "share my live location for 2 hours",
+   "tool": "location",
+   "args": {
+    "action": "start_sharing",
+    "minutes": 120
+   }
+  },
+  {
+   "in": "share my location",
+   "tool": "location",
+   "args": {
+    "action": "start_sharing",
+    "minutes": 60
+   }
+  },
+  {
+   "in": "stop sharing my location",
+   "tool": "location",
+   "args": {
+    "action": "stop_sharing"
+   }
+  },
+  {
+   "in": "find a best gamezone from my location to 10 km of radius with good price for PS game",
+   "tool": "places",
+   "args": {
+    "what": "gamezone for PS game",
+    "radius_km": 10.0,
+    "price": "cheap"
+   }
+  },
+  {
+   "in": "best pizza near me",
+   "tool": "places",
+   "args": {
+    "what": "pizza",
+    "radius_km": 5.0
+   }
+  },
+  {
+   "in": "nearest petrol pump",
+   "tool": null,
+   "args": null
+  },
+  {
+   "in": "find the nearest petrol pump near me",
+   "tool": "places",
+   "args": {
+    "what": "petrol pump",
+    "radius_km": 5.0,
+    "sort": "near"
+   }
+  },
+  {
+   "in": "find a cafe near Koramangala",
+   "tool": "places",
+   "args": {
+    "what": "cafe",
+    "radius_km": 5.0,
+    "near": "Koramangala"
+   }
+  },
+  {
+   "in": "cheap hotels within 3 km",
+   "tool": "places",
+   "args": {
+    "what": "hotels",
+    "radius_km": 3.0,
+    "price": "cheap"
+   }
+  },
+  {
+   "in": "what is the weather",
+   "tool": null,
+   "args": null
+  },
+  {
+   "in": "where is my phone",
+   "tool": null,
+   "args": null
+  },
+  {
+   "in": "locate my phone",
+   "tool": "location",
+   "args": {
+    "action": "where_is_phone"
+   }
+  },
+  {
+   "in": "what is my phone's location",
+   "tool": "location",
+   "args": {
+    "action": "where_is_phone"
+   }
+  },
+  {
+   "in": "where is my phone located",
+   "tool": "location",
+   "args": {
+    "action": "where_is_phone"
+   }
+  }
+ ]
+}

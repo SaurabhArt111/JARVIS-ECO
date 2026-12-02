@@ -15,9 +15,15 @@ RX_ON_PHONE = re.compile(r"(?:^|[\s,])(?:on|from|using|via|in)\s+(?:my\s+|the\s+
 RX_ON_PC = re.compile(r"(?:^|[\s,])(?:on|from|using|via|in)\s+(?:my\s+|the\s+)?" + PC_WORDS + r"\b[\s,]*", _I)
 
 VIDEO = r"(?:zoom|meet|google meet|teams|microsoft teams|skype|discord|whatsapp video)"
+POLITE = r"^(?:(?:please|can you|could you|would you|will you|jarvis|hey jarvis|ok|okay|now|just)[\s,]+)*"
 PHONE_ONLY = [re.compile(p, _I) for p in (
-    r"^(?:please\s+)?(?:call|dial|ring up|phone)\s+(?!me\b)(?!.*\b(?:on|via|using|with|in|through)\s+" + VIDEO + r"\b)\S",
-    r"^(?:please\s+)?(?:send\s+(?:an?\s+)?)?(?:sms|text message|text)\s+\S",
+    POLITE + r"(?:call|dial|ring up|phone)\s+(?!me\b)(?!.*\b(?:on|via|using|with|in|through)\s+" + VIDEO + r"\b)\S",
+    POLITE + r"(?:make|place|start|do|give)\s+(?:a\s+)?(?:phone\s+|voice\s+|quick\s+)?call\s+(?:to|with|for)\s+(?!.*\b" + VIDEO + r"\b)\S",
+    POLITE + r"give\s+\S+(?:\s+\S+)?\s+a\s+(?:call|ring)\b",
+    r"\bwhats ?app\s+(?:voice\s+|video\s+|audio\s+)?call",
+    r"\b(?:video|voice|audio)\s+call\s+.*\bon\s+whats ?app\b",
+    r"\bcall\s+.*\bon\s+whats ?app\b",
+    POLITE + r"(?:send\s+(?:an?\s+)?)?(?:sms|text message|text)\s+\S",
     r"\bsms\b",
     r"^(?:please\s+)?(?:answer|pick up|accept|reject|decline|end)\s+(?:the\s+|this\s+)?(?:call|phone)\b",
     r"^(?:please\s+)?hang up\b",

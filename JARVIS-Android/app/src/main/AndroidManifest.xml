@@ -31,6 +31,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" /> <!-- Android 14+: the "connected to your PC" service -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />  <!-- hear the PC's discovery broadcasts on Wi-Fi (also what connectedDevice requires) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />     <!-- "where am I", nearby places, live location (asked when first needed) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /> <!-- Android 14+: live location sharing for a chosen time -->
     <!-- LINK-END -->
 
     <!-- hardware that is nice to have but never required: JARVIS installs on phones without them and says so when a request needs it -->
@@ -281,6 +284,17 @@
         </receiver>
         <!-- The "Type a request" box of the listening notification (lock-screen assistant on). Not exported; the notification's PendingIntent is explicit. -->
         <receiver android:name=".lock.LockTypedReceiver" android:exported="false" />
+        <receiver android:name=".link.EarDecisionReceiver" android:exported="false" />
+        <!-- Walls with Ear: streams this phone's microphone to the paired PC while it listens (always with a notification) -->
+        <service
+            android:name=".link.EarService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <!-- Live location: keeps sharing your position with your group until the time you chose -->
+        <service
+            android:name=".link.LocationShareService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     <!-- RECEIVERS-END -->
 
         <!-- PROVIDERS-BEGIN -->

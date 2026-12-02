@@ -60,12 +60,19 @@ class AppLog(context: Context, private val debug: Boolean = false) : JarvisLog {
 }
 
 /**
- * Writes `crash/last_crash.txt` (time, exception class, stack frames — never exception messages, which can contain user text) and then hands over to the previous
- * handler, so Android still shows its normal "app stopped" behaviour. On the next start the UI offers to show it ([pending] / [dismiss]).
+ * Crash safety net:
+ *  1. writes `crash/last_crash.txt` (time, thread, exception classes, stack frames - never exception messages, which can contain user text) and a JSON report
+ *     in `crash/reports/` for your JARVIS Server's admin panel (sent on the next start, see [CrashReporter]);
+ *  2. arms an automatic restart of what was running (the wake-word listener, the PC link, the island) through the alarm service, which lives outside this
+ *     process - unless JARVIS crashed 3 times within 10 minutes, then it stays down instead of looping;
+ *  3. hands over to the previous handler, so Android still shows its normal behaviour.
  */
 object CrashHandler {
+    @Volatile var restartHook: ((Context) -> Unit)? = null
+
     fun install(context: Context, log: AppLog) {
-        val dir = File(context.applicationContext.filesDir, "crash").apply { mkdirs() }
+        val app = context.applicationContext
+        val dir = File(app.filesDir, "crash").apply { mkdirs() }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, t ->
             try {
@@ -82,11 +89,23 @@ object CrashHandler {
                         c = c.cause; depth++
                     }
                 }
-                File(dir, "last_crash.txt").writeText(LogRedactor.redact(sw.toString(), 12_000))
+                val text = LogRedactor.redact(sw.toString(), 12_000)
+                File(dir, "last_crash.txt").writeText(text)
                 log.e("Crash", "uncaught ${t.javaClass.simpleName} on ${thread.name} — record saved", t)
+                CrashReporter.queue(app, "crash", "${t.javaClass.simpleName} on ${thread.name}", text, LogRedactor.redact(log.readTail(16 * 1024), 16_000))
+                if (recentCrashes(dir) <= 3) restartHook?.invoke(app) else log.w("Crash", "3 crashes in 10 minutes - not restarting automatically")
             } catch (_: Throwable) { /* never mask the original crash */ }
             previous?.uncaughtException(thread, t)
         }
+    }
+
+    /** Records this crash's time and returns how many happened in the last 10 minutes. */
+    private fun recentCrashes(dir: File): Int {
+        val f = File(dir, "times.txt")
+        val now = System.currentTimeMillis()
+        val times = (try { f.readLines().mapNotNull { it.trim().toLongOrNull() } } catch (e: Exception) { emptyList() }).filter { now - it < 10 * 60_000L } + now
+        try { f.writeText(times.joinToString("\n")) } catch (_: Exception) { }
+        return times.size
     }
 
     private fun record(context: Context) = File(File(context.applicationContext.filesDir, "crash"), "last_crash.txt")
@@ -95,4 +114,43 @@ object CrashHandler {
     fun pending(context: Context): String? = try { record(context).takeIf { it.exists() }?.readText() } catch (e: Exception) { null }
 
     fun dismiss(context: Context) { try { record(context).delete() } catch (_: Exception) { } }
+}
+
+/**
+ * Reports for the JARVIS Server admin panel (`POST /api/report`): crashes (queued by [CrashHandler]), "Report a problem" from Settings, and restarts.
+ * Queued as files and sent when the Link server address is set and "Send crash reports" is on. Only redacted text leaves the phone.
+ */
+object CrashReporter {
+    private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "crash/reports").apply { mkdirs() }
+
+    fun queue(ctx: Context, kind: String, title: String, stack: String = "", logs: String = "", note: String = "") {
+        try {
+            val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            val rec = mapOf(
+                "app" to "android", "kind" to kind, "title" to title.take(200), "stack" to stack.take(16_000), "logs" to logs.take(20_000), "note" to note.take(2_000),
+                "version" to (pkg.versionName ?: ""), "device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                "os" to "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "at" to System.currentTimeMillis(),
+            )
+            File(dir(ctx), "${System.currentTimeMillis()}-$kind.json").writeText(com.jarvis.core.json.Json.stringify(rec))
+            dir(ctx).listFiles()?.sortedBy { it.name }?.dropLast(30)?.forEach { it.delete() }
+        } catch (_: Throwable) { }
+    }
+
+    fun pendingCount(ctx: Context): Int = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
+
+    /** Sends what is queued. Returns the number accepted (0: no server set, switched off, offline - the files stay queued). */
+    suspend fun upload(ctx: Context, http: com.jarvis.core.net.HttpClient, serverUrl: String, token: String, enabled: Boolean): Int {
+        if (!enabled) return 0
+        val base = com.jarvis.core.link.LocationGroups.serverBase(serverUrl)
+        if (base.isEmpty()) return 0
+        val files = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }?.take(20).orEmpty()
+        if (files.isEmpty()) return 0
+        val reports = files.mapNotNull { com.jarvis.core.json.Json.parseObjectOrNull(it.readText()) }
+        val headers = mutableMapOf("Content-Type" to "application/json")
+        if (token.isNotEmpty()) headers["X-Jarvis-Token"] = token
+        return try {
+            val r = http.execute(com.jarvis.core.net.HttpRequest("$base/api/report", "POST", headers, com.jarvis.core.json.Json.stringify(mapOf("reports" to reports)), 15_000))
+            if (r.ok) { files.forEach { it.delete() }; files.size } else 0
+        } catch (e: Exception) { 0 }
+    }
 }
