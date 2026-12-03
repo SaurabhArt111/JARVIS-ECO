@@ -81,6 +81,9 @@ def supervise() -> None:
             pass
         started = time.time()
         env["JARVIS_RESTARTS"] = str(len(restarts))
+        # after a crash, the next run starts in safe mode (Backend/core/Crash.py safe_mode): first without the COM audio add-ons, then also
+        # without the microphone listener - so the next report tells which part was crashing
+        env["JARVIS_SAFE_MODE"] = str(min(2, len([t for t in restarts if time.time() - t < WINDOW])))
         try:
             child = subprocess.Popen(_child_cmd(), env=env, creationflags=flags)
         except Exception as e:
@@ -109,11 +112,22 @@ def supervise() -> None:
         now = time.time()
         restarts = [t for t in restarts if now - t < WINDOW] + [now]
         what = "stopped responding" if hung else f"crashed (exit code {code if code is None or code >= 0 else code & 0xFFFFFFFF:#x})"
+        session, where = "", ""
+        try:
+            from Backend.core import NativeCrash
+            from Backend.core.Crash import tail as _tail
+            session = NativeCrash.last_session(_tail(LOG_DIR / "crash.log", 400))
+            where = NativeCrash.culprit(session)
+        except Exception:
+            pass
+        if where and not hung:
+            what += f" in {where}"
+        level = env.get("JARVIS_SAFE_MODE", "0")
         try:
             from Backend.core import Crash
             from Backend.core.Crash import tail
-            Crash.report("crash", f"Jarvis {what}", f"Restart #{len(restarts)} after {now - started:.0f} s of running.",
-                         tail(LOG_DIR / "crash.log", 60), with_logs=True)
+            Crash.report("crash", f"Jarvis {what}", f"Restart #{len(restarts)} after {now - started:.0f} s of running (this run's safe mode: {level}).",
+                         session or tail(LOG_DIR / "crash.log", 60), with_logs=True)
         except Exception:
             log.exception("watchdog: could not write the crash report")
         if len(restarts) > MAX_RESTARTS:

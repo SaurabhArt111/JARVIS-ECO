@@ -9,6 +9,7 @@
 """
 import hashlib
 import json
+import os
 import platform
 import re
 import threading
@@ -20,11 +21,25 @@ from pathlib import Path
 from Backend.core import Config
 from Backend.core.Config import LOG_DIR, log
 
-VERSION = "5.5.0"
+VERSION = "5.6.0"
 APP = "desktop"
 KEEP = 50
 _sent_this_session = set()
 _lock = threading.Lock()
+
+
+def safe_mode() -> int:
+    """0 = normal. After a crash the watchdog restarts Jarvis in safe mode, turning off the native add-ons most likely to crash it:
+    1 = audio ducking, the loudness meter and the Windows media-session reader (pycaw / comtypes / winrt);
+    2 = also the microphone listener (use the hotkey or type; PortAudio). If Jarvis still crashes at level 2, the culprit is elsewhere
+    (graphics driver / Qt) - which the reports then show."""
+    try:
+        return max(0, min(2, int(os.environ.get("JARVIS_SAFE_MODE", "0") or 0)))
+    except ValueError:
+        return 0
+
+
+SAFE_MODE_OFF = {1: "audio ducking, loudness meter, media-session reader", 2: "audio ducking, loudness meter, media-session reader, microphone listener"}
 
 
 def crash_dir() -> Path:
@@ -86,7 +101,7 @@ def signature(kind: str, title: str, stack: str) -> str:
 def report(kind: str, title: str, message: str = "", stack: str = "", note: str = "", with_logs: bool = True, send: bool = True) -> Path:
     """Write a report (and send it in the background when a server is configured). kind: crash | error | issue | restart."""
     rec = {"app": APP, "kind": kind, "title": scrub(title)[:200], "message": scrub(message)[:4000], "stack": scrub(stack)[:16000],
-           "note": scrub(note)[:2000], "version": VERSION, "device": device(), "os": platform.platform(terse=True), "install": install_id(),
+           "note": scrub(note)[:2000], "version": VERSION, "safe_mode": safe_mode(), "device": device(), "os": platform.platform(terse=True), "install": install_id(),
            "at": int(time.time() * 1000)}
     if with_logs:
         rec["logs"] = scrub(tail(LOG_DIR / "jarvis.log"))[:20000]

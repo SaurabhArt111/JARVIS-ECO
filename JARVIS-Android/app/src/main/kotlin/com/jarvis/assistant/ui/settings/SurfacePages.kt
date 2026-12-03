@@ -140,7 +140,7 @@ class IslandPage : SettingsPage() {
             ) { sync(); host.rebuild() }
             flag(s(R.string.ui_island_speak), s(R.string.ui_island_speak_sub), Keys.ISLAND_SPEAK, false)
             flag(s(R.string.ui_island_swipe_chat), s(R.string.ui_island_swipe_chat_sub), Keys.ISLAND_SWIPE_CHAT, true)
-            flag(s(R.string.ui_island_hide_in_app), s(R.string.ui_island_hide_in_app_sub), Keys.ISLAND_HIDE_IN_APP, true)
+            flag(s(R.string.ui_island_hide_in_app), s(R.string.ui_island_hide_in_app_sub), Keys.ISLAND_HIDE_IN_APP, false)
         }
     }
 

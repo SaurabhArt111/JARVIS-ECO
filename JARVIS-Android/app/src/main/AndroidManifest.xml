@@ -181,6 +181,11 @@
             android:name=".service.AssistantForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- JARVIS Live: the floating Gemini-Live-style bar for a hands-free conversation over any app. Uses the microphone only while the bar is open. -->
+        <service
+            android:name=".live.LiveBarService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- The Dynamic-Island-style status overlay. A foreground service of type specialUse: nothing in Android's fixed type list fits "draw a status pill over other apps". -->
         <service
             android:name=".island.IslandService"

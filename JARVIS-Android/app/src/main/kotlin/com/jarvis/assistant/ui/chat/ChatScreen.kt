@@ -25,6 +25,7 @@ import com.jarvis.assistant.ui.kit.Themes
 import com.jarvis.assistant.ui.kit.Ui
 import com.jarvis.assistant.ui.kit.ViewModels
 import com.jarvis.assistant.ui.kit.WRAP
+import com.jarvis.assistant.ui.kit.WaveView
 import com.jarvis.assistant.ui.kit.add
 import com.jarvis.assistant.ui.kit.collectWhileAttached
 import com.jarvis.core.engine.EngineState
@@ -84,16 +85,16 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
         cards = ChatCards(ui, app, this)
         adapter = ChatAdapter()
 
-        val orb = OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); layoutParams = LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)) }
+        // ---- header: small orb, name + live status, a few quiet actions
+        val orb = OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)) }
         val status = ui.muted("", 12.5f, 1)
         val muteBtn = ui.iconButton("volume-2", s(R.string.ui_mute)) { vm.toggleMute() }
-        val header = ui.row(8) {
-            setPadding(ui.dp(12), ui.dp(6), ui.dp(4), ui.dp(6))
+        val header = ui.row(6) {
+            setPadding(ui.dp(14), ui.dp(8), ui.dp(6), ui.dp(4))
             addView(orb)
-            addView(ui.column(gap = 2) { addView(ui.text(app.settings.assistantName(), 20f, bold = true, maxLines = 1)); addView(status) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (sheet == null) addView(ui.iconButton("search", s(R.string.ui_search)) { vm.openSearch() })
+            addView(ui.column(gap = 0) { addView(ui.text(app.settings.assistantName(), 18f, bold = true, maxLines = 1)); addView(status) }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(muteBtn)
-            if (sheet == null) addView(ui.iconButton("more-vertical", s(R.string.ui_more)) { showMenu() })
+            if (sheet == null) addView(ui.iconButton("edit-3", s(R.string.ui_menu_new)) { vm.newConversation() })
             else {
                 addView(ui.iconButton("maximize-2", s(R.string.ui_open_app)) { sheet.expand() })
                 addView(ui.iconButton("x", s(R.string.ui_close)) { sheet.close() })
@@ -106,11 +107,11 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
             addView(f, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
 
-        val bannerHolder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(6)) }
+        val bannerHolder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(14), 0, ui.dp(14), ui.dp(6)) }
 
         list = ListView(activity).apply {
             divider = null; dividerHeight = 0; selector = android.graphics.drawable.ColorDrawable(0)
-            isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, ui.dp(4), 0, ui.dp(8))
+            isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, ui.dp(4), 0, ui.dp(12))
             transcriptMode = AbsListView.TRANSCRIPT_MODE_DISABLED
             this.adapter = this@ChatScreen.adapter
             setOnScrollListener(object : AbsListView.OnScrollListener {
@@ -124,26 +125,36 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
             addView(emptyHolder, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
-        // ---- progress line
+        // ---- "thinking" line above the composer
         val progressText = ui.muted("", 13f, 2)
-        val spinner = ProgressBar(activity).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(pal.accent); layoutParams = LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)) }
+        val spinner = ProgressBar(activity).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(pal.accent); layoutParams = LinearLayout.LayoutParams(ui.dp(16), ui.dp(16)) }
         val stopBtn = ui.text(s(R.string.ui_stop), 13f, pal.accent, bold = true).apply {
-            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10)); minimumHeight = ui.dp(40); gravity = Gravity.CENTER
-            background = ui.ripple(null, 20); isClickable = true; isFocusable = true; setOnClickListener { vm.stop() }
+            setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8)); minimumHeight = ui.dp(40); gravity = Gravity.CENTER
+            background = ui.ripple(ui.rounded(Themes.withAlpha(pal.accent, 30), 20), 20); isClickable = true; isFocusable = true; setOnClickListener { vm.stop() }
         }
         val progressRow = ui.row(10) {
-            setPadding(ui.dp(18), ui.dp(4), ui.dp(10), ui.dp(4)); visibility = View.GONE
+            setPadding(ui.dp(22), ui.dp(4), ui.dp(14), ui.dp(4)); visibility = View.GONE
             addView(spinner); addView(progressText, LinearLayout.LayoutParams(0, WRAP, 1f)); addView(stopBtn)
         }
 
-        // ---- input row
-        val field = ui.field(s(R.string.ui_input_hint), multiline = true).apply { maxLines = 4 }
+        // ---- composer: one glass pill  [ + ][ message ............ ][ wave/mic | send ]
+        val field = EditText(activity).apply {
+            hint = s(R.string.ui_input_hint); setHintTextColor(pal.muted); setTextColor(pal.text); textSize = 16f * ui.fontScale
+            background = null; maxLines = 5; minHeight = ui.dp(48); setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(12))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
         input = field
-        val micBtn = ui.iconButton("mic", s(R.string.ui_mic)) { vm.toggleListening() }
+        val plusBtn = ui.iconButton("plus", s(R.string.ui_plus)) { showMenu() }
+        val wave = WaveView(activity, 4).apply { setColors(pal.onAccent, pal.onAccent, pal.onAccent) }
+        val micBtn = FrameLayout(activity).apply {
+            background = ui.ripple(ui.gradient(24), 24); isClickable = true; isFocusable = true; contentDescription = s(R.string.ui_mic)
+            addView(ui.icon("mic", 20, pal.onAccent).apply { layoutParams = FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER) })
+            addView(wave, FrameLayout.LayoutParams(ui.dp(22), ui.dp(20), Gravity.CENTER))
+            setOnClickListener { vm.toggleListening() }
+        }
         val sendBtn = FrameLayout(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)); background = ui.ripple(ui.rounded(pal.accent, 24), 24)
-            isClickable = true; isFocusable = true; contentDescription = s(R.string.ui_send)
-            addView(ui.icon("send", 20, pal.onAccent).apply { layoutParams = FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER) })
+            background = ui.ripple(ui.gradient(24), 24); isClickable = true; isFocusable = true; contentDescription = s(R.string.ui_send)
+            addView(ui.icon("arrow-up", 20, pal.onAccent).apply { layoutParams = FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER) })
             visibility = View.GONE
         }
         fun doSend() { val t = field.text.toString(); if (t.isNotBlank()) { vm.send(t); field.setText("") } }
@@ -151,47 +162,61 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
         field.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(e: android.text.Editable?) { sendBtn.visibility = if (e.isNullOrBlank()) View.GONE else View.VISIBLE }
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val typing = !e.isNullOrBlank()
+                sendBtn.visibility = if (typing) View.VISIBLE else View.GONE
+                micBtn.visibility = if (typing) View.GONE else View.VISIBLE
+            }
         })
-        val inputRow = ui.row(6) {
-            setPadding(ui.dp(12), ui.dp(6), ui.dp(8), ui.dp(8))
+        val composer = ui.row(4) {
+            background = ui.glass(28, pal.panel2)
+            elevation = ui.dpf(6f)
+            setPadding(ui.dp(4), ui.dp(4), ui.dp(6), ui.dp(4))
+            addView(plusBtn)
             addView(field, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(micBtn); addView(sendBtn)
+            addView(micBtn, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+            addView(sendBtn, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+        }
+        val composerHolder = FrameLayout(activity).apply {
+            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(10))
+            addView(composer, FrameLayout.LayoutParams(MATCH, WRAP))
         }
 
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(header); addView(searchBar); addView(bannerHolder)
             addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            addView(progressRow); addView(inputRow)
+            addView(progressRow); addView(composerHolder)
         }
         lastKeys = emptyList(); firstRender = true
 
         // ---- render
         root.collectWhileAttached(vm.state) { st ->
             val searching = st.searchOpen
+            val listening = st.mic != ChatViewModel.Mic.OFF
             header.visibility = if (searching) View.GONE else View.VISIBLE
             searchBar.visibility = if (searching) View.VISIBLE else View.GONE
-            inputRow.visibility = if (searching) View.GONE else View.VISIBLE
-            orb.mode = if (st.mic != ChatViewModel.Mic.OFF) EngineState.LISTENING else if (st.busy && st.engine == EngineState.IDLE) EngineState.THINKING else st.engine
+            composerHolder.visibility = if (searching) View.GONE else View.VISIBLE
+            orb.mode = if (listening) EngineState.LISTENING else if (st.busy && st.engine == EngineState.IDLE) EngineState.THINKING else st.engine
             status.text = when {
                 st.mic == ChatViewModel.Mic.HEARING -> s(R.string.ui_status_hearing)
-                st.mic != ChatViewModel.Mic.OFF -> s(R.string.ui_status_listening)
+                listening -> s(R.string.ui_status_listening)
                 st.engine == EngineState.THINKING || st.busy -> s(R.string.ui_status_thinking)
                 st.engine == EngineState.SPEAKING -> s(R.string.ui_status_speaking)
                 st.engine == EngineState.ERROR -> s(R.string.ui_status_error)
                 !st.aiReady -> s(R.string.ui_status_offline)
                 else -> s(R.string.ui_status_ready)
             }
+            status.setTextColor(if (listening) pal.accent else pal.muted)
             orb.contentDescription = status.text
-            // mute button shows the current state
             (muteBtn.getChildAt(0) as android.widget.ImageView).setImageResource(com.jarvis.assistant.ui.kit.Icons.res(activity, if (st.muted) "volume-x" else "volume-2"))
             muteBtn.contentDescription = if (st.muted) s(R.string.ui_unmute) else s(R.string.ui_mute)
-            (micBtn.getChildAt(0) as android.widget.ImageView).apply {
-                setImageResource(com.jarvis.assistant.ui.kit.Icons.res(activity, if (st.mic != ChatViewModel.Mic.OFF) "square" else "mic"))
-                imageTintList = android.content.res.ColorStateList.valueOf(if (st.mic != ChatViewModel.Mic.OFF) pal.err else pal.text)
-            }
-            micBtn.contentDescription = if (st.mic != ChatViewModel.Mic.OFF) s(R.string.ui_mic_stop) else s(R.string.ui_mic)
+            // mic button: icon when idle, live waveform while listening
+            (micBtn.getChildAt(0) as View).visibility = if (listening) View.GONE else View.VISIBLE
+            wave.visibility = if (listening) View.VISIBLE else View.GONE
+            wave.active = listening
+            micBtn.contentDescription = if (listening) s(R.string.ui_mic_stop) else s(R.string.ui_mic)
+            composer.background = if (listening) ui.glass(28, pal.panel2, pal.accent) else ui.glass(28, pal.panel2)
 
             // banners
             bannerHolder.removeAllViews()
@@ -203,17 +228,18 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
                 bannerHolder.addView(ui.banner(s(R.string.ui_ai_not_set_up), pal.accent, "info", s(R.string.ui_set_up) to { openSettingsPage("ai") }))
             }
 
-            // progress line
+            // live line: what is being heard, or what JARVIS is doing
             val live = when {
-                st.mic != ChatViewModel.Mic.OFF -> st.partial.ifBlank { s(R.string.ui_status_listening) }
+                listening -> st.partial.ifBlank { s(R.string.ui_status_listening) }
                 st.busy || st.progress != null -> st.progress ?: s(R.string.ui_status_thinking)
                 else -> null
             }
             progressRow.visibility = if (live != null && !searching) View.VISIBLE else View.GONE
+            spinner.visibility = if (listening) View.GONE else View.VISIBLE
             progressText.text = live.orEmpty()
-            stopBtn.visibility = if (st.busy || st.mic != ChatViewModel.Mic.OFF) View.VISIBLE else View.GONE
+            progressText.setTextColor(if (listening) pal.text else pal.muted)
+            stopBtn.visibility = if (st.busy || listening) View.VISIBLE else View.GONE
 
-            // list or search results or empty states
             emptyHolder.removeAllViews()
             if (searching) {
                 emptyHolder.visibility = View.GONE
@@ -222,13 +248,13 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
                 when {
                     st.loading -> { emptyHolder.visibility = View.VISIBLE; emptyHolder.addView(ui.loadingState(), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER)) }
                     st.loadFailed -> { emptyHolder.visibility = View.VISIBLE; emptyHolder.addView(ui.errorState(s(R.string.ui_err_history)) { vm.retryLoad() }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER)) }
-                    st.items.isEmpty() -> { emptyHolder.visibility = View.VISIBLE; emptyHolder.addView(emptyChat(), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER)) }
+                    st.items.isEmpty() -> { emptyHolder.visibility = View.VISIBLE; emptyHolder.addView(emptyChat(), FrameLayout.LayoutParams(MATCH, MATCH)) }
                     else -> emptyHolder.visibility = View.GONE
                 }
                 applyItems(st.items)
             }
         }
-        viewScope.launch { vm.micLevel.collect { orb.level = it } }
+        viewScope.launch { vm.micLevel.collect { orb.level = it; wave.level = it } }
         viewScope.launch {
             vm.effects.collect { e ->
                 when (e) {
@@ -241,16 +267,36 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
         return root
     }
 
+    /** Empty conversation: a big gradient greeting at the bottom (Gemini style) and suggestion cards that send on tap. */
     private fun emptyChat(): View {
-        val ui = ui
-        return ui.column(28, 24, 12) {
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(ui.text(s(R.string.ui_empty_title, app.settings.assistantName()), 20f, bold = true, center = true))
-            addView(ui.muted(s(R.string.ui_empty_body), 14f).apply { gravity = Gravity.CENTER_HORIZONTAL })
-            val examples = listOf(R.string.ui_ex_1, R.string.ui_ex_2, R.string.ui_ex_3, R.string.ui_ex_4, R.string.ui_ex_5)
-            val flow = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
-            examples.forEach { r -> val t = s(r); flow.addView(ui.chip(t, false) { vm.send(t) }) }
-            addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+        val ui = ui; val pal = ui.pal
+        val hello = ui.text(s(R.string.ui_greeting_hello), 34f, pal.accent, bold = true).apply {
+            post {
+                paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat().coerceAtLeast(1f), 0f, pal.accent, pal.accent2, android.graphics.Shader.TileMode.CLAMP)
+                invalidate()
+            }
+        }
+        val examples = listOf(
+            R.string.ui_ex_1 to "clock", R.string.ui_ex_2 to "cloud", R.string.ui_ex_3 to "bell", R.string.ui_ex_4 to "globe", R.string.ui_ex_5 to "message",
+        )
+        val strip = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(ui.dp(20), 0, ui.dp(20), 0) }
+        examples.forEach { (r, icon) ->
+            val t = s(r)
+            strip.addView(ui.column(14, 14, 10) {
+                background = ui.ripple(ui.glass(20), 20); isClickable = true; isFocusable = true; contentDescription = t
+                addView(ui.iconBadge(icon, pal.accent, 32))
+                addView(ui.text(t, 14f, pal.text, maxLines = 3))
+                setOnClickListener { vm.send(t) }
+            }, LinearLayout.LayoutParams(ui.dp(150), WRAP).apply { marginEnd = ui.dp(10) })
+        }
+        val scroller = android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; addView(strip) }
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(0, 0, 0, ui.dp(12))
+            addView(hello, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(ui.dp(24), 0, ui.dp(24), 0) })
+            addView(ui.text(s(R.string.ui_greeting_sub), 22f, pal.muted), LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(ui.dp(24), ui.dp(2), ui.dp(24), ui.dp(20)) })
+            addView(scroller, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
 
@@ -324,42 +370,38 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
     private fun userRow(m: TimelineItem.Message, parent: ViewGroup): View {
         val ui = ui; val pal = ui.pal
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        val bubble = ui.text(m.text, 15f, pal.text).apply {
-            maxWidth = maxBubble(parent)
-            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
-            background = ui.rounded(pal.user, 18)
+        val bubble = ui.text(m.text, 15.5f, pal.text, selectable = false).apply {
+            maxWidth = (maxBubble(parent) * 0.86f).toInt()
+            setPadding(ui.dp(16), ui.dp(11), ui.dp(16), ui.dp(11))
+            background = ui.rounded(pal.user, 22)
             setOnLongClickListener { copy(m.text); true }
         }
         col.addView(bubble)
-        col.addView(ui.muted(timeFmt.format(Date(m.atMs)), 11f).apply { setPadding(ui.dp(4), ui.dp(2), ui.dp(4), 0) })
-        return LinearLayout(activity).apply { gravity = Gravity.END; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)); addView(col) }
+        col.addView(ui.muted(timeFmt.format(Date(m.atMs)), 11f).apply { setPadding(ui.dp(6), ui.dp(3), ui.dp(6), 0) })
+        return LinearLayout(activity).apply { gravity = Gravity.END; setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(4)); addView(col) }
     }
 
+    /** JARVIS replies read like a page, not a chat bubble: a small glyph, then the text full width, then any card and buttons. */
     private fun assistantRow(m: TimelineItem.Message, parent: ViewGroup, isLast: Boolean): View {
         val ui = ui; val pal = ui.pal
         val reply = m.reply
         val failed = reply != null && (reply.kind == ReplyKind.ERROR || !reply.ok)
         val tint = when { reply?.kind == ReplyKind.BLOCKED -> pal.warn; failed -> pal.err; else -> pal.accent }
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val bubble = ui.column(14, 10, 8) {
-            background = ui.rounded(pal.panel, 18, if (failed) tint else pal.border)
-            addView(ui.text(m.text, 15f, pal.text).apply { setOnLongClickListener { copy(m.text); true } })
+        val col = ui.column(gap = 8) {
+            addView(ui.text(m.text, 15.5f, if (failed) tint else pal.text).apply { setLineSpacing(0f, 1.15f); setOnLongClickListener { copy(m.text); true } })
             reply?.card?.let { c -> cards.render(c)?.let { v -> addView(v, LinearLayout.LayoutParams(MATCH, WRAP)) } }
             if (reply != null && reply.actions.isNotEmpty()) addView(actionRow(reply, isLast))
+            addView(ui.muted(timeFmt.format(Date(m.atMs)) + if (reply?.extras?.get("offline") == true) " · " + s(R.string.ui_offline_tag) else "", 11f))
         }
-        col.addView(bubble, LinearLayout.LayoutParams(WRAP, WRAP))
-        col.addView(ui.muted(timeFmt.format(Date(m.atMs)) + if (reply?.extras?.get("offline") == true) " · " + s(R.string.ui_offline_tag) else "", 11f).apply { setPadding(ui.dp(4), ui.dp(2), ui.dp(4), 0) })
         val icon = FrameLayout(activity).apply {
-            background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(tint, 38), 16)
-            addView(ui.icon(reply?.icon ?: "message", 16, tint).apply { layoutParams = FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER) })
-            layoutParams = LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { topMargin = ui.dp(2); marginEnd = ui.dp(8) }
+            background = if (failed) ui.rounded(Themes.withAlpha(tint, 38), 14) else ui.gradient(14)
+            addView(ui.icon(reply?.icon ?: "zap", 15, if (failed) tint else pal.onAccent).apply { layoutParams = FrameLayout.LayoutParams(ui.dp(15), ui.dp(15), Gravity.CENTER) })
+            layoutParams = LinearLayout.LayoutParams(ui.dp(28), ui.dp(28)).apply { topMargin = ui.dp(1); marginEnd = ui.dp(12) }
         }
         return LinearLayout(activity).apply {
-            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4))
+            setPadding(ui.dp(16), ui.dp(8), ui.dp(20), ui.dp(6))
             addView(icon)
-            addView(col, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = ui.dp(28) })
-            // keep long answers readable on tablets
-            col.post { }
+            addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
     }
 
@@ -415,13 +457,16 @@ class ChatScreen(private val sheet: SheetHooks? = null) : Screen(), ChatCards.Ho
         toast(R.string.ui_copied)
     }
 
+    /** The composer's "+" menu. */
     private fun showMenu() {
-        val labels = listOf(s(R.string.ui_menu_new), s(R.string.ui_menu_export), s(R.string.ui_menu_delete))
+        val labels = listOf(s(R.string.ui_menu_live), s(R.string.ui_menu_search), s(R.string.ui_menu_new), s(R.string.ui_menu_export), s(R.string.ui_menu_delete))
         Dialogs.choose(activity, ui, s(R.string.ui_menu_title), labels) { i ->
             when (i) {
-                0 -> vm.newConversation()
-                1 -> vm.exportConversation()
-                2 -> Dialogs.confirm(activity, ui, s(R.string.ui_delete_title), s(R.string.ui_delete_body), s(R.string.ui_delete_yes), danger = true) { vm.deleteConversation() }
+                0 -> com.jarvis.assistant.live.LiveBarService.show(activity)
+                1 -> vm.openSearch()
+                2 -> vm.newConversation()
+                3 -> vm.exportConversation()
+                4 -> Dialogs.confirm(activity, ui, s(R.string.ui_delete_title), s(R.string.ui_delete_body), s(R.string.ui_delete_yes), danger = true) { vm.deleteConversation() }
             }
         }
     }

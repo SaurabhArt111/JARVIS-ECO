@@ -1,148 +1,358 @@
-# JARVIS: Desktop + Android + Server
+<div align="center">
 
-Three parts that work as one assistant:
+# J.A.R.V.I.S.
 
-| Folder | What | Language |
+**One personal assistant across your PC and your phone, with a voice that works offline, encrypted pairing, and nothing in the cloud that you didn't choose.**
+
+![Desktop](https://img.shields.io/badge/Desktop-5.6-22D3EE?style=flat-square)
+![Android](https://img.shields.io/badge/Android-1.0.0-4C9BFF?style=flat-square)
+![Server](https://img.shields.io/badge/Server-2.0-8E8CFF?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![C++](https://img.shields.io/badge/Voice-C%2B%2B%20(sherpa--onnx)-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+
+[Architecture](#architecture) · [Pairing](#pairing-and-connection) · [Command flow](#how-a-command-travels) · [What's new](#whats-new) · [Quick start](#quick-start) · [Crash safety](#crash-safety) · [Security](#security-model) · [Repository layout](#repository-layout)
+
+</div>
+
+---
+
+## Overview
+
+| Component | What it is | Stack |
 |---|---|---|
-| `JARVIS-Desktop/` | The PC assistant (v5.5): island, voice, local and cloud AI, window control. Now also the **Brain** and the **Phone** page | Python 3.10+ / PyQt5 (Windows first) |
-| `JARVIS-Android/` | The phone assistant (v0.3.0): voice, lock screen, island, tools. Now also **Home**, **Brain** and **PC link** | Kotlin (`:core` pure JVM + `:app` Android framework, no AndroidX) |
-| `JARVIS-Server/` | One Node server: the Link relay (used only when PC and phone are **not** on the same network), crash/issue reports with a super-admin panel (`/admin`), encrypted live-location groups. Also a LAN dev server | Node.js 18+ |
-| `docs/` | The shared contracts both apps follow: `LINK_PROTOCOL.md`, `BRAIN.md`, and the shared test tables in `docs/tests/` | |
+| **[JARVIS Desktop](JARVIS-Desktop/)** | The PC assistant: Dynamic Island, wake word, local and cloud AI, window and media control, the Brain vault, and the Phone page | Python 3.10+, PyQt5, Windows first |
+| **[JARVIS Android](JARVIS-Android/)** | The phone assistant: Gemini-style chat, **JARVIS Live** floating bar, Dynamic Island, lock-screen assistant, calls and messages, Brain, PC link | Kotlin. `:core` is pure JVM (729 unit tests), `:app` uses the Android framework directly (no AndroidX, no XML layouts) |
+| **[JARVIS Server](JARVIS-Server/)** | Optional. Link relay for when the devices are on different networks, crash reports with a super-admin panel, encrypted live-location groups | Node.js 18+ |
+| **Voice engine** | "Hey Jarvis" keyword spotter, Moonshine speech recognition, Piper "Alan" voice. Same models on both devices | C++ (sherpa-onnx + ONNX Runtime) through JNI (Android) and Python bindings (PC) |
+| **[docs/](docs/)** | Shared contracts both apps implement: [`LINK_PROTOCOL.md`](docs/LINK_PROTOCOL.md), [`BRAIN.md`](docs/BRAIN.md), and cross-language test tables in `docs/tests/` | |
 
+> **Why these languages?** Android's system APIs (calls, overlays, notifications, accessibility) are Kotlin/Java, so the app is Kotlin. The part where speed matters, the voice, is **C++** on both devices. Go and Python are not used on Android, because neither can reach those APIs without a Kotlin layer in between.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph PHONE["📱 JARVIS Android (Kotlin)"]
+        direction TB
+        UI["UI<br/>Chat · Home · Brain · Settings"]
+        LIVE["JARVIS Live<br/>floating bar"]
+        ISL_A["Dynamic Island<br/>overlay"]
+        ENG_A["Assistant engine<br/>(:core, pure JVM)"]
+        VOICE_A["Voice (C++)<br/>KWS · ASR · TTS"]
+        TOOLS_A["Phone tools<br/>calls · SMS · WhatsApp · alarms · location"]
+        LINK_A["Link client"]
+        BRAIN_A[("Brain vault")]
+        UI & LIVE & ISL_A --> ENG_A
+        VOICE_A <--> ENG_A
+        ENG_A --> TOOLS_A
+        ENG_A <--> BRAIN_A
+        ENG_A <--> LINK_A
+    end
+
+    subgraph PC["🖥️ JARVIS Desktop (Python)"]
+        direction TB
+        GUI["PyQt5 GUI<br/>+ Dynamic Island"]
+        ENG_D["Engine + agent loop"]
+        VOICE_D["Voice (C++)<br/>KWS · ASR · TTS"]
+        TOOLS_D["PC tools<br/>windows · media · apps · files"]
+        LINK_D["Link host<br/>ws :47800 · UDP :47801"]
+        BRAIN_D[("Brain vault<br/>(Obsidian)")]
+        WD["Watchdog<br/>restart + safe mode"]
+        GUI --> ENG_D
+        VOICE_D <--> ENG_D
+        ENG_D --> TOOLS_D
+        ENG_D <--> BRAIN_D
+        ENG_D <--> LINK_D
+        WD -. supervises .-> ENG_D
+    end
+
+    subgraph SRV["☁️ JARVIS Server (Node.js, optional)"]
+        RELAY["/ws relay<br/>ciphertext only"]
+        REP["/api/report<br/>+ /admin panel"]
+        LOC["/api/loc<br/>encrypted groups"]
+    end
+
+    AI["AI providers<br/>Groq · Gemini · Cohere · OpenRouter · Ollama · local"]
+
+    LINK_A <== "same Wi-Fi: direct, AES-256-GCM" ==> LINK_D
+    LINK_A <-. "elsewhere: relayed, still end-to-end encrypted" .-> RELAY
+    RELAY <-.-> LINK_D
+    ENG_A -. crash reports .-> REP
+    ENG_D -. crash reports .-> REP
+    TOOLS_A -. live location .-> LOC
+    ENG_A -. optional .-> AI
+    ENG_D -. optional .-> AI
 ```
-              same Wi-Fi: direct, encrypted (preferred)
-   ┌──────────── ws://<pc>:47800/link ─────────────┐
-   │      UDP 47801 discovery · PIN pairing        │
-JARVIS Android ──── wss://server/ws ──── JARVIS Desktop
-   │     (JARVIS-Server forwards ciphertext only;     │
-   │      also crash reports + /admin + live location)│
-   │       (relay forwards ciphertext only)        │
-   └── Brain vault ◄──────── sync ────────► Brain vault (Obsidian)
+
+Both apps run the **same assistant design**: a request comes in (voice, text, island, lock screen, or the other device), passes through a safety guard and the Brain (memory), is handled by deterministic rules or by an AI agent with tools, and the reply is delivered as speech plus a visual card. The rules work with **no AI at all**, so calls, reminders, timers, memory and handover keep working offline or with a 0.5B local model.
+
+### Inside the Android app
+
+```mermaid
+flowchart TB
+    subgraph SURFACES["Surfaces (what you see)"]
+        CHAT["Chat screen<br/>greeting · suggestion cards · composer pill"]
+        LIVEBAR["Live bar overlay<br/>waveform · transcript · mic · ✕"]
+        ISLAND["Island overlay<br/>pill ⇄ card"]
+        LOCK["Lock-screen assistant"]
+    end
+    subgraph SERVICES["Foreground services"]
+        LISTEN["AssistantForegroundService<br/>wake word (microphone)"]
+        LIVESVC["LiveBarService<br/>conversation loop (microphone)"]
+        ISLSVC["IslandService<br/>(specialUse)"]
+        LINKSVC["LinkService<br/>(connectedDevice)"]
+    end
+    BUS(["AssistantBus<br/>listening · heard · done · failed · levels"])
+    CORE["DefaultAssistantEngine (:core)<br/>guard → Brain → follow-ups → handoff → agent / offline parser → delivery"]
+
+    LISTEN -- ShowRequest --> BUS
+    BUS --> ISLAND & LOCK
+    CHAT & LIVEBAR & ISLAND --> CORE
+    LIVESVC --> LIVEBAR
+    ISLSVC --> ISLAND
+    CORE -- "state + events" --> CHAT & ISLAND & LIVEBAR
+    CORE <--> LINKSVC
 ```
 
-## What's new in this update (Desktop 5.5 · Android 0.3.0 · Server 2.0)
+---
 
-### Fixed
-* **"call XYZ" on the PC with the phone paired said "no option".** The PC now has a `phone` tool and hands calls, SMS, WhatsApp messages and calls,
-  and anything said "on my phone" to the phone. More phrasings are recognised ("make a call to…", "give Rahul a call", "WhatsApp video call…").
-* **"hi" sent a WhatsApp message.** Message and call tools now run only when your words actually ask for a message or call (an intent guard on every tool call).
-* **Phone shows "not connected".** The PC page now detects when **Windows Firewall** blocks the link and offers an "Allow through firewall" button. The phone
-  has a **Test connection** card that says exactly what fails (wrong Wi-Fi, firewall, JARVIS not running, server unreachable), and it reconnects whenever
-  you open the app.
-* **Android 13+ "Restricted setting"** for notification access and accessibility (sideloaded apps): JARVIS explains it and opens App info, where you allow it.
-* **`llama-server.exe` "Bad Image" (0xC0E90002).** That is Windows **Smart App Control** blocking the unsigned llama.cpp DLL. The "Bad Image" error box
-  no longer pops up (Windows may still show its own Smart App Control notice). Jarvis notices the block, says so in the app, and uses Ollama (signed)
-  when it is installed.
-* **Bottom tabs under the gesture bar** (HyperOS/MIUI): the inset now also counts the gesture zone. In landscape the tabs become a side rail.
+## Pairing and connection
 
-### New
-* **Fast offline voice on both** (sherpa-onnx, C++): "Hey Jarvis" keyword spotter (17 MB, nothing is transcribed until it hears its name), Moonshine
-  speech recognition (0.15 s for a 3 s command here), and the Piper **"Alan"** voice (≈15× faster than real time). The PC and the phone use the same
-  engine and models, so they sound and hear alike. They download by themselves (PC: first start; phone: on Wi-Fi), and the old engines stay as fallback.
-* **Walls with Ear.** Listen live through the other device's microphone, like a one-way call: "turn on my phone's mic and play it here", "listen to my
-  PC", "stop listening". It runs over the encrypted link (direct or through the server). The device being listened to decides (Ask / Allow / Off) and
-  always shows that its microphone is live.
-* **Live location**, like WhatsApp: "share my location for 2 hours", "where is my phone located", "where am I", "stop sharing". Groups of 2–20 people
-  join with a code, end-to-end encrypted through JARVIS-Server. If location is off, Jarvis opens the switch for you, because Android doesn't let an app
-  turn it on silently.
-* **Nearby places with radius, price and rating:** "find the best game zone within 10 km with a good price for PS games". It uses Google Maps ratings
-  and prices when a SerpAPI key is set, otherwise OpenStreetMap. Then "open the 2nd one" gives directions.
-* **Follow-ups and multi-step:** "find the best songs of Alan Walker and play the 4th"; "call him", "message her that…", "send it to Priya" (sends what
-  Jarvis just wrote). It's deterministic, so it works with a small local model or none, and both apps check against the same table
-  (`docs/tests/followup_cases.json`).
-* **WhatsApp voice and video calls** from the phone, after you confirm.
-* **Split screen and floating windows:** "open YouTube in split screen", "open Calculator in a floating window" on the phone (where the phone supports it)
-  and on the PC (a small window that stays on top in the corner).
-* **Rotation.** The phone app works in landscape, and the **Dynamic Island stays at the camera** (or wherever you put it) when you rotate. It becomes a
-  slim pill on that edge and opens upright beside it.
-* **Crashes:** each app writes a report, **restarts itself** (PC: a tiny watchdog that also catches freezes; phone: the alarm service brings back the wake
-  word, link and island; server: a supervisor), and sends reports to your server.
-* **JARVIS-Server** (was JARVIS-Relay) now has a **super-admin panel** at `/admin` with every report from every device, stack traces, logs,
-  resolve/delete, server events and restarts. See `JARVIS-Server/README.md`.
+Pairing happens **once, on your own Wi-Fi**, with a 6-digit PIN. It uses **SPAKE2** (RFC 9382, P-256), so the PIN never crosses the network. Someone sniffing the Wi-Fi learns nothing, and an attacker gets one guess per attempt, with five attempts per PIN.
 
-### Your questions
-* **auto-py-to-exe: do I add the Backend folder?** No. Python code (`Backend/`, `Frontend/GUI/`) is found and compiled into the exe automatically. Only
-  data folders go into "Additional files": `Frontend/Icons`, `Frontend/Graphics`, `Frontend/Voice`. Easiest is `auto_py_to_exe.bat`, which fills in every
-  setting (including the new voice engine's DLLs, which need "collect all: sherpa_onnx"), or `build_exe.bat`, which skips the GUI. Never add `.env`.
-  "One Directory" starts faster than "One File" and is less often flagged by antivirus.
-* **Kotlin or C/C++/C#?** Kotlin stays for the app, because Android's APIs (calls, notifications, overlays, permissions) are Kotlin/Java. The heavy,
-  latency-critical part, the voice, now runs in **C++** (sherpa-onnx + ONNX Runtime) through JNI on Android and through Python bindings on the PC. That's
-  the same split Google and Apple use. One honest limit: a wake word with **no microphone running at all** ("Hey Google" on a locked phone) needs a DSP
-  hotword that only system apps can use. JARVIS listens with a tiny, low-power keyword model in a foreground service, which is the closest any regular
-  app can get.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as 📱 Phone
+    participant D as 🖥️ Desktop
+    Note over D: "Pair a phone" shows a 6-digit PIN<br/>(valid 5 min, 5 tries)
+    P->>D: UDP 47801 probe
+    D-->>P: beacon {id, name, port 47800, pairing: true}
+    Note over P: You type the PIN
+    P->>D: ws://pc:47800/link hello(mode=pair)
+    D-->>P: hello(mode=pair)
+    P->>D: pake1  X = x·G + w·M
+    D-->>P: pake2  Y = y·G + w·N
+    Note over P,D: Both derive K. A wrong PIN gives different keys
+    P->>D: pake3  HMAC(KcA, transcript)
+    D-->>P: pake4  HMAC(KcB, transcript) + sealed 32-byte link key
+    Note over P: link key → Android Keystore
+    Note over D: link key → Windows DPAPI
+```
 
-## Earlier (Brain, Link, providers)
+After pairing, every connection starts with a mutual HMAC challenge using the link key. Then HKDF derives two per-session AES-256-GCM keys, and frames carry replay counters.
 
-### 1. The Brain: Obsidian-style memory that small local models can use
-* A vault of **Markdown notes linked with `[[wikilinks]]`**: People, Places, Projects, Facts, Commands, Devices and a Daily log.
-  The PC's vault opens directly in **Obsidian** (Brain page › "Open in Obsidian").
-* Memory is written by **plain rules, not by the model**, so it works offline and with the 0.5B model. Examples:
-  "Rahul is my brother", "my favourite colour is blue", "Rahul lives in Pune", "call me boss", "remember my car is on level 2",
-  "when I say movie mode, set volume to 30 and open Netflix".
-* Questions like "what do you know about Rahul?", "who is my sister?", "what's my favourite food?" and "what did I do yesterday?" are answered from the
-  vault, again with no AI needed.
-* **"call my brother"** becomes "call Rahul" before anything else runs. A learned command runs its steps in order, and each step can be handed to the
-  other device.
-* Every AI request gets a short, fixed-shape **MEMORY** block (≤ 900 characters by default), sized for small models.
-* Passwords, PINs, OTPs and card numbers are never stored, and nothing is deleted by voice.
-* PC and phone **sync** their vaults over the link. Newest wins, deletes travel, and Daily notes merge line by line.
-* Optional: "Learn from conversations" lets the AI pick up to 3 durable facts per chat.
+### How the devices find each other
 
-### 2. JARVIS Link: PC ⇄ phone
-* **PIN pairing on the same Wi-Fi.** The PC shows a 6-digit PIN and the phone types it. It uses SPAKE2, so someone sniffing the Wi-Fi learns nothing,
-  and an attacker gets one guess per attempt, with 5 tries per PIN.
-* **Local first.** Phone and PC find each other by UDP broadcast and talk directly. Away from home, both meet on your relay. When the phone is back on the
-  Wi-Fi, it switches to direct again by itself.
-* **End-to-end encrypted.** AES-256-GCM with per-session keys and replay protection. The relay sees only a random room id and ciphertext.
-* **Handover both ways.** Say "call Mom", "text Priya…", "ring my phone" or "open YouTube on my phone" to the PC, and the phone does it. Say "snap Chrome
-  left", "type…", "lock my laptop" or "open VS Code on my computer" to the phone, and the PC does it. The other device runs the request through its
-  own safety rules and lock-screen policy, and answers honestly.
-* **Sharing.** Clipboard goes both ways (PC→phone automatically, phone→PC when you open JARVIS, from the Quick Settings tile, or from the share sheet).
-  Files go both ways (≤ 512 MB, chunked, SHA-256 checked). You can share contacts, look up phone contacts from the PC, mirror phone notifications to the
-  PC island (opt-in), see status (battery, CPU, what's playing), and use find-my-phone.
-* **Remote panels.** The PC's Phone page has Ring, Send clipboard, Send file, Find contact and "Run on phone". The phone's PC link and Home screens have
-  Play/pause, Volume, Screenshot, Lock PC, Send file and "Run on PC".
+```mermaid
+flowchart TD
+    START([Phone wants the PC]) --> DISC{UDP 47801 discovery<br/>finds the PC?}
+    DISC -- yes --> DIRECT["Direct WebSocket<br/>ws://pc:47800/link"]
+    DISC -- no --> LAST{Last working address<br/>or manual address answers?}
+    LAST -- yes --> DIRECT
+    LAST -- no --> SRVQ{JARVIS Server<br/>configured?}
+    SRVQ -- yes --> RELAY["Relay room<br/>room = HMAC(linkKey, JL1-ROOM)"]
+    SRVQ -- no --> OFF[Offline<br/>local features keep working]
+    DIRECT --> AUTH[Mutual auth + session keys]
+    RELAY --> AUTH
+    AUTH --> UP([Linked 🔒])
+    RELAY -. "back on the same Wi-Fi" .-> DIRECT
+```
 
-### 3. More AI providers on both
-Groq, **Google Gemini** (via Google's OpenAI-compatible endpoint), **Cohere** (Chat API v2, now on the PC again), **OpenRouter**, **Mistral**,
-**DeepSeek**, **Cerebras**, **Together AI**, any OpenAI-compatible server, Ollama, and Jarvis' own local AI on the PC. Each has its own key. There's a
-"Preferred cloud" setting and automatic fallback down the list.
+The relay **only forwards ciphertext**. It sees a random room id and opaque frames. It never sees names, keys, commands, files, or the audio of *Walls with Ear*. Full wire format: [`docs/LINK_PROTOCOL.md`](docs/LINK_PROTOCOL.md).
 
-### 4. Android UI
-Five tabs: **Home** (greeting, orb, PC card with live status and one-tap actions, today's schedule, memory, shortcuts), Chat, **Brain** (search, filters,
-note view and editor, links, backlinks, touch graph), Reminders, Settings (now with PC link, Brain and the new providers). There's also a "Send to PC"
-share target and a "Clipboard to PC" Quick Settings tile.
+---
+
+## How a command travels
+
+Both apps use the same handover rules (`Handoff`, with a shared test table), so a request reaches whichever device can actually do it.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as You (at the PC)
+    participant D as 🖥️ Desktop engine
+    participant L as Link (E2E encrypted)
+    participant A as 📱 Android engine
+    participant T as Phone tools
+    U->>D: "Hey Jarvis, call Mom"
+    D->>D: Brain: "Mom" → contact · Handoff: only the phone can call
+    D->>L: cmd {text: "call Mom", origin: remote}
+    L->>A: sealed frame
+    A->>A: its own safety rules + lock-screen policy<br/>"Let PC control this phone" switch
+    A->>T: place call (after confirmation if required)
+    T-->>A: ok
+    A-->>L: reply {ok, text: "Calling Mom"}
+    L-->>D: sealed frame
+    D-->>U: 🔊 "Calling Mom on your phone"
+```
+
+| Said to | Example | Runs on |
+|---|---|---|
+| PC | "call Mom", "text Priya I'm late", "ring my phone", "where is my phone" | 📱 phone |
+| Phone | "snap Chrome left", "lock my laptop", "type hello", "open VS Code on my computer" | 🖥️ PC |
+| Either | "… on my phone" / "… on my PC" | the device you named |
+| Either | "turn on my phone's mic and play it here" (*Walls with Ear*) | source device asks, then streams 16 kHz µ-law |
+
+Nothing is ever deleted by voice, on either device. Each device can refuse remote control.
+
+---
+
+## What's new
+
+### Android 1.0.0: rebuilt interface
+
+The app layer was redesigned from scratch on top of the existing, tested `:core`.
+
+* **New "Arc" design system.** Deep navy surfaces with a soft accent glow, glass cards, pill buttons, gradient accents, and tinted icon badges. Every screen picks it up through the same `Ui`/`Palette` tokens.
+* **Floating pill navigation.** A glass capsule that hovers above the gesture bar. The selected tab expands to show its label. In landscape it becomes a slim rail.
+* **Gemini-style chat.** A large gradient "Hello, sir" greeting with suggestion cards you can tap to send. Replies read like a page, with a small glyph and full-width text, rather than as bubbles. Your messages are soft pills. The composer is **one rounded bar: `+` · message · mic**. The mic turns into a live waveform while listening, and a send arrow appears when you type.
+* **JARVIS Live**, a new floating bar that works over any app, like Gemini Live. It shows an animated waveform, a live transcript and reply card, an **Open chat** chip, and `+` · 🎙 · ✕ buttons. It runs a hands-free loop: listen, answer aloud, then listen again. It pauses after two silent turns, and closes with ✕ or a swipe down. You can start it from **Home › Go Live** or **Chat › + › Start JARVIS Live**. It uses a foreground service of type `microphone`, so the notification always shows that the mic is on.
+* **Dynamic Island fixes for the flicker and blinking off seen in the videos:**
+  * The window no longer resizes in the middle of an animation. It grows *before* the pill expands and shrinks *once*, after the collapse has finished. Updates that arrive during the collapse redraw inside the window instead of moving it.
+  * The expanded card's text is clipped to the animated pill, so it no longer spills out as a dark box.
+  * The window is only updated when its rectangle actually changes.
+  * **"Hide while JARVIS is open" is now off by default.** Before, it removed the island every time the app came to the front, which looked like the island switching off. Even when the setting is on, the island now hides only when it is idle.
+  * **"Always visible" is now on by default**, so the island stays as a resting pill instead of disappearing between requests.
+* **Cleanup:** the dead openWakeWord / ONNX Runtime wake engine was removed (the app files, the 7 `:core` classes, and their tests and models), along with the separate `onnxruntime-android` dependency. sherpa-onnx brings its own runtime.
+
+### Desktop 5.6: crash diagnosis and safe mode
+
+The reports showed **6 native crashes** (`0xC0000005`, access violation) that Python's traceback cannot see. `faulthandler` printed only `<invalid frame>`.
+
+* **The faulting module is now recorded.** A native exception filter (`Backend/core/NativeCrash.py`, which uses `SetUnhandledExceptionFilter`) writes `native crash: 0xC0000005 (access violation) in <module>+0x… (thread N)` to `crash.log`, plus a **minidump** in `Data/Logs/crashes/`, keeping the last 3. Watchdog reports now name the module in their title.
+* **Automatic safe mode.** After repeated crashes, the watchdog restarts JARVIS with `JARVIS_SAFE_MODE=1`, which turns off audio ducking (pycaw/COM), the loudness meter and the media-session reader. If it crashes again, it restarts with `JARVIS_SAFE_MODE=2`, which also turns off the microphone listener. A notification says which features are off. Safe mode clears itself once the app runs stably.
+* **The most likely cause is audio ducking.** It rescanned COM audio sessions every 0.6 s and touched sessions that had already expired. It now rescans every 2 s and skips expired sessions.
+* Two packages were missing from the setup that sent the logs: `pip install websockets` (the Link could not start) and `pip install "sherpa-onnx<2"` (the fast voice engine).
+
+<details>
+<summary>Earlier releases (Desktop 5.5 · Android 0.3.0 · Server 2.0)</summary>
+
+* Offline voice on both devices (sherpa-onnx): "Hey Jarvis" keyword spotting, Moonshine ASR, Piper "Alan" TTS.
+* **Walls with Ear**: listen live through the other device's microphone, with the source's consent and a visible mic indicator.
+* **Live location groups** (2–20 people, end-to-end encrypted), "where is my phone", nearby places with radius, price and rating.
+* Deterministic follow-ups ("play the 4th one", "call him", "send it to Priya"), WhatsApp voice and video calls, split screen and floating windows.
+* The phone hands calls and messages over from the PC. Windows Firewall detection, a phone connection test, and fixes for the Android 13 "restricted setting".
+* **JARVIS Server** with a super-admin panel, crash reports from all three parts, and auto-restart everywhere.
+* The **Brain**: an Obsidian-style vault of linked Markdown notes, written by rules rather than by the model, and synced between devices.
+* More AI providers: Groq, Gemini, Cohere, OpenRouter, Mistral, DeepSeek, Cerebras, Together, any OpenAI-compatible server, and Ollama.
+
+</details>
+
+---
 
 ## Quick start
 
-**PC**
+### 1 · Desktop (Windows)
+
 ```bat
 cd JARVIS-Desktop
-pip install -r requirements.txt        (adds websockets + cryptography)
+pip install -r requirements.txt
+pip install websockets "sherpa-onnx<2"
 python main.py
 ```
-Open **Phone** in the sidebar and press **Pair a phone**. Allow Jarvis on *private networks* when Windows asks, or the phone can't find the PC.
 
-**Phone:** build `JARVIS-Android` in Android Studio (see its README). Open Settings › **PC link**, tap your PC under "Find PCs on this Wi-Fi", type
-the PIN, and press **Pair**.
+Open **Phone** in the sidebar and choose **Pair a phone**. When Windows asks, allow JARVIS on **private networks**.
 
-**JARVIS-Server (optional; for away from home, crash reports, the admin panel and live location):** see `JARVIS-Server/README.md`. On one machine, `npm install && npm run lan` is enough for testing; the admin password is printed on first start.
-For use from anywhere, deploy it behind HTTPS and put `wss://…/ws` (and the token) into both apps.
+### 2 · Android
 
-## What was verified (and what wasn't)
+1. Open `JARVIS-Android/` in **Android Studio** (Ladybug or newer, JDK 17).
+2. **Build › Make Project**. The first build downloads the sherpa-onnx native libraries (about 46 MB, Gradle task `fetchSherpaLibs`).
+3. Run it on a phone with Android 10 (API 29) or later.
+4. In **Settings › PC link**, tap your PC under *Find PCs on this Wi-Fi*, type the PIN, and choose **Pair**.
+5. Optional: allow **Display over other apps** to use the Island and JARVIS Live.
+
+### 3 · Server (optional)
+
+```bash
+cd JARVIS-Server
+npm install
+npm run lan        # local testing; the admin password is printed on first start
+```
+
+To use it from anywhere, deploy it behind HTTPS and enter `wss://your.domain/ws` in both apps. See [`JARVIS-Server/README.md`](JARVIS-Server/README.md).
+
+---
+
+## Crash safety
+
+```mermaid
+flowchart LR
+    subgraph Desktop
+        W[Watchdog] -->|spawn| J[JARVIS]
+        J -->|native crash| NC[NativeCrash filter<br/>module + minidump]
+        NC --> LOG[(crash.log<br/>crashes/*.dmp)]
+        J -->|exit / hang| W
+        W -->|"restart n<br/>JARVIS_SAFE_MODE 0 / 1 / 2"| J
+    end
+    subgraph Android
+        KA[KeepAlive alarm] -->|revive| SV[Wake · Link · Island services]
+    end
+    subgraph Server
+        SUP[supervisor.js] -->|restart + heartbeat| APP[app.js]
+    end
+    W -->|report| ADM[(JARVIS Server<br/>/admin)]
+    SV -->|report| ADM
+    APP -->|report| ADM
+```
+
+If the desktop app still crashes, send `Data/Logs/crash.log` together with the newest `.dmp` file from `Data/Logs/crashes/`. The module name in the log points straight at the cause.
+
+---
+
+## Security model
+
+| Concern | How it is handled |
+|---|---|
+| Pairing | Local network only. SPAKE2 with the PIN as the password, 5 attempts per PIN, and a PIN that expires after 5 minutes |
+| Link keys | Sealed with DPAPI on the PC and kept in the Android Keystore on the phone |
+| Traffic | AES-256-GCM with per-session HKDF keys and replay counters. The relay sees only ciphertext |
+| Remote control | A "Let <device> control this device" switch on each side. The receiving device applies its own safety rules and lock-screen policy |
+| Microphone | The Live bar, the wake word and Walls with Ear each run as a foreground service of type `microphone`, with a persistent notification. Walls with Ear asks the source device first by default |
+| Destructive actions | Nothing is deleted by voice, on either device |
+| Secrets in memory | Passwords, PINs, OTPs and card numbers are never written to the Brain |
+| API keys | Kept in the sealed `JarvisData\config.env` on the PC and in the encrypted store on Android. **`.env` and `local.properties` are never shipped.** |
+
+---
+
+## Verification
 
 | Check | Result |
 |---|---|
-| Android `:core` JVM tests | **729 pass**. New: bzip2/tar (also against the real 20 MB voice pack), follow-ups (shared table), mu-law and live-location crypto (vectors shared with Python), island rotation (+3000 random layouts), WhatsApp call flow. The 40 tests of the removed ONNX Runtime wake engine are gone with it |
-| Android `:app` compiled against the real API 36 `android.jar` (including the vendored sherpa-onnx Kotlin API) + resource/manifest checks | **pass** |
-| Desktop tests | **89 pass**: crash reports + watchdog restart (real child process), follow-ups, places ranking, location crypto vectors, mu-law vectors, intent guard, Link, Brain |
-| Voice round trip on this machine (`JARVIS_VOICE_MODELS=… pytest tests/test_voice_sherpa.py`) | **pass**: Piper speaks → keyword spotter wakes on "Hey Jarvis" (not on ordinary speech) → Moonshine transcribes the command |
-| Live cross-language end-to-end (Kotlin phone ⇄ Python PC through JARVIS-Server) | **pass** |
-| JARVIS-Server tests | **11 pass**: relay, reports, admin sign-in + CSRF guard, password change, location groups, and the supervisor bringing a killed server back |
-| On a real phone / Windows PC | **Not run here** (no emulator, no Windows, Gradle can't download here). Build in Android Studio: the first build downloads the sherpa-onnx native libraries (~46 MB, task `fetchSherpaLibs`). |
+| Android `:core` unit tests (offline compiler + JUnit) | **729 pass** |
+| Android resources and manifest (R generation, string escaping, XML) | pass |
+| Android `:app` Kotlin against the real `android.jar` | **Not run for 1.0.0.** The Android SDK could not be downloaded in the build sandbox. Build it in Android Studio |
+| Desktop tests (`pytest`) | **90 pass**, 3 skipped (crash helpers, safe-mode levels, watchdog, Link, Brain, follow-ups, voice) |
+| JARVIS Server tests | 11 pass |
+| On a real phone or Windows PC | Not run here |
 
-## Security notes
-* Your uploaded `JARVIS-Desktop/.env` contained real API keys. It is **not** in this package. **Rotate those keys.** Jarvis keeps keys in the hidden,
-  DPAPI-sealed `JarvisData\config.env` anyway.
-* Link keys: DPAPI-sealed on the PC, Keystore-encrypted on the phone. Pairing works on the LAN only.
-* The other device may refuse requests ("Let … control this PC/phone" switch on each side). Nothing is deleted by voice on either side.
+---
+
+## Repository layout
+
+```
+JARVIS/
+├── JARVIS-Desktop/          Python app (Backend/, Frontend/, tests/, main.py, watchdog)
+├── JARVIS-Android/
+│   ├── core/                pure-Kotlin engine, rules, Brain, Link crypto, island geometry (+ tests)
+│   └── app/                 Android layer
+│       └── src/main/kotlin/com/jarvis/assistant/
+│           ├── ui/          kit (design system), chat, home, brain, library, reminders, settings, link
+│           ├── live/        JARVIS Live floating bar (service + view)
+│           ├── island/      Dynamic Island overlay
+│           ├── service/     wake-word foreground service, AssistantBus
+│           ├── voice/       sherpa-onnx KWS / ASR / TTS, platform fallback
+│           └── link/        PC link client, file and clipboard sharing, Walls with Ear
+├── JARVIS-Server/           Node.js relay, reports, /admin, location groups
+└── docs/                    LINK_PROTOCOL.md, BRAIN.md, shared test tables
+```
+
+---
+
+<div align="center">
+<sub>Built for one user and two devices. No telemetry. Crash reports go only to the server you configure, and you can turn them off.</sub>
+</div>

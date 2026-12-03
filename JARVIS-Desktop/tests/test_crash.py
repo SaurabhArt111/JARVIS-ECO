@@ -63,3 +63,34 @@ def test_watchdog_restarts_after_crash_and_stops_on_clean_exit(tmp_path):
     assert r.returncode == 0
     assert marker.read_text() == "2"
     assert list((tmp_path / "Logs" / "crashes").glob("*-crash-*.json"))
+
+
+def test_native_crash_helpers_pick_the_latest_session_and_module():
+    from Backend.core import NativeCrash
+    log = ("\n===== session started 2026-12-01 10:00:00 =====\nWindows fatal exception: access violation\n"
+           "\n===== session started 2026-12-03 00:42:01 =====\nWindows fatal exception: access violation\n\nStack (most recent call first):\n  <invalid frame>\n"
+           "native crash: 0xC0000005 (access violation) in _ctypes.pyd+0x1a2b (thread 77)\n")
+    last = NativeCrash.last_session(log)
+    assert last.startswith("===== session started 2026-12-03") and "2026-12-01" not in last
+    assert NativeCrash.culprit(last) == "_ctypes.pyd+0x1a2b"
+    assert NativeCrash.culprit("no native line") == ""
+    assert NativeCrash.describe_code(0xC0000005) == "access violation"
+    assert NativeCrash.install("x", "y") is False or __import__("sys").platform == "win32"     # no-op off Windows
+
+
+def test_safe_mode_levels(monkeypatch):
+    monkeypatch.setenv("JARVIS_SAFE_MODE", "1")
+    assert Crash.safe_mode() == 1
+    monkeypatch.setenv("JARVIS_SAFE_MODE", "9")
+    assert Crash.safe_mode() == 2
+    monkeypatch.setenv("JARVIS_SAFE_MODE", "x")
+    assert Crash.safe_mode() == 0
+
+
+def test_ducking_is_off_in_safe_mode(monkeypatch):
+    from Backend.voice import Ducking
+    monkeypatch.setenv("JARVIS_SAFE_MODE", "1")
+    d = Ducking.Ducker()
+    monkeypatch.setattr(Ducking, "IS_WIN", True)
+    d.begin()
+    assert d._thread is None                      # no COM thread was started

@@ -100,7 +100,12 @@ def _start_crash_log():
             path.write_text("", encoding="utf-8")
         f = open(path, "a", buffering=1, encoding="utf-8")
         f.write(f"\n===== session started {__import__('datetime').datetime.now():%Y-%m-%d %H:%M:%S} =====\n")
-        faulthandler.enable(f, all_threads=False)
+        faulthandler.enable(f, all_threads=True)          # every thread's Python stack: shows what the OTHER threads were doing at the crash
+        try:
+            from Backend.core import NativeCrash          # ... and which DLL crashed, plus a minidump (Data/Logs/crashes/*.dmp)
+            NativeCrash.install(path, LOG_DIR / "crashes")
+        except Exception:
+            pass
         return f
     except Exception:
         return None
@@ -426,6 +431,10 @@ def main():
     Watchdog.beat()
     if os.environ.get("JARVIS_RESTARTS", "0") not in ("", "0"):
         log.warning("started again by the watchdog (restart #%s)", os.environ.get("JARVIS_RESTARTS"))
+    if Crash is not None and Crash.safe_mode():
+        lvl = Crash.safe_mode()
+        log.warning("safe mode %d after a crash: off this run - %s", lvl, Crash.SAFE_MODE_OFF[lvl])
+        QTimer.singleShot(6000, lambda: rt.engine.notify.emit("warn", "Safe mode after a crash", f"Turned off until the next normal start: {Crash.SAFE_MODE_OFF[lvl]}."))
     if Crash is not None:
         QTimer.singleShot(20000, lambda: threading.Thread(target=Crash.upload_pending, daemon=True, name="crash-upload").start())
     return app.exec_()

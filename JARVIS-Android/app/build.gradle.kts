@@ -16,8 +16,8 @@ android {
         minSdk = 29
         // Android 16 (API 36): current Google Play target requirement. Edge-to-edge and predictive back are handled in BaseActivity.
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -95,9 +95,9 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.onnxruntime.android)
-    // The wake word, offline speech recognition and the Jarvis voice run on sherpa-onnx (native libraries: see fetchSherpaLibs above;
-    // Kotlin bindings vendored in src/main/kotlin/com/k2fsa/sherpa/onnx). ONNX Runtime Java API is provided by onnxruntime-android.
+    // The wake word, offline speech recognition and the Jarvis voice run on sherpa-onnx (C++; native libraries: see fetchSherpaLibs above;
+    // Kotlin bindings vendored in src/main/kotlin/com/k2fsa/sherpa/onnx). sherpa-onnx ships its own libonnxruntime.so, so no separate ONNX Runtime
+    // dependency is needed (the old openWakeWord engine that used one was removed in v1.0).
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)

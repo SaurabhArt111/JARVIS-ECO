@@ -249,6 +249,19 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         if (needsFrames()) postInvalidateOnAnimation()
     }
 
+    private val clip = android.graphics.Path()
+
+    /** The card's views are laid out at their final size; while the pill grows or shrinks they are clipped to it, so text never spills outside the black shape. */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (current.isEmpty || card.visibility != VISIBLE) return
+        val radius = min(min(current.width(), current.height()) / 2f, dp(28f))
+        clip.reset(); clip.addRoundRect(current, radius, radius, android.graphics.Path.Direction.CW)
+        val save = canvas.save()
+        canvas.clipPath(clip)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     private fun needsFrames(): Boolean = animator?.isRunning == true || armedMove || moving ||
         state.mode == IslandMode.LISTENING || state.mode == IslandMode.THINKING || state.mode == IslandMode.SPEAKING || state.mode == IslandMode.IMAGE
 

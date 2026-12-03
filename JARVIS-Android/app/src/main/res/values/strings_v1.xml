@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.0 redesign: chat greeting, composer and JARVIS Live. Apostrophes are escaped as \' (aapt rejects bare ones). -->
+<resources>
+    <string name="ui_greeting_hello">Hello, sir</string>
+    <string name="ui_greeting_sub">What can I do for you?</string>
+    <string name="ui_plus">More options</string>
+    <string name="ui_menu_live">Start JARVIS Live (floating bar)</string>
+    <string name="ui_menu_search">Search conversations</string>
+
+    <string name="live_open_chat">Open chat</string>
+    <string name="live_plus">Type instead</string>
+    <string name="live_close">Close Live</string>
+    <string name="live_mic">Talk</string>
+    <string name="live_mic_stop">Pause</string>
+    <string name="live_listening">Listening…</string>
+    <string name="live_thinking">Thinking…</string>
+    <string name="live_speaking">Speaking</string>
+    <string name="live_idle">Tap the mic to talk</string>
+    <string name="live_paused">Paused · tap the mic</string>
+    <string name="live_notification">JARVIS Live is on · the microphone opens when it\'s your turn</string>
+    <string name="live_need_overlay">Allow \"Display over other apps\" for JARVIS so the Live bar can float over your apps.</string>
+    <string name="live_need_mic">JARVIS needs the microphone for Live. Tap the mic in the chat once to allow it.</string>
+    <string name="home_live">Go Live</string>
+    <string name="home_live_sub">Talk hands-free over any app</string>
+</resources>

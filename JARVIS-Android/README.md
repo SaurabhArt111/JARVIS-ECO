@@ -8,6 +8,26 @@ assistant gesture ("Jarvis Air").
 > It has **never been built with Gradle** and **never run on a device**. What *has* been checked is listed under [Verification](#verification). Treat the first Android Studio build as the real
 > first build: fix-ups (a dependency version, a lint error) are possible. `docs/FEATURE_STATUS.md` says, feature by feature, what is tested, compiled only, or unverified.
 
+## New in 1.0.0: the interface rebuilt
+The whole app layer (screens, navigation, island behaviour, a new Live overlay) was redone on top of the unchanged, tested `:core`. Architecture and
+pairing diagrams are in the [root README](../README.md#architecture).
+
+* **"Arc" design system** (`ui/kit/Theme.kt`, `Ui.kt`): navy night palette with an accent glow, glass cards (`ui.glass`), gradient pill buttons
+  (`ui.gradient`), icon badges (`ui.iconBadge`). The public kit API is unchanged, so every page picked up the look.
+* **Floating pill navigation** (`ui/kit/ScreenHost.kt`) above the gesture bar; a rail of round buttons in landscape.
+* **Gemini-style chat** (`ui/chat/ChatScreen.kt`): gradient greeting + suggestion cards, page-like replies, one composer pill (`+` · text · mic/send);
+  the mic becomes a live waveform (`ui/kit/WaveView.kt`) while listening. `+` opens Live, search, new / export / delete conversation.
+* **JARVIS Live** (`live/LiveBarService.kt`, `live/LiveBarView.kt`): a floating bar over any app with waveform, transcript/reply card, Open chat chip,
+  `+` · mic · ✕. Hands-free loop (listen → reply spoken → listen), pauses after two silent turns, swipe down or ✕ to close. Foreground service of type
+  `microphone`; needs "Display over other apps" and the microphone permission.
+* **Island stability** (`island/IslandController.kt`, `island/IslandView.kt`): no window resize mid-animation (grow first, shrink once after the
+  collapse), card clipped to the animated pill, window updated only when its rectangle changes, "Hide while JARVIS is open" now **off** by default and
+  only hides an idle island, "Always visible" now **on** by default.
+* **Removed** the old openWakeWord / ONNX Runtime wake engine (app + `:core` classes, tests, models) and the `onnxruntime-android` dependency:
+  sherpa-onnx ships its own runtime.
+* Verification for this release: `:core` 729 tests pass, resources/R generation pass. The `:app` Kotlin could **not** be compiled against
+  `android.jar` this time (SDK not downloadable in the sandbox), so the first Android Studio build is the real check.
+
 ## New in 0.3.0: Jarvis voice, Walls with Ear, live location, rotation
 * **Jarvis' own voice on the phone** (`voice/SherpaVoice.kt`, sherpa-onnx in C++ through JNI): "Hey Jarvis" keyword spotter, Moonshine offline
   recognition and the Piper "Alan" voice, the same as on the PC. It replaces the ONNX Runtime openWakeWord engine. The voice pack (≈190 MB) downloads on

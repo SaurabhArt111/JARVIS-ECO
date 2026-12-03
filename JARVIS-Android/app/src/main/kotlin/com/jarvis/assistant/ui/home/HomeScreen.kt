@@ -53,13 +53,29 @@ class HomeScreen : Screen() {
 
         // ---- orb: tap to talk
         val orb = OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); contentDescription = s(R.string.home_talk) }
-        val orbBox = FrameLayout(activity).apply { addView(orb, FrameLayout.LayoutParams(ui.dp(150), ui.dp(150), Gravity.CENTER)) }
+        val orbBox = FrameLayout(activity).apply {
+            addView(orb, FrameLayout.LayoutParams(ui.dp(170), ui.dp(170), Gravity.CENTER))
+            isClickable = true; setOnClickListener { talk() }
+        }
         orbBox.collectWhileAttached(app.engine.state) { orb.mode = it }
-        root.addView(ui.card(padV = 16, gap = 10) {
-            addView(orbBox, LinearLayout.LayoutParams(MATCH, ui.dp(160)))
+        root.addView(ui.card(padV = 18, gap = 12, radius = 28) {
+            addView(orbBox, LinearLayout.LayoutParams(MATCH, ui.dp(180)))
             addView(ui.row(10) {
                 addView(ui.button(s(R.string.home_talk), Ui.Kind.PRIMARY, "mic") { talk() }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(ui.button(s(R.string.home_type), Ui.Kind.GHOST, "message-circle") { open("chat") }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+            // JARVIS Live: the floating bar over other apps
+            addView(ui.row(12) {
+                setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+                background = ui.ripple(ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(pal.accent, 22), 20, com.jarvis.assistant.ui.kit.Themes.withAlpha(pal.accent, 90)), 20)
+                isClickable = true; isFocusable = true
+                addView(ui.iconBadge("radio", pal.accent, 36))
+                addView(ui.column(gap = 2) {
+                    addView(ui.text(s(R.string.home_live), 15f, bold = true))
+                    addView(ui.muted(s(R.string.home_live_sub), 12.5f))
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(ui.icon("chevron-right", 18, pal.muted))
+                setOnClickListener { com.jarvis.assistant.live.LiveBarService.show(activity) }
             })
         })
 
@@ -135,13 +151,26 @@ class HomeScreen : Screen() {
 
         // ---- shortcuts
         root.addView(ui.sectionHeader(s(R.string.home_shortcuts)))
-        val tiles = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
-        listOf(
+        // two-column grid of tiles
+        val items = listOf(
             Triple(R.string.ui_tab_library, "folder", "library"), Triple(R.string.ui_tab_reminders, "bell", "reminders"),
             Triple(R.string.link_title, "smartphone", "link"), Triple(R.string.ui_set_ai, "cpu", "ai"), Triple(R.string.ui_perm_title, "shield", "permissions"),
-        ).forEach { (label, icon, page) -> tiles.addView(ui.button(s(label), Ui.Kind.GHOST, icon) { open(page) }) }
-        root.addView(tiles, LinearLayout.LayoutParams(MATCH, WRAP))
-        root.addView(ui.spacer(72))
+            Triple(R.string.ui_tab_settings, "settings", "settings"),
+        )
+        items.chunked(2).forEach { pair ->
+            root.addView(ui.row(10) {
+                pair.forEach { (label, icon, page) ->
+                    addView(ui.column(14, 14, 10) {
+                        background = ui.ripple(ui.glass(20), 20); isClickable = true; isFocusable = true; contentDescription = s(label)
+                        addView(ui.iconBadge(icon, pal.accent, 34))
+                        addView(ui.text(s(label), 14.5f, bold = true, maxLines = 1))
+                        setOnClickListener { open(page) }
+                    }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                }
+                if (pair.size == 1) addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        root.addView(ui.spacer(96)) // room for the floating navigation pill
         return ui.scroll(root)
     }
 

@@ -27,6 +27,11 @@ object Themes {
         "Graphite" to Triple("#A8B0BF", "#4B5563", "#8B7BFF"),
     )
     val MODES = listOf("System", "Light", "Dark")
+    /** Vertical gradient behind every screen (dark: night sky with a faint accent glow at the top). */
+    fun backdrop(p: Palette): android.graphics.drawable.GradientDrawable = android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+        if (p.dark) intArrayOf(mix(p.bg, p.accent, 0.10f), p.bg, p.bg) else intArrayOf(mix(p.bg, p.accent, 0.06f), p.bg, p.bg),
+    )
     val SIZES = linkedMapOf("Small" to 0.9f, "Medium" to 1.0f, "Large" to 1.15f)
 
     fun isDark(ctx: Context, settings: Settings): Boolean = when (settings.get(Keys.THEME_MODE, "System")) {
@@ -39,23 +44,29 @@ object Themes {
 
     private fun c(hex: String) = Color.parseColor(hex)
 
-    private fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
+    fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
         (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(), (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
         (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
     )
 
+    /**
+     * "Arc" design (v1.0): a deep navy night with glass panels and a glowing accent in dark mode; soft daylight greys in light mode.
+     * The same token names as before, so every screen picks the new look up.
+     */
     fun palette(ctx: Context, settings: Settings): Palette {
         val dark = isDark(ctx, settings)
         val (d, l, a2) = ACCENTS[settings.get(Keys.ACCENT, "Cyan")] ?: ACCENTS.getValue("Cyan")
         val accent = c(if (dark) d else l)
         return if (dark) {
-            val panel = c("#1A1C22")
-            Palette(true, c("#0F1014"), c("#15161B"), panel, c("#22242C"), c("#2B2E38"), c("#262932"), c("#F3F4F7"), c("#9CA3B0"),
-                c("#34D17A"), c("#FFB340"), c("#FF6259"), accent, c(a2), mix(panel, accent, 0.22f), Color.WHITE)
+            val panel = c("#101727")
+            Palette(true, bg = c("#060A14"), bg2 = c("#0A1020"), panel = panel, panel2 = c("#16203A"), border = c("#1F2B45"), hover = c("#1A2440"),
+                text = c("#EAF1FF"), muted = c("#8A97B4"), ok = c("#3BE3A0"), warn = c("#FFC15E"), err = c("#FF6B7D"),
+                accent = accent, accent2 = c(a2), user = mix(panel, accent, 0.30f), onAccent = c("#03131C"))
         } else {
             val panel = c("#FFFFFF")
-            Palette(false, c("#F3F4F8"), c("#ECEEF3"), panel, c("#F5F6FA"), c("#E2E5EC"), c("#EEF0F5"), c("#1A1C21"), c("#6A7280"),
-                c("#1E9E57"), c("#D9780A"), c("#D93B30"), accent, c(a2), mix(panel, accent, 0.12f), Color.WHITE)
+            Palette(false, bg = c("#F2F5FB"), bg2 = c("#E9EEF7"), panel = panel, panel2 = c("#F5F7FC"), border = c("#DCE3EF"), hover = c("#EEF2F9"),
+                text = c("#0D1426"), muted = c("#5E6B85"), ok = c("#13A06A"), warn = c("#C77A0C"), err = c("#D63C50"),
+                accent = accent, accent2 = c(a2), user = mix(panel, accent, 0.14f), onAccent = Color.WHITE)
         }
     }
 

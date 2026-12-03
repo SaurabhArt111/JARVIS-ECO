@@ -27,7 +27,7 @@ from Backend.core.Config import DATA_DIR, log
 IS_WIN = sys.platform == "win32"
 RECOVERY = DATA_DIR / "duck_recovery.json"
 HOLD = 0.45                      # seconds to wait after the last speaker stops before fading back up
-RESCAN = 0.6                     # while ducked, look for new audio apps this often
+RESCAN = 2.0                     # while ducked, look for new audio apps this often (each scan makes new COM objects: not too often)
 STEP = 0.025
 
 
@@ -96,6 +96,11 @@ class PycawBackend:
                 own = is_own_process(pid, name, exe, own_pids, own_exes)
                 if (own and not include_own) or (proc is None and not own):
                     continue
+                try:
+                    if int(s.State) == 2:                 # AudioSessionStateExpired: the stream is gone, its COM object is about to die
+                        continue
+                except Exception:
+                    pass
                 vol = s.SimpleAudioVolume
                 if vol is None:
                     continue
@@ -161,6 +166,8 @@ class Ducker:
     def begin(self, token="speech"):
         """Jarvis (or something else) starts making a sound: duck everything else. Pair with end(token)."""
         if not self.enabled() or not (IS_WIN or self._factory):
+            return
+        if self._factory is None and _safe_mode() >= 1:          # restarted after a crash: no COM audio sessions this run
             return
         with self._lock:
             self._tokens.add(token)
@@ -323,6 +330,14 @@ class Ducker:
         except Exception:
             pass
         return current
+
+
+def _safe_mode() -> int:
+    try:
+        from Backend.core import Crash
+        return Crash.safe_mode()
+    except Exception:
+        return 0
 
 
 _default = Ducker()

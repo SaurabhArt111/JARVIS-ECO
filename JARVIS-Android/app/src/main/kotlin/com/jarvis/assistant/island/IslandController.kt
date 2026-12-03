@@ -55,7 +55,7 @@ class IslandController(private val service: Context, private val c: AppContainer
     private val scope = CoroutineScope(SupervisorJob() + MainThread + c.appLog.coroutineHandler)
     private val reducer = IslandReducer(
         collapseMs = { c.settings.int(Keys.ISLAND_COLLAPSE_SECONDS, 4).coerceIn(2, 20) * 1000L },
-        alwaysVisible = { c.settings.flag(Keys.ISLAND_ALWAYS_VISIBLE, false) },
+        alwaysVisible = { c.settings.flag(Keys.ISLAND_ALWAYS_VISIBLE, true) },
         lockedText = service.getString(R.string.svc_locked_reply),
         lockedReminderText = service.getString(R.string.notif_reminder_title),
     )
@@ -91,7 +91,7 @@ class IslandController(private val service: Context, private val c: AppContainer
         }
         scope.launch { AssistantBus.levels.collect { dispatch(IslandInput.Level(it)) } }
         // step aside while JARVIS itself is on screen (setting), come back when it is left
-        scope.launch { AppForeground.visible.collect { render(animate = false) } }
+        scope.launch { AppForeground.visible.collect { if (c.settings.flag(Keys.ISLAND_HIDE_IN_APP, false)) render(animate = false) } }
     }
 
     fun stop() {
@@ -156,21 +156,29 @@ class IslandController(private val service: Context, private val c: AppContainer
         val shrinking = lastExpanded && !s.expanded
         lastExpanded = s.expanded
         val win = winRect ?: p.hit
-        if (shrinking) {
-            // keep the large window until the collapse animation has finished, then shrink it
+        if (shrinking || shrinkJob?.isActive == true && !s.expanded) {
+            // Keep the large window until the collapse animation has finished, then shrink it once. Renders that arrive meanwhile (a level, a new line of
+            // text) only redraw inside the large window instead of resizing it mid-animation, which is what made the island flicker and jump.
             v.bind(s, p, win, animate)
-            shrinkJob?.cancel()
-            shrinkJob = scope.launch { delay(260); applyWindow(p); view?.bind(state, p, p.hit, animate = false) }
+            if (shrinking) {
+                shrinkJob?.cancel()
+                shrinkJob = scope.launch {
+                    delay(SHRINK_DELAY_MS)
+                    val now = place(state.expanded)
+                    if (!state.expanded && view != null) { applyWindow(now); view?.bind(state, now, now.hit, animate = false) }
+                }
+            }
         } else {
             shrinkJob?.cancel()
-            if (relayoutWindow || winRect != p.hit) applyWindow(p)
-            v.bind(s, p, p.hit, animate)
+            if (winRect != p.hit) applyWindow(p)          // grow first (the view keeps the pill where it was), then animate inside the new window
+            v.bind(s, p, winRect ?: p.hit, animate)
         }
     }
 
     /** JARVIS is on screen and the user asked the island not to cover it (a settings preview is always allowed to show). */
     private fun hiddenBehindApp(): Boolean =
-        c.settings.flag(Keys.ISLAND_HIDE_IN_APP, true) && AppForeground.activityVisible && chat == null && SystemClock.elapsedRealtime() > previewUntilMs
+        c.settings.flag(Keys.ISLAND_HIDE_IN_APP, false) && AppForeground.activityVisible && chat == null && state.mode == IslandMode.IDLE &&
+            SystemClock.elapsedRealtime() > previewUntilMs
 
     private fun params(p: IslandPlacement): WindowManager.LayoutParams = WindowManager.LayoutParams(
         p.hit.width, p.hit.height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -388,4 +396,6 @@ class IslandController(private val service: Context, private val c: AppContainer
         view?.endMoveMode()
         render(animate = false)
     }
+
+    private companion object { const val SHRINK_DELAY_MS = 280L }
 }

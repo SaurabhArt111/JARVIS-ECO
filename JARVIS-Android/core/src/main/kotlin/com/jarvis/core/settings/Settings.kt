@@ -107,10 +107,10 @@ class Settings(private val store: SettingsStore) {
             Keys.ISLAND_SIZE to "100",
             Keys.ISLAND_FOLLOW_ROTATION to "true",
             Keys.ISLAND_COLLAPSE_SECONDS to "4",
-            Keys.ISLAND_ALWAYS_VISIBLE to "Off",
+            Keys.ISLAND_ALWAYS_VISIBLE to "On",     // v1.0: a real dynamic island stays put; it only grows and shrinks
             Keys.ISLAND_SPEAK to "Off",
             Keys.ISLAND_SWIPE_CHAT to "On",        // drag the island down to open a small chat bar in place (instead of opening the app)
-            Keys.ISLAND_HIDE_IN_APP to "On",       // the island would cover JARVIS's own title bar, so it steps aside while JARVIS is open
+            Keys.ISLAND_HIDE_IN_APP to "Off",      // v1.0: stepping aside made the island blink off every time JARVIS opened; the new layout leaves room for it
             // lock screen
             Keys.LOCK_MODE_ENABLED to "Off",
             Keys.LOCK_PRIVACY to "strict",         // strict | balanced | open

@@ -24,6 +24,14 @@ from Backend.core.Config import log
 IS_WIN = sys.platform == "win32"
 
 
+def _safe_mode() -> int:
+    try:
+        from Backend.core import Crash
+        return Crash.safe_mode()
+    except Exception:
+        return 0
+
+
 @dataclass
 class Track:
     title: str = ""
@@ -100,6 +108,8 @@ def _run(coro, timeout=4.0):
 
 def _winrt():
     """(MediaManager, StatusEnum, streams module or None) from whichever binding is installed, else None."""
+    if _safe_mode() >= 1:                      # restarted after a crash: window titles only
+        return None
     try:
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MM
         from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionPlaybackStatus as PS
@@ -538,6 +548,8 @@ class LevelMeter:
         self._lock = threading.Lock()
 
     def acquire(self):
+        if _safe_mode() >= 1:                  # restarted after a crash: the island uses its calm synthetic rhythm instead
+            return
         with self._lock:
             self._users += 1
             if self._thread is None or not self._thread.is_alive():

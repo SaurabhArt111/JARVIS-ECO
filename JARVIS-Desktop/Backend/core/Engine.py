@@ -96,7 +96,11 @@ class Engine(QObject):
         return inner
 
     def start_audio(self):
-        self.hub.start()
+        from Backend.core import Crash
+        if Crash.safe_mode() >= 2:
+            log.warning("safe mode %d: the microphone listener stays off this run (hotkey / typing still work)", Crash.safe_mode())
+        else:
+            self.hub.start()
 
     def _note(self, key, level, title, msg, every=60):
         """Rate-limited notification (never spam the user with the same problem)."""

@@ -41,6 +41,16 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
         setColor(color); cornerRadius = dpf(radiusDp.toFloat()); if (stroke != null) setStroke(dp(strokeDp), stroke)
     }
 
+    /** Accent gradient (accent -> accent2), for primary buttons and highlights. */
+    fun gradient(radiusDp: Int = 24, from: Int = pal.accent, to: Int = Themes.mix(pal.accent, pal.accent2, 0.55f)): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(from, to)).apply { cornerRadius = dpf(radiusDp.toFloat()) }
+
+    /** A glass surface: a panel colour that is a touch lighter at the top, with a hairline border. */
+    fun glass(radiusDp: Int = 22, fill: Int = pal.panel, stroke: Int = pal.border): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Themes.mix(fill, pal.text, if (pal.dark) 0.035f else 0.0f), fill)).apply {
+            cornerRadius = dpf(radiusDp.toFloat()); setStroke(dp(1), stroke)
+        }
+
     /** [base] with an accent-tinted ripple on press. */
     fun ripple(base: Drawable?, radiusDp: Int = 14): Drawable {
         val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dpf(radiusDp.toFloat()) }
@@ -92,12 +102,12 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
         minimumHeight = dp(48)
         setPadding(dp(18), dp(10), dp(18), dp(10))
         val (bg, fg) = when (kind) {
-            Kind.PRIMARY -> rounded(pal.accent, 14) to pal.onAccent
-            Kind.GHOST -> rounded(pal.panel2, 14, pal.border) to pal.text
-            Kind.DANGER -> rounded(Themes.withAlpha(pal.err, 36), 14, pal.err) to pal.err
+            Kind.PRIMARY -> gradient(24) to pal.onAccent
+            Kind.GHOST -> rounded(Themes.withAlpha(pal.panel2, 235), 24, pal.border) to pal.text
+            Kind.DANGER -> rounded(Themes.withAlpha(pal.err, 30), 24, Themes.withAlpha(pal.err, 160)) to pal.err
             Kind.TEXT -> null to pal.accent
         }
-        background = ripple(bg, 14)
+        background = ripple(bg, 24)
         isClickable = true; isFocusable = true
         if (icon != null) addView(icon(icon, 18, fg).apply { (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8) })
         addView(text(label, 15f, fg, bold = true))
@@ -109,7 +119,7 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
         gravity = Gravity.CENTER
         minimumHeight = dp(40)
         setPadding(dp(16), dp(8), dp(16), dp(8))
-        background = ripple(if (selected) rounded(pal.accent, 20) else rounded(pal.panel, 20, pal.border), 20)
+        background = ripple(if (selected) gradient(20) else rounded(Themes.withAlpha(pal.panel2, 230), 20, pal.border), 20)
         isClickable = true; isFocusable = true
         setOnClickListener { onClick() }
     }
@@ -130,8 +140,8 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
     }
 
     /** Rounded surface. */
-    fun card(padH: Int = 16, padV: Int = 14, gap: Int = 8, radius: Int = 18, fill: Int = pal.panel, build: LinearLayout.() -> Unit = {}): LinearLayout =
-        column(padH, padV, gap, build).apply { background = rounded(fill, radius, pal.border) }
+    fun card(padH: Int = 16, padV: Int = 14, gap: Int = 8, radius: Int = 22, fill: Int = pal.panel, build: LinearLayout.() -> Unit = {}): LinearLayout =
+        column(padH, padV, gap, build).apply { background = glass(radius, fill) }
 
     fun scroll(content: View, fillViewport: Boolean = false): ScrollView = ScrollView(ctx).apply {
         isFillViewport = fillViewport; clipToPadding = false; isVerticalScrollBarEnabled = false; addView(content, ViewGroup.LayoutParams(MATCH, WRAP))
@@ -148,14 +158,21 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
     fun flexSpace(): View = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 0, 1f) }
 
     // ------------------------------------------------------------------------------------------------ list rows
-    fun sectionHeader(s: String): TextView = text(s.uppercase(), 12f, pal.muted, bold = true).apply { letterSpacing = 0.08f; setPadding(dp(4), dp(16), 0, dp(4)) }
+    fun sectionHeader(s: String): TextView = text(s.uppercase(), 11.5f, pal.accent, bold = true).apply { letterSpacing = 0.12f; setPadding(dp(6), dp(18), 0, dp(6)) }
+
+    /** An icon in a small tinted rounded square (settings rows, home tiles). */
+    fun iconBadge(name: String, tint: Int = pal.accent, sizeDp: Int = 36): FrameLayout = FrameLayout(ctx).apply {
+        background = rounded(Themes.withAlpha(tint, if (pal.dark) 40 else 28), 12)
+        addView(icon(name, sizeDp * 5 / 9, tint).apply { layoutParams = FrameLayout.LayoutParams(dp(sizeDp * 5 / 9), dp(sizeDp * 5 / 9), Gravity.CENTER) })
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
 
     /** A tappable settings row: title, optional second line, optional value on the right, chevron when it opens something. */
     fun settingRow(title: String, subtitle: String? = null, value: String? = null, icon: String? = null, chevron: Boolean = true, onClick: (() -> Unit)? = null): LinearLayout =
         row(12) {
             minimumHeight = dp(56)
             setPadding(dp(16), dp(10), dp(12), dp(10))
-            if (icon != null) addView(icon(icon, 20, pal.accent))
+            if (icon != null) addView(iconBadge(icon))
             addView(column(gap = 2) {
                 addView(text(title, 15f))
                 if (!subtitle.isNullOrBlank()) addView(muted(subtitle, 12.5f))
@@ -191,8 +208,8 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
         setText(value); this.hint = hint
         setTextColor(pal.text); setHintTextColor(pal.muted)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * fontScale)
-        background = rounded(pal.panel2, 12, pal.border)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = rounded(pal.panel2, if (multiline) 20 else 24, pal.border)
+        setPadding(dp(18), dp(12), dp(18), dp(12))
         minimumHeight = dp(48)
         inputType = when {
             secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -234,7 +251,7 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
     /** A coloured one-line notice (permission missing, offline, ...). */
     fun banner(message: String, color: Int = pal.warn, icon: String = "alert-triangle", action: Pair<String, () -> Unit>? = null): LinearLayout = row(10) {
         setPadding(dp(14), dp(10), dp(10), dp(10))
-        background = rounded(Themes.withAlpha(color, 34), 14, Themes.withAlpha(color, 120))
+        background = rounded(Themes.withAlpha(color, 28), 18, Themes.withAlpha(color, 110))
         addView(icon(icon, 18, color))
         addView(text(message, 13.5f), LinearLayout.LayoutParams(0, WRAP, 1f))
         if (action != null) addView(text(action.first, 13.5f, color, bold = true).apply {
