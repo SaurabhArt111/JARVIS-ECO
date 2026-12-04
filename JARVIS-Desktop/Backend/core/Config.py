@@ -199,7 +199,8 @@ DEFAULTS = {
     "Assistantname": "Jarvis",
     "WakeWords": "jarvis,null",
     "WakeEngine": "auto",          # auto (Jarvis' own offline keyword spotter once downloaded) | jarvis | porcupine | openwakeword | speech | off
-    "Hotkey": "ctrl+alt+j",
+    "Hotkey": "ctrl+shift+space",
+    "BrainMode": "fast",
     "LLMProvider": "groq",         # groq | ollama | openai
     "ModelName": "",                # empty = pick the best model your key can use
     "OllamaURL": "http://localhost:11434",
@@ -396,6 +397,21 @@ def load() -> dict:
 def get(key: str, default: str = "") -> str:
     v = load().get(key)
     return default if v in (None, "") else str(v)
+
+
+# Old listen shortcuts are moved to the new default once, so an existing install picks up Ctrl+Shift+Space too.
+_OLD_HOTKEYS = {"ctrl+alt+j", "ctrl+shift+j", "shift+ctrl+j", "alt+ctrl+j"}
+BANDOOR_HOTKEY = "ctrl+shift+alt+d"
+
+
+def hotkey() -> str:
+    """The global "listen" shortcut (default Ctrl+Shift+Space)."""
+    v = get("Hotkey", "ctrl+shift+space").strip().lower().replace(" ", "")
+    if v in _OLD_HOTKEYS:
+        try: save({"Hotkey": "ctrl+shift+space"})
+        except Exception: pass
+        return "ctrl+shift+space"
+    return v
 
 
 def flag(key: str, default: bool = True) -> bool:

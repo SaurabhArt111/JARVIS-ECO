@@ -263,7 +263,7 @@ class SettingsPage(QWidget):
         self._add(c, self._text("Username", "Your name", "How Jarvis addresses you."))
         self._add(c, self._text("Assistantname", "Assistant name", "Shown in chat and the island."))
         self._add(c, self._text("WakeWords", "Wake words", "Say any of these to wake me. Comma-separated, e.g. jarvis,null.", ph="jarvis,null"))
-        self._add(c, self._text("Hotkey", "Talk hotkey", "A global shortcut that starts listening from anywhere.", ph="ctrl+alt+j", width=180))
+        self._add(c, self._text("Hotkey", "Talk hotkey", "A global shortcut that starts listening from anywhere.", ph="ctrl+shift+space", width=180))
         self._add(c, self._text("HotkeyType", "Type hotkey", "Opens the Dynamic Island text box.", ph="ctrl+alt+k", width=180))
         self._add(c, self._text("WeatherCity", "Default weather city", "Used when you just say “what's the weather”. Leave empty to auto-detect.", ph="Auto-detect"))
         self._add(c, self._switch("StartWithWindows", "Start with Windows", "Jarvis launches by itself when you log in, quietly in the tray (no window, no greeting out loud), so the wake word works right away.", True))
@@ -279,6 +279,11 @@ class SettingsPage(QWidget):
                                "Auto = commands are understood on this PC (fast, private); conversation goes to the cloud when you're online and have a key, "
                                "and stays on this PC when you're not. Local = nothing leaves this computer. Cloud = always the cloud.",
                                ["auto", "local", "cloud"]))
+        self._add(c, self._seg("BrainMode", "How Jarvis thinks",
+                               "Fast = everyday commands (reminders, volume, apps, timers, media) run instantly with no AI, and everything else is first sorted by one "
+                               "quick call to the fastest AI you have a key for (Cohere first, like the original Jarvis), then done. Agent = every request goes "
+                               "through the full step-by-step agent (slower, better for long multi-step jobs).",
+                               ["fast", "agent"]))
         bi_card = self._card("ai_builtin", "Jarvis AI (on this PC)", "zap")
         row = QHBoxLayout()
         txt = QLabel("Jarvis' own AI. A small, quick model understands every command - it is downloaded by itself on the first start. "
@@ -547,8 +552,55 @@ class SettingsPage(QWidget):
         self.pin_rm_btn.clicked.connect(lambda: self._set_pin(remove=True)); pr.addWidget(self.pin_rm_btn)
         pr.addStretch(); w = QWidget(); w.setLayout(pr); pc.body.addWidget(w)
         self._pin_ui()
+
+        bc = self._card("safety_bandoor", "Bhandoor protocol", "shield")
+        txt = QLabel("Your phone can seal this PC behind a full-screen lock that stays on top of every app (say \"activate Bhandoor protocol\" to Jarvis on "
+                     "the phone, or use PC link > Bhandoor). It opens again from the phone, or here with Ctrl+Shift+Alt+D and this PIN. Without its own PIN "
+                     "the Security PIN above is used. Five wrong tries pause PIN entry (30 s, then longer)."); txt.setWordWrap(True); txt.setProperty("role", "muted")
+        bc.body.addWidget(txt)
+        brow = QHBoxLayout()
+        self.band_state = Pill("", "muted"); brow.addWidget(self.band_state)
+        self.band_btn = QPushButton(""); self.band_btn.setProperty("kind", "primary"); self.band_btn.setCursor(Qt.PointingHandCursor)
+        self.band_btn.clicked.connect(self._set_bandoor_pin); brow.addWidget(self.band_btn)
+        test = QPushButton("Lock now"); test.setProperty("kind", "ghost"); test.setCursor(Qt.PointingHandCursor)
+        test.setToolTip("Lock now\nSeal the PC right away (open it with Ctrl+Shift+Alt+D and the PIN).")
+        test.clicked.connect(self._bandoor_now); brow.addWidget(test)
+        brow.addStretch(); w = QWidget(); w.setLayout(brow); bc.body.addWidget(w)
+        self._bandoor_ui()
         self.body.addStretch(1)
         self._style_nav("general")
+
+    def _bandoor_ui(self):
+        from Backend.core import Bandoor
+        own = Bandoor.has_own_pin()
+        self.band_state.set("Own PIN set" if own else ("Uses the Security PIN" if Bandoor.has_pin() else "No PIN yet"), "ok" if Bandoor.has_pin() else "warn")
+        self.band_btn.setText("Change Bhandoor PIN" if own else "Set a Bhandoor PIN")
+
+    def _set_bandoor_pin(self):
+        from Backend.core import Bandoor, Pin
+        from Frontend.GUI.pages.productivity import EditDialog
+        fields = [("cur", "Current Bhandoor PIN", "pin", "", "")] if Bandoor.has_own_pin() else []
+        fields += [("new", "New PIN (4-8 digits)", "pin", "", ""), ("again", "New PIN again", "pin", "", "")]
+        d = EditDialog("Bhandoor PIN", fields, self)
+
+        def check(dlg):
+            if not Pin.valid(dlg.value("new")):
+                return "Use 4 to 8 digits."
+            if dlg.value("new") != dlg.value("again"):
+                return "The two PINs are different."
+            return ""
+        d.validator = check
+        if d.exec_() != QDialog.Accepted:
+            return
+        ok, msg = Bandoor.set_pin(d.value("new"), d.value("cur") if "cur" in d.w else "")
+        self.toast.emit("success" if ok else "warn", "Bhandoor protocol", msg)
+        self._bandoor_ui()
+
+    def _bandoor_now(self):
+        from Backend.core import Bandoor
+        ok, msg = Bandoor.lock(by="this PC")
+        if not ok:
+            self.toast.emit("warn", "Bhandoor protocol", msg)
 
     # ------------------------------------------------------------ PIN
     def _pin_ui(self):

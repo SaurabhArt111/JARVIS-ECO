@@ -1,6 +1,6 @@
 {
   "name": "jarvis-server",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "JARVIS-Server: JARVIS Link relay (end-to-end encrypted), crash/issue reports with a super-admin panel, and encrypted live-location groups. Also a LAN dev server.",
   "main": "src/app.js",
   "bin": { "jarvis-server": "src/supervisor.js" },

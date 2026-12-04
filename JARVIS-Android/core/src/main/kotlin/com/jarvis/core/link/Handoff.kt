@@ -44,6 +44,22 @@ object Handoff {
         "\\b(?:cpu|gpu|ram)\\s+usage\\b",
     ).map { Regex(it, I) }
 
+    // Bhandoor protocol (the phone seals / opens the PC). Same phrases as Desktop's FastBrain.
+    private const val BAND = "(?:bhan?doo?r|bandoo?r|bhandor|bandor)(?:\\s+protocol)?"
+    private val BAND_ON = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:jarvis[,\\s]+)?(?:please\\s+)?(?:(?:activate|start|enable|engage|initiate|run|turn on|trigger)\\s+(?:the\\s+)?$BAND" +
+        "|$BAND\\s+(?:on|now|activate)|lock\\s+(?:my\\s+|the\\s+)?$PC_WORDS\\s+(?:with|using|by)\\s+(?:the\\s+)?$BAND)\\W*$", I)
+    private val BAND_OFF = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:jarvis[,\\s]+)?(?:please\\s+)?(?:(?:deactivate|stop|disable|end|cancel|turn off|release|lift)\\s+(?:the\\s+)?$BAND" +
+        "|$BAND\\s+off|unlock\\s+(?:my\\s+|the\\s+)?$PC_WORDS(?:\\s+(?:from|with)\\s+(?:the\\s+)?$BAND)?)\\W*$", I)
+    private val BAND_ASK = Regex("^\\W*(?:is|has)\\s+(?:my\\s+|the\\s+)?(?:$PC_WORDS|$BAND)\\s+(?:still\\s+)?(?:locked|sealed|active|on)\\W*$", I)
+
+    /** "lock" / "unlock" / "status" for a Bhandoor phrase, else null. */
+    fun bandoorAction(text: String): String? = when {
+        BAND_ON.matches(text.trim()) -> "lock"
+        BAND_OFF.matches(text.trim()) -> "unlock"
+        BAND_ASK.matches(text.trim()) -> "status"
+        else -> null
+    }
+
     private fun strip(rx: Regex, text: String): String {
         val out = rx.replaceFirst(text, " ").replace(Regex("\\s{2,}"), " ").trim(' ', ',')
         return out.ifEmpty { text }

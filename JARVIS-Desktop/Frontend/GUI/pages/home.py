@@ -200,7 +200,7 @@ class HomePage(QWidget):
     # --------------------------------------------------------------- live
     def set_hint(self):
         w = Config.wake_words()
-        hk = Config.get("Hotkey", "ctrl+alt+j").upper().replace("+", " + ")
+        hk = Config.hotkey().upper().replace("+", " + ")
         self.hint.setText(f"Say “{' / '.join(x.title() for x in w[:2])}”   ·   press {hk}   ·   or click the orb")
 
     def set_state(self, state):

@@ -355,6 +355,13 @@ class DefaultAssistantEngine(
             if (!locked) clean = b.expand(clean)
         }
         val link = pcProvider()
+        if (link != null && ctx.origin != Origin.REMOTE && link.paired()) Handoff.bandoorAction(clean)?.let { act ->
+            if (act == "unlock" && locked) return AssistantReply("Unlock this phone first, then I can open your PC.", ok = false, kind = ReplyKind.BLOCKED, icon = "lock") to clean
+            _events.tryEmit(EngineEvent.Thinking(if (act == "lock") "Sealing ${link.pcName()}…" else "Talking to ${link.pcName()}…"))
+            val res = link.bandoor(act)
+            val t = res.text.trim().ifEmpty { if (res.ok) "Done." else "Your PC couldn't do that." }
+            return AssistantReply(t, ok = res.ok, kind = if (res.ok) ReplyKind.ACTION else ReplyKind.ERROR, icon = if (act == "unlock") "unlock" else "lock") to clean
+        }
         if (link != null && ctx.origin != Origin.REMOTE && link.paired() && services.settings.flag(Keys.LINK_HANDOFF, true)) {
             val r = Handoff.route(clean, "android")
             if (r.target == "pc") {

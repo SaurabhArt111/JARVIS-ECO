@@ -210,7 +210,7 @@ class MainWindow(QMainWindow):
         foot = QHBoxLayout(); foot.setSpacing(10); foot.setContentsMargins(0, 0, 0, 0)
         self.talk = TalkButton(); self.talk.clicked.connect(self.micRequested.emit)
         foot.addWidget(self.talk)
-        self.foot_txt = QLabel(f"Talk to {Config.assistant_name() or 'Jarvis'}\nCtrl+Alt+J  ·  v{VERSION}"); self.foot_txt.setProperty("role", "muted")
+        self.foot_txt = QLabel(f"Talk to {Config.assistant_name() or 'Jarvis'}\nCtrl+Shift+Space  ·  v{VERSION}"); self.foot_txt.setProperty("role", "muted")
         self.foot_txt.setFont(theme.font(8.5))
         foot.addWidget(self.foot_txt, 1)
         self.rail_foot = QWidget(); self.rail_foot.setLayout(foot); rl.addWidget(self.rail_foot)

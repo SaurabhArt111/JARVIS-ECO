@@ -4,15 +4,15 @@
 
 **One personal assistant across your PC and your phone, with a voice that works offline, encrypted pairing, and nothing in the cloud that you didn't choose.**
 
-![Desktop](https://img.shields.io/badge/Desktop-5.6-22D3EE?style=flat-square)
-![Android](https://img.shields.io/badge/Android-1.0.0-4C9BFF?style=flat-square)
-![Server](https://img.shields.io/badge/Server-2.0-8E8CFF?style=flat-square)
+![Desktop](https://img.shields.io/badge/Desktop-5.7-22D3EE?style=flat-square)
+![Android](https://img.shields.io/badge/Android-1.1.0-4C9BFF?style=flat-square)
+![Server](https://img.shields.io/badge/Server-2.1-8E8CFF?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![C++](https://img.shields.io/badge/Voice-C%2B%2B%20(sherpa--onnx)-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Node](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 
-[Architecture](#architecture) · [Pairing](#pairing-and-connection) · [Command flow](#how-a-command-travels) · [What's new](#whats-new) · [Quick start](#quick-start) · [Crash safety](#crash-safety) · [Security](#security-model) · [Repository layout](#repository-layout)
+[Architecture](#architecture) · [Pairing](#pairing-and-connection) · [Command flow](#how-a-command-travels) · [Bhandoor](#bhandoor-protocol) · [What's new](#whats-new) · [Quick start](#quick-start) · [Crash safety](#crash-safety) · [Security](#security-model) · [Repository layout](#repository-layout)
 
 </div>
 
@@ -202,7 +202,70 @@ Nothing is ever deleted by voice, on either device. Each device can refuse remot
 
 ---
 
+## Bhandoor protocol
+
+Say **"activate Bhandoor protocol"** to JARVIS on the phone (or tap **PC link › Control PC › Seal PC**) and the PC is sealed: a full-screen lock covers every display and stays above every window. It opens again from the phone, or at the PC with **Ctrl+Shift+Alt+D** and the Bhandoor PIN.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as You (phone)
+    participant A as 📱 Android
+    participant L as Link (E2E encrypted)
+    participant D as 🖥️ Desktop
+    participant S as Bhandoor screen
+    U->>A: "activate Bhandoor protocol"
+    A->>L: bandoor action=lock
+    L->>D: sealed frame
+    D->>D: PIN set? control allowed? → seal, save state (survives restarts)
+    D->>S: cover every display, always on top,<br/>swallow Alt+Tab / Alt+F4 / Win / Ctrl+Esc
+    D-->>A: bandoor_state locked=true
+    alt open at the PC
+        U->>S: Ctrl+Shift+Alt+D → PIN
+        S->>D: PIN ok (5 tries, then 30 s, 60 s … pause)
+    else open from the phone
+        U->>A: "unlock my PC" (phone must be unlocked)
+        A->>D: bandoor action=unlock
+    end
+    D->>S: remove the screen
+    D-->>A: bandoor_state locked=false (pushed)
+```
+
+Set the PIN on the PC in **Settings › General › Bhandoor protocol** (without its own PIN the Security PIN is used; without any PIN the PC refuses to seal, so it can never be locked out for good). Honest limit: **Ctrl+Alt+Del** belongs to Windows and no app can block it; the lock takes the top again within a quarter of a second afterwards.
+
+---
+
 ## What's new
+
+### Desktop 5.7 · Android 1.1 · Server 2.1
+
+**Speed (Desktop).** Everyday requests no longer go through the full agent:
+* **Instant phrases**, no AI at all, in milliseconds: "what are my reminders today", "what's on tomorrow", "set volume to 40", "pause", "next song", "set a timer for 5 minutes", "open chrome", "take a screenshot", "lock my PC", "what time is it".
+* **The decision model is back** (the original Jarvis's Cohere approach): one short call to the fastest AI you have a key for (Cohere Command R7B first, then Groq / Cerebras / Gemini …) sorts the request into `open … / play … / reminder … / general … / realtime …`, and each part runs directly. Only multi-step jobs go to the full agent. Settings › AI brain › **How Jarvis thinks**: Fast (default) or Agent.
+* The listen shortcut is now **Ctrl+Shift+Space** (old Ctrl+Shift+J / Ctrl+Alt+J settings move over by themselves).
+
+**PC ⇄ phone binding.**
+* The link was already solid in tests; the real reasons it "never connected" were setup ones. Now: if `websockets` / `cryptography` are missing, the PC **says so and installs them itself**; a JARVIS Server on the Wi-Fi is **found automatically**; and the PC **hands its server address to the phone** over the encrypted link, so away-from-home, live location and reports work after setting one URL once.
+* **Bhandoor protocol** (above).
+* The phone's **PC link page is split into tabs**: Status · Control PC · Ear & location · Server & reports · Settings.
+
+**Crash and bug reports actually arrive.** Both apps used to send only when a server URL had been typed by hand. Now the server is found / shared automatically, reports go out **every 5 minutes** (not only at start), Android also sends **errors** (not only crashes), and both apps **check in** so the admin panel can show them.
+
+**Super-admin panel 2.1** (`/admin`): Overview with 14-day chart and latest issues, **Devices** (online, version, link state, safe mode, last crash), **Reports** with bulk resolve / delete and CSV / JSON export, **Relay**, **Live locations** (counts only), Events, Settings.
+
+![Admin overview](docs/admin-overview.png)
+
+**Live location groups** now push changes instantly (Server-Sent Events, `GET /api/loc/<group>/stream`), stay alive between slow updates, and work as soon as either app knows the server.
+
+**Android.**
+* **Dynamic Island styles:** **Camera ring** (default): two short glowing arcs left and right of the punch-hole camera, nothing above or below, while JARVIS waits; the full island appears the moment you give a command. **Notch**: a black notch from the top edge. **Pill**: the floating pill (pages leave room for it).
+* **Hold Power / Home** → only a glowing **listening pill** at the bottom, no sheet and no dimmed background, with your words and the last few answers above it. It answers aloud, listens once more for a follow-up, and closes itself. "Full chat" opens the sheet. (Settings › Assistant: Pill or Sheet.)
+* **Microphone fix:** the wake word kept the microphone open while the chat, the pill or Live listened, so Android gave one of them silence. Every listener now takes the mic through one arbiter and the wake word steps aside.
+* **"What can JARVIS do?"** is split into sections (Talk & info · Plan & notes · Phone & apps · Device · Needs attention) with pages of five.
+* **The same orb icon as JARVIS Desktop.**
+
+<details>
+<summary>Android 1.0.0 · Desktop 5.6</summary>
 
 ### Android 1.0.0: rebuilt interface
 
@@ -228,6 +291,8 @@ The reports showed **6 native crashes** (`0xC0000005`, access violation) that Py
 * **Automatic safe mode.** After repeated crashes, the watchdog restarts JARVIS with `JARVIS_SAFE_MODE=1`, which turns off audio ducking (pycaw/COM), the loudness meter and the media-session reader. If it crashes again, it restarts with `JARVIS_SAFE_MODE=2`, which also turns off the microphone listener. A notification says which features are off. Safe mode clears itself once the app runs stably.
 * **The most likely cause is audio ducking.** It rescanned COM audio sessions every 0.6 s and touched sessions that had already expired. It now rescans every 2 s and skips expired sessions.
 * Two packages were missing from the setup that sent the logs: `pip install websockets` (the Link could not start) and `pip install "sherpa-onnx<2"` (the fast voice engine).
+
+</details>
 
 <details>
 <summary>Earlier releases (Desktop 5.5 · Android 0.3.0 · Server 2.0)</summary>
@@ -256,7 +321,7 @@ pip install websockets "sherpa-onnx<2"
 python main.py
 ```
 
-Open **Phone** in the sidebar and choose **Pair a phone**. When Windows asks, allow JARVIS on **private networks**.
+Open **Phone** in the sidebar and choose **Pair a phone**. When Windows asks, allow JARVIS on **private networks**. Press **Ctrl+Shift+Space** anywhere to talk.
 
 ### 2 · Android
 
@@ -323,11 +388,13 @@ If the desktop app still crashes, send `Data/Logs/crash.log` together with the n
 
 | Check | Result |
 |---|---|
-| Android `:core` unit tests (offline compiler + JUnit) | **729 pass** |
+| Android `:core` unit tests (offline compiler + JUnit) | **736 pass** (new: island ring / notch geometry, Bhandoor phrases) |
+| Kotlin phone ⇄ Python PC, real sockets, LAN then relay | **pass** (now also: server address handed over, Bhandoor lock / unlock) |
 | Android resources and manifest (R generation, string escaping, XML) | pass |
-| Android `:app` Kotlin against the real `android.jar` | **Not run for 1.0.0.** The Android SDK could not be downloaded in the build sandbox. Build it in Android Studio |
-| Desktop tests (`pytest`) | **90 pass**, 3 skipped (crash helpers, safe-mode levels, watchdog, Link, Brain, follow-ups, voice) |
-| JARVIS Server tests | 11 pass |
+| Android `:app` Kotlin against the real `android.jar` | **Not run for 1.1.0.** The Android SDK can't be downloaded in the build sandbox. Build it in Android Studio |
+| Desktop tests (`pytest`) | **100 pass** (new: fast brain phrases and decision parsing, Bhandoor PIN / pause / persistence / over the real link) |
+| Bhandoor screen (offscreen Qt) | covers, opens with the PIN |
+| JARVIS Server tests | **14 pass** (new: devices, bulk + export, live location stream) |
 | On a real phone or Windows PC | Not run here |
 
 ---

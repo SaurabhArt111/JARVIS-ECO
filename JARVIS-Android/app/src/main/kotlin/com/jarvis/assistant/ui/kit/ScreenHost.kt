@@ -165,9 +165,17 @@ class ScreenHost(val activity: BaseActivity, private val tabs: List<Tab>, privat
         nav.addView(capsule, LinearLayout.LayoutParams(WRAP, WRAP))
     }
 
+    /** v1.1: a floating PILL island sits below the status bar and would cover the title, so the page starts lower while it is shown in the app. */
+    private fun islandRoom(): Int {
+        val s = activity.container.settings
+        if (!topInsetEnabled || !s.flag(com.jarvis.core.settings.Keys.ISLAND_ENABLED, false) || s.flag(com.jarvis.core.settings.Keys.ISLAND_HIDE_IN_APP, false)) return 0
+        return if (s.get(com.jarvis.core.settings.Keys.ISLAND_STYLE, "ring").equals("pill", true) && !rail) ui.dp(40) else 0
+    }
+
     private fun applyInsets() {
         val ui = ui
-        val i = if (topInsetEnabled) insets else insets.copy(top = 0)
+        val i0 = if (topInsetEnabled) insets else insets.copy(top = 0)
+        val i = i0.copy(top = i0.top + islandRoom())
         val screenW = activity.resources.displayMetrics.widthPixels
         val maxW = ui.dp(720)
         val availW = screenW - i.left - i.right

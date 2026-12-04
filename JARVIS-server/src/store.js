@@ -76,26 +76,33 @@ function createStore(dir) {
       os: clip(input.os, 120),
       note: clip(input.note, 2000),
       logs: clip(input.logs, 20000),
+      install: clip(input.install, 40),
     };
+    const dayKey = new Date(now).toISOString().slice(0, 10);
     const sig = signature(r);
     const existing = [...reports.values()].find((x) => x.sig === sig && x.status === 'open');
     if (existing) {
       existing.count += 1;
       existing.lastAt = now;
+      existing.days = existing.days || {};
+      existing.days[dayKey] = (existing.days[dayKey] || 0) + 1;
+      if (r.install && !(existing.installs || []).includes(r.install)) existing.installs = [...(existing.installs || []), r.install].slice(-50);
       if (r.note) existing.note = r.note;
       if (r.logs) existing.logs = r.logs;
       if (r.version) existing.version = r.version;
       persist(existing);
       return existing;
     }
-    const rec = { id: crypto.randomBytes(8).toString('hex'), sig, status: 'open', count: 1, firstAt: now, lastAt: now, ip: meta.ip || '', ...r };
+    const rec = { id: crypto.randomBytes(8).toString('hex'), sig, status: 'open', count: 1, firstAt: now, lastAt: now, ip: meta.ip || '', ...r,
+      days: { [dayKey]: 1 }, installs: r.install ? [r.install] : [] };
     reports.set(rec.id, rec);
     persist(rec);
     return rec;
   }
 
-  function listReports({ app, kind, status, q, limit = 200 } = {}) {
+  function listReports({ app, kind, status, q, install, limit = 200 } = {}) {
     let all = [...reports.values()];
+    if (install) all = all.filter((r) => r.install === install || (r.installs || []).includes(install));
     if (app) all = all.filter((r) => r.app === app);
     if (kind) all = all.filter((r) => r.kind === kind);
     if (status) all = all.filter((r) => r.status === status);
@@ -118,6 +125,33 @@ function createStore(dir) {
     if (ok) compact();
     return ok;
   }
+
+  /** Report hits per day for the last `n` days (oldest first), split by app: [{day, total, byApp}]. */
+  function daily(n = 14) {
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) out.push({ day: new Date(Date.now() - i * 86400000).toISOString().slice(0, 10), total: 0, byApp: {} });
+    const idx = new Map(out.map((d, i) => [d.day, i]));
+    for (const r of reports.values()) {
+      for (const [day, c] of Object.entries(r.days || { [new Date(r.lastAt).toISOString().slice(0, 10)]: r.count })) {
+        const i = idx.get(day);
+        if (i === undefined) continue;
+        out[i].total += c;
+        out[i].byApp[r.app] = (out[i].byApp[r.app] || 0) + c;
+      }
+    }
+    return out;
+  }
+
+  function setStatusMany(ids, status) { let n = 0; for (const id of ids || []) if (setStatus(id, status)) n++; return n; }
+
+  function deleteMany(ids) {
+    let n = 0;
+    for (const id of ids || []) if (reports.delete(id)) n++;
+    if (n) compact();
+    return n;
+  }
+
+  function allReports() { return [...reports.values()].sort((a, b) => b.lastAt - a.lastAt); }
 
   function counts() {
     const out = { total: reports.size, open: 0, byApp: {}, byKind: {}, last24h: 0 };
@@ -165,7 +199,8 @@ function createStore(dir) {
   }
   function setPassword(pw) { saveAdmin({ user: 'admin', ...hashPassword(pw) }); }
 
-  return { addReport, listReports, getReport, setStatus, deleteReport, counts, event, listEvents, ensureAdmin, checkPassword, setPassword, compact, dir };
+  return { addReport, listReports, getReport, setStatus, deleteReport, setStatusMany, deleteMany, allReports, daily, counts, event, listEvents, ensureAdmin,
+    checkPassword, setPassword, compact, dir };
 }
 
 module.exports = { createStore, clip };

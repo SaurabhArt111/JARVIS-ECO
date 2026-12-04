@@ -101,6 +101,7 @@ class Settings(private val store: SettingsStore) {
             Keys.PREFER_ON_DEVICE_SPEECH to "Off", // Off = the phone's default recogniser (often cloud-backed); On = on-device only
             // island
             Keys.ISLAND_ENABLED to "Off",          // needs the overlay permission, so opt-in
+            Keys.ISLAND_STYLE to "ring",           // v1.1: ring (arcs beside the camera at rest) | notch | pill
             Keys.ISLAND_POSITION to "auto",        // auto (follow the display cutout) | left | center | right
             Keys.ISLAND_OFFSET_X to "0",
             Keys.ISLAND_OFFSET_Y to "0",
@@ -223,6 +224,7 @@ object Keys {
 
     const val ISLAND_ENABLED = "IslandEnabled"
     const val ISLAND_POSITION = "IslandPosition"
+    const val ISLAND_STYLE = "IslandStyle"
     const val ISLAND_OFFSET_X = "IslandOffsetX"
     const val ISLAND_FOLLOW_ROTATION = "IslandFollowRotation"
     const val ISLAND_OFFSET_Y = "IslandOffsetY"

@@ -48,6 +48,7 @@ suspend fun run(args: Array<String>) {
         }
         override fun presence() = mapOf<String, Any?>("battery" to 55, "net" to "wifi")
         override fun vault() = vault
+        override fun onMessage(type: String, m: Map<String, Any?>) { if (type == "cfg") out("CFG ${m["server"]}") }
     }
     var cfg = LinkConfig(direct = true, manualAddress = "127.0.0.1:$port")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -65,6 +66,10 @@ suspend fun run(args: Array<String>) {
     out("FILE " + client.sendFile("blob.bin", blob.length(), "application/octet-stream", { blob.inputStream() }).ok)
     repeat(100) { if (vault.find("Rahul") == null) delay(50) }
     out("BRAIN " + (vault.find("Rahul")?.facts ?: emptyList<String>()))
+    val bl = client.bandoor("lock")
+    out("BANDLOCK ${bl.ok} locked=${client.bandoorState.value.locked}")
+    val bu = client.bandoor("unlock")
+    out("BANDUNLOCK ${bu.ok} locked=${client.bandoorState.value.locked}")
     out("READY")
     repeat(200) { delay(50) }                        // the PC sends a command, the clipboard and a file now
 

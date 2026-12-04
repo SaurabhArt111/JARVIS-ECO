@@ -162,9 +162,17 @@ class Runtime(QObject):
             link.start(self.engine)                   # JARVIS Link: the paired phone (LAN first, relay as fallback)
         except Exception:
             log.exception("JARVIS Link did not start")
+        try:
+            from Backend.core import ServerSync
+            ServerSync.start(lambda level, title, msg: self.engine.notify.emit(level, title, msg))   # find the server, say hello, send reports
+        except Exception:
+            log.exception("server sync did not start")
         self.win = MainWindow(self.engine)
         self.island = DynamicIsland(self.engine)
         self._hk = []
+        from Frontend.GUI.bandoor import BandoorLock
+        self.bandoor = BandoorLock()                  # Bhandoor protocol: full-screen seal, opened with the PIN (Ctrl+Shift+Alt+D) or from the phone
+        self._bandoorPin.connect(self.bandoor.show_pin)
 
         e, w, i = self.engine, self.win, self.island
         w.micRequested.connect(e.activate)
@@ -193,6 +201,8 @@ class Runtime(QObject):
         QTimer.singleShot(1500, self._greet)
         QTimer.singleShot(4000, self._sync_startup)
         QTimer.singleShot(6000, self._eco_start)
+
+    _bandoorPin = pyqtSignal()
 
     # ----------------------------------------------------------- Walls with Ear (privacy prompt + "mic is live" indicator)
     _earAsk = pyqtSignal(str, object)
@@ -330,8 +340,9 @@ class Runtime(QObject):
             except Exception:
                 pass
         self._hk = []
-        for key, fn in ((Config.get("Hotkey", "ctrl+alt+j"), lambda: self.engine.hotkeyTriggered.emit()),
-                        (Config.get("HotkeyType", "ctrl+alt+k"), lambda: QTimer.singleShot(0, self.island.toggle_input))):
+        for key, fn in ((Config.hotkey(), lambda: self.engine.hotkeyTriggered.emit()),
+                        (Config.get("HotkeyType", "ctrl+alt+k"), lambda: QTimer.singleShot(0, self.island.toggle_input)),
+                        (Config.BANDOOR_HOTKEY, lambda: self._bandoorPin.emit())):
             try:
                 self._hk.append(keyboard.add_hotkey(key, fn))
             except Exception as ex:

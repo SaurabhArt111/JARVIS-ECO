@@ -15,6 +15,8 @@ import com.jarvis.core.settings.Settings
 import com.jarvis.core.util.JarvisLog
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 
@@ -61,7 +63,10 @@ class VoiceInput(context: Context, private val settings: Settings, private val l
     fun offlineReady(): Boolean = packs != null && settings.get(Keys.VOICE_ENGINE).ifBlank { "auto" }.lowercase() != "system" &&
         settings.get(Keys.INPUT_LANGUAGE).ifBlank { "en" }.lowercase().startsWith("en") && packs.asrReady()
 
-    fun listenOnce(): Flow<VoiceEvent> = if (offlineReady()) SherpaListener(ctx, packs!!, log).listenOnce() else platformListen()
+    /** One request. The wake-word listener lets go of the microphone first (see [MicArbiter]) and takes it back afterwards. */
+    fun listenOnce(): Flow<VoiceEvent> = (if (offlineReady()) SherpaListener(ctx, packs!!, log).listenOnce() else platformListen())
+        .onStart { MicArbiter.acquire(); kotlinx.coroutines.delay(180) }
+        .onCompletion { MicArbiter.release() }
 
     private fun platformListen(): Flow<VoiceEvent> = callbackFlow {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

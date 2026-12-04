@@ -20,7 +20,7 @@ const dgram = require('dgram');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX16 = /^[0-9a-f]{16}$/;
 

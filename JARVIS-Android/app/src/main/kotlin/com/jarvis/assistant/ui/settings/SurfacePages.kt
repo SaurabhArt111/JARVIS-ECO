@@ -119,6 +119,7 @@ class IslandPage : SettingsPage() {
             link(s(R.string.ui_island_preview), s(R.string.ui_island_preview_sub), "play") { if (!IslandState.running || !app.islandSwitch.preview()) Toast.makeText(activity, s(R.string.ui_island_not_running), Toast.LENGTH_SHORT).show() }
         }
         c.group(s(R.string.ui_island_place), s(R.string.ui_island_place_note)) {
+            choice(s(R.string.island_style), Keys.ISLAND_STYLE, listOf("ring" to s(R.string.island_style_ring), "notch" to s(R.string.island_style_notch), "pill" to s(R.string.island_style_pill)), "ring", s(R.string.island_style_sub)) { sync() }
             choice(s(R.string.ui_island_position), Keys.ISLAND_POSITION, listOf("auto" to s(R.string.ui_island_pos_auto), "left" to s(R.string.ui_island_pos_left), "center" to s(R.string.ui_island_pos_center), "right" to s(R.string.ui_island_pos_right)), "auto", s(R.string.ui_island_position_sub)) { sync() }
             textRow(s(R.string.ui_island_offx), Keys.ISLAND_OFFSET_X, "0", s(R.string.ui_island_off_sub), range(-600, 600)) { sync() }
             textRow(s(R.string.ui_island_offy), Keys.ISLAND_OFFSET_Y, "0", s(R.string.ui_island_off_sub), range(-100, 400)) { sync() }

@@ -19,12 +19,7 @@ class JarvisApp : Application() {
         CrashHandler.restartHook = { ctx -> reviveAfterCrash(ctx, c) }
         AppForeground.install(this)
         c.start()
-        c.scope.launch {                                   // reports queued by an earlier crash go to the JARVIS Server (if one is set)
-            kotlinx.coroutines.delay(20_000)
-            val n = com.jarvis.assistant.data.CrashReporter.upload(this@JarvisApp, c.http, c.settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_URL).trim(),
-                c.settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_TOKEN).trim(), c.settings.flag(com.jarvis.core.settings.Keys.CRASH_REPORTS, true))
-            if (n > 0) c.appLog.i("Crash", "sent $n report(s) to the JARVIS Server")
-        }
+        com.jarvis.assistant.data.ServerSync.start(this, c)  // find / adopt the JARVIS Server, say hello, send queued crash + bug reports (every 5 min)
         c.scope.launch {                                   // Jarvis' voice pack, once, on Wi-Fi only (Settings › Voice to switch off or start it now)
             kotlinx.coroutines.delay(60_000)
             val cm = getSystemService(android.net.ConnectivityManager::class.java)

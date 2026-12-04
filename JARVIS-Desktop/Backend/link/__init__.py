@@ -41,10 +41,53 @@ def start(engine):
                 brain.get().vault.listeners.append(lambda ev, nid: _manager.brain_changed())
         except Exception:
             log.debug("brain sync hook failed", exc_info=True)
-    except Exception:
+    except ImportError as e:
+        # The usual reason the phone "never connects": websockets / cryptography are not installed in this Python. Say so loudly and try to fix it.
+        global start_error
+        start_error = f"missing package: {e.name or e}"
+        log.error("JARVIS Link could not start: %s. Run: pip install websockets cryptography", start_error)
+        _manager = None
+        _self_heal(engine, e)
+    except Exception as e:
+        start_error = f"{e.__class__.__name__}: {e}"
         log.exception("JARVIS Link could not start")
         _manager = None
     return _manager
+
+
+start_error = ""
+
+
+def _self_heal(engine, err):
+    """Running from source: install the missing package in the background, then start the link. (The packaged .exe bundles them.)"""
+    import sys
+    import threading
+    from Backend.core.Config import log
+    try:
+        engine.notify.emit("warn", "Phone link is off", f"A Python package is missing ({getattr(err, 'name', '') or err}). Installing it now…")
+    except Exception:
+        pass
+    if getattr(sys, "frozen", False):
+        return
+
+    def go():
+        import subprocess
+        global start_error
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "websockets>=12", "cryptography>=42"], timeout=300,
+                           creationflags=0x08000000 if sys.platform == "win32" else 0)
+            import importlib
+            importlib.invalidate_caches()
+            start_error = ""
+            if start(engine) is not None:
+                engine.notify.emit("success", "Phone link is on", "The missing package was installed. Your phone can connect now.")
+        except Exception:
+            log.exception("could not install the link packages")
+            try:
+                engine.notify.emit("error", "Phone link is off", "Run this once in a terminal: pip install websockets cryptography")
+            except Exception:
+                pass
+    threading.Thread(target=go, daemon=True, name="link-self-heal").start()
 
 
 def manager():

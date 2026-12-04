@@ -124,12 +124,40 @@ class CapabilitiesScreen : SettingsPage() {
         Capability.ASSISTANT_SETTINGS -> R.string.ui_capn_settings
     })
 
+    // v1.1: sections and pages instead of one long list
+    private var section = "all"
+    private var page = 0
+    private val perPage = 5
+
+    private fun sectionOf(c: Capability): String = when (c) {
+        Capability.CONVERSATION, Capability.INFORMATION, Capability.CONTENT_GENERATION, Capability.IMAGE_GENERATION -> "talk"
+        Capability.REMINDERS, Capability.NOTES, Capability.TIMERS_ALARMS, Capability.FILES -> "plan"
+        Capability.APP_LAUNCH, Capability.COMMUNICATION, Capability.NOTIFICATIONS, Capability.MEDIA -> "phone"
+        Capability.DEVICE_CONTROL, Capability.SYSTEM_NAVIGATION, Capability.ASSISTANT_SETTINGS -> "device"
+    }
+
     override fun fill(c: LinearLayout) {
         c.paragraph(s(R.string.ui_cap_intro))
-        val list: List<CapabilityStatus> = try { app.capabilityRouter.status(app.lockState.read()) } catch (e: Exception) { emptyList() }
-        if (list.isEmpty()) { c.addView(ui.errorState(s(R.string.ui_cap_error)) { host.rebuild() }); return }
+        val all: List<CapabilityStatus> = try { app.capabilityRouter.status(app.lockState.read()) } catch (e: Exception) { emptyList() }
+        if (all.isEmpty()) { c.addView(ui.errorState(s(R.string.ui_cap_error)) { host.rebuild() }); return }
         val pal = ui.pal
-        list.forEach { st ->
+        val works = all.count { it.available && it.missing.isEmpty() }
+        c.addView(ui.card(16, 12, 4) {
+            addView(ui.text(s(R.string.cap_summary, works, all.size), 15f, bold = true))
+            addView(ui.muted(s(R.string.cap_summary_sub, all.count { !it.available }, all.count { it.available && it.missing.isNotEmpty() }), 12.5f))
+        })
+        val sections = listOf("all" to s(R.string.cap_sec_all), "talk" to s(R.string.cap_sec_talk), "plan" to s(R.string.cap_sec_plan),
+            "phone" to s(R.string.cap_sec_phone), "device" to s(R.string.cap_sec_device), "attention" to s(R.string.cap_sec_attention))
+        val strip = ui.row(8) { setPadding(0, ui.dp(8), 0, ui.dp(4)) }
+        sections.forEach { (k, label) -> strip.addView(ui.chip(label, section == k) { if (section != k) { section = k; page = 0; host.rebuild() } }) }
+        c.addView(ui.hscroll(strip))
+        val list = all.filter {
+            when (section) { "all" -> true; "attention" -> !it.available || it.missing.isNotEmpty(); else -> sectionOf(it.capability) == section }
+        }
+        if (list.isEmpty()) { c.addView(ui.emptyState("check-circle", s(R.string.cap_none_title), s(R.string.cap_none_body))); return }
+        val pages = (list.size + perPage - 1) / perPage
+        page = page.coerceIn(0, pages - 1)
+        list.drop(page * perPage).take(perPage).forEach { st ->
             val state = when { !st.available -> s(R.string.ui_cap_blocked) to pal.err; st.missing.isNotEmpty() -> s(R.string.ui_cap_limited) to pal.warn; else -> s(R.string.ui_cap_works) to pal.ok }
             c.addView(ui.card(16, 14, 8) {
                 addView(ui.row(10) {
@@ -146,5 +174,11 @@ class CapabilitiesScreen : SettingsPage() {
                 }
             })
         }
+        if (pages > 1) c.addView(ui.row(10) {
+            setPadding(0, ui.dp(8), 0, ui.dp(8))
+            addView(ui.button(s(R.string.cap_prev), Ui.Kind.GHOST, "chevron-left") { if (page > 0) { page--; host.rebuild() } }.apply { alpha = if (page > 0) 1f else 0.4f })
+            addView(ui.text(s(R.string.cap_page, page + 1, pages), 13.5f, pal.muted, center = true), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(ui.button(s(R.string.cap_next), Ui.Kind.GHOST, "chevron-right") { if (page < pages - 1) { page++; host.rebuild() } }.apply { alpha = if (page < pages - 1) 1f else 0.4f })
+        })
     }
 }

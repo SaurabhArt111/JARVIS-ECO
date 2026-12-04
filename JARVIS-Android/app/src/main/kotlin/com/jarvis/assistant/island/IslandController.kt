@@ -25,6 +25,7 @@ import com.jarvis.core.island.IslandInputs
 import com.jarvis.core.island.IslandMode
 import com.jarvis.core.island.IslandPlacement
 import com.jarvis.core.island.IslandPosition
+import com.jarvis.core.island.IslandShape
 import com.jarvis.core.island.IslandReducer
 import com.jarvis.core.island.IslandUiState
 import com.jarvis.core.island.RectPx
@@ -140,7 +141,14 @@ class IslandController(private val service: Context, private val c: AppContainer
         c.settings.int(Keys.ISLAND_OFFSET_X, 0).toFloat(), c.settings.int(Keys.ISLAND_OFFSET_Y, 0).toFloat(),
         c.settings.int(Keys.ISLAND_SIZE, 100),
         followDevice = c.settings.flag(Keys.ISLAND_FOLLOW_ROTATION, true),
+        shape = currentShape(),
     )
+
+    /** The style the user picked; RING shows only at rest, any activity opens the full island (v1.1). */
+    private fun currentShape(): IslandShape {
+        val chosen = IslandShape.fromSetting(c.settings.get(Keys.ISLAND_STYLE, "ring"))
+        return if (chosen == IslandShape.RING && (state.mode != IslandMode.IDLE || state.expanded || chat != null)) IslandShape.PILL else chosen
+    }
 
     private fun place(expanded: Boolean, cfg: IslandConfig = config()): IslandPlacement {
         val info = display ?: CutoutDetector.read(windowContext, view).also { display = it }
@@ -150,9 +158,11 @@ class IslandController(private val service: Context, private val c: AppContainer
     private fun render(animate: Boolean, relayoutWindow: Boolean = true) {
         val s = state
         if (s.mode == IslandMode.HIDDEN || hiddenBehindApp()) { detach(); return }
-        val p = place(s.expanded)
+        val cfg = config()
+        val p = place(s.expanded, cfg)
         val v = view ?: attach(p)
         if (v == null) return
+        v.shape = cfg.shape
         val shrinking = lastExpanded && !s.expanded
         lastExpanded = s.expanded
         val win = winRect ?: p.hit

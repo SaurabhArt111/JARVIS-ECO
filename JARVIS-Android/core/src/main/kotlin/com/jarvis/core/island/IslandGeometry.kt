@@ -31,13 +31,27 @@ enum class IslandPosition {
 
 enum class IslandAnchor { LEFT, CENTER, RIGHT }
 
+/**
+ * How the resting island looks (v1.1, setting IslandStyle):
+ *  - RING  short glowing arcs on both sides of the punch-hole camera, nothing above or below it ("JARVIS is on"); it becomes the full island
+ *          as soon as something happens. Needs a camera cutout; without one it behaves like PILL.
+ *  - NOTCH a black notch hanging from the top edge (rounded bottom corners only), widened around the camera.
+ *  - PILL  the floating black pill (the original look).
+ */
+enum class IslandShape {
+    RING, NOTCH, PILL;
+    companion object {
+        fun fromSetting(v: String?): IslandShape = values().firstOrNull { it.name.equals(v?.trim(), ignoreCase = true) } ?: RING
+    }
+}
+
 /** Where the placement came from: the display cutout, the user's explicit choice, or the built-in top-centre default. */
 enum class IslandSource { CUTOUT, SETTING, FALLBACK }
 
 /** The user's choices from Settings (position, offsets in dp, size in percent). */
 data class IslandConfig(val position: IslandPosition = IslandPosition.AUTO, val offsetXdp: Float = 0f, val offsetYdp: Float = 0f, val sizePercent: Int = 100,
                         /** Keep the island where it physically is (at the camera / where the user put it) when the screen rotates. */
-                        val followDevice: Boolean = true)
+                        val followDevice: Boolean = true, val shape: IslandShape = IslandShape.PILL)
 
 data class IslandInputs(
     /** Size of the window the island lives in (current window bounds, so folding and split-screen are handled). */
@@ -275,7 +289,27 @@ object IslandGeometry {
             }
         }
 
-        val compactPlacement = IslandPlacement(x, y, cw, ch, anchor, source, reason, hitRect(rect, dp(MIN_TOUCH_DP), w, h), keepOutFor(rect, valid, gap))
+        var compactPlacement = IslandPlacement(x, y, cw, ch, anchor, source, reason, hitRect(rect, dp(MIN_TOUCH_DP), w, h), keepOutFor(rect, valid, gap))
+        // ---- v1.1 shapes. RING: a tight frame around the camera (the view draws only two side arcs). NOTCH: hangs from the top edge.
+        if (cfg.position == IslandPosition.AUTO && cfg.shape == IslandShape.RING && primary != null && !landscape) {
+            val pad = dp(5f) + dp(3f)                                     // gap to the lens + arc thickness
+            val side = max(primary.width, primary.height)
+            val rw = side + 2 * pad
+            val rx = (primary.centerX - rw / 2f).roundToInt()
+            val ry = max(0, (primary.centerY - rw / 2f).roundToInt())
+            val ring = RectPx(rx, ry, rx + rw, ry + rw)
+            val ringPlacement = IslandPlacement(rx, ry, rw, rw, IslandAnchor.CENTER, IslandSource.CUTOUT, "a ring around the camera cutout",
+                hitRect(ring, dp(MIN_TOUCH_DP), w, h), listOf(primary))
+            if (!i.expanded) return ringPlacement
+            compactPlacement = compactPlacement.copy(anchor = IslandAnchor.CENTER, x = (primary.centerX - cw / 2f).roundToInt().let { clampRange(it, minX, maxRight - cw) })
+        } else if (cfg.shape == IslandShape.NOTCH && !landscape) {
+            val nw = max(cw, (primary?.width ?: 0) + 2 * dp(44f)).coerceAtMost(max(maxRight - minX, 1))
+            val nh = max(max(bar, (primary?.bottom ?: 0) + dp(6f)), dp(28f))
+            val cx = if (primary != null && cfg.position == IslandPosition.AUTO) primary.centerX else x + cw / 2f
+            val nx = clampRange((cx - nw / 2f).roundToInt(), minX, maxRight - nw)
+            val notch = RectPx(nx, 0, nx + nw, nh)
+            compactPlacement = IslandPlacement(nx, 0, nw, nh, IslandAnchor.CENTER, source, "a notch from the top edge", hitRect(notch, dp(MIN_TOUCH_DP), w, h), keepOutFor(notch, valid, gap))
+        }
         if (!i.expanded) return compactPlacement
         return expand(compactPlacement, i, ::dp, valid, w, h, ins, margin, gap, scale)
     }

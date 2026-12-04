@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.1: PC link tabs, Bhandoor protocol, JARVIS Server card. Apostrophes are escaped as \' (aapt rejects bare ones). -->
+<resources>
+    <string name="link_tab_status">Status</string>
+    <string name="link_tab_control">Control PC</string>
+    <string name="link_tab_share">Ear &amp; location</string>
+    <string name="link_tab_server">Server &amp; reports</string>
+    <string name="link_tab_settings">Settings</string>
+    <string name="link_control_offline">Your PC isn\'t connected right now. Quick actions appear here as soon as it is.</string>
+
+    <string name="band_section">Bhandoor protocol</string>
+    <string name="band_lock">Seal PC</string>
+    <string name="band_unlock">Open PC</string>
+    <string name="band_state_on">Your PC is sealed</string>
+    <string name="band_state_off">Your PC is open</string>
+    <string name="band_since">Sealed at %1$s by %2$s</string>
+    <string name="band_about">Seal covers every screen of the PC with a lock that stays on top of all apps. It opens from here, or on the PC with Ctrl+Shift+Alt+D and the Bhandoor PIN. You can also say \"activate Bhandoor protocol\".</string>
+    <string name="band_lock_confirm">Seal %1$s now? Anyone at the PC will need the Bhandoor PIN, or this phone, to use it again.</string>
+
+    <string name="server_section">JARVIS Server</string>
+    <string name="server_title">Server</string>
+    <string name="server_none">Not set. JARVIS takes it from your PC, or finds one on this Wi-Fi.</string>
+    <string name="server_about">Used for the link away from home, live location, and sending crash and bug reports to your admin panel.</string>
+    <string name="server_test">Test</string>
+    <string name="server_ok">The server answered. ✓</string>
+    <string name="server_fail">The server didn\'t answer (%1$s).</string>
+    <string name="server_send_now">Send reports (%1$d)</string>
+    <string name="server_sent_left">Done. %1$d still queued.</string>
+    <string name="server_use_pc">Use the PC\'s server</string>
+    <string name="server_use_pc_sub">The PC sends its server address over the encrypted link, so you set it only once, on the PC.</string>
+
+    <string name="island_style">Island style</string>
+    <string name="island_style_sub">Camera ring: two small glowing arcs beside the camera while JARVIS waits, the full island when something happens. Notch: a black notch from the top edge. Pill: a floating pill.</string>
+    <string name="island_style_ring">Camera ring</string>
+    <string name="island_style_notch">Notch</string>
+    <string name="island_style_pill">Pill</string>
+
+    <string name="assist_full_chat">Full chat</string>
+    <string name="assist_style">When you hold Power or Home</string>
+    <string name="assist_style_sub">Pill: only a glowing listening bar at the bottom, no background. Sheet: the chat slides up.</string>
+    <string name="assist_style_pill">Listening pill</string>
+    <string name="assist_style_sheet">Chat sheet</string>
+
+    <string name="cap_summary">%1$d of %2$d abilities work right now</string>
+    <string name="cap_summary_sub">%1$d blocked · %2$d need something from you</string>
+    <string name="cap_sec_all">All</string>
+    <string name="cap_sec_talk">Talk &amp; info</string>
+    <string name="cap_sec_plan">Plan &amp; notes</string>
+    <string name="cap_sec_phone">Phone &amp; apps</string>
+    <string name="cap_sec_device">Device</string>
+    <string name="cap_sec_attention">Needs attention</string>
+    <string name="cap_none_title">Nothing here</string>
+    <string name="cap_none_body">Everything in this section works.</string>
+    <string name="cap_prev">Back</string>
+    <string name="cap_next">More</string>
+    <string name="cap_page">Page %1$d of %2$d</string>
+</resources>

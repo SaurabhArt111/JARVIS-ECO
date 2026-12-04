@@ -37,6 +37,7 @@ class AssistantSetupPage : SettingsPage() {
             }
         })
         c.group(s(R.string.ui_asst_try)) {
+            choice(s(R.string.assist_style), com.jarvis.assistant.ui.AssistantActivity.ASSIST_STYLE, listOf("pill" to s(R.string.assist_style_pill), "sheet" to s(R.string.assist_style_sheet)), "pill", s(R.string.assist_style_sub))
             link(s(R.string.ui_asst_open_sheet), s(R.string.ui_asst_open_sheet_sub), "message-circle") {
                 startActivityByName("com.jarvis.assistant.ui.AssistantActivity")
             }

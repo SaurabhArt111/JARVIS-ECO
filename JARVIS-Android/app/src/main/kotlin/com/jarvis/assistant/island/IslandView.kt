@@ -60,6 +60,11 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     }
 
     var listener: Listener? = null
+    /** v1.1: RING (arcs beside the camera while idle), NOTCH (hangs from the top edge) or PILL. Set by the controller before [bind]. */
+    var shape: com.jarvis.core.island.IslandShape = com.jarvis.core.island.IslandShape.PILL
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val outline = android.graphics.Path()
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
@@ -86,7 +91,7 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f) }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = dp(13f); typeface = Typeface.DEFAULT_BOLD }
-    private val shape = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val iconCache = HashMap<String, android.graphics.drawable.Drawable>()
 
     // ---- expanded card (ordinary views)
@@ -233,17 +238,45 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     }
 
     // ------------------------------------------------------------------------------------------------ drawing
+    /** The black shape: a pill, or (NOTCH) square at the top edge with rounded bottom corners. */
+    private fun shapePath(r: RectF): android.graphics.Path {
+        outline.reset()
+        val radius = min(min(r.width(), r.height()) / 2f, dp(28f))
+        if (shape == com.jarvis.core.island.IslandShape.NOTCH && r.top <= dp(2f)) {
+            val br = min(radius, dp(22f))
+            outline.addRoundRect(r, floatArrayOf(0f, 0f, 0f, 0f, br, br, br, br), android.graphics.Path.Direction.CW)
+        } else outline.addRoundRect(r, radius, radius, android.graphics.Path.Direction.CW)
+        return outline
+    }
+
+    /** RING at rest: two short glowing arcs left and right of the camera, nothing above or below it, no black fill. */
+    private fun ringing(): Boolean = shape == com.jarvis.core.island.IslandShape.RING && !expandedNow && cardAlpha < 0.05f
+
+    private fun drawRing(canvas: Canvas) {
+        val cx = current.centerX(); val cy = current.centerY()
+        val rad = min(current.width(), current.height()) / 2f - dp(2f)
+        if (rad <= dp(4f)) return
+        val oval = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
+        ring.strokeWidth = dp(3f)
+        ring.color = if (armedMove || moving) Color.WHITE else modeColor()
+        ring.setShadowLayer(dp(6f), 0f, 0f, modeColor())
+        canvas.drawArc(oval, 142f, 76f, false, ring)          // left side
+        canvas.drawArc(oval, -38f, 76f, false, ring)          // right side
+        ring.clearShadowLayer()
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (current.isEmpty) return
-        val radius = min(min(current.width(), current.height()) / 2f, dp(28f))
-        canvas.drawRoundRect(current, radius, radius, fill)
+        if (ringing()) { drawRing(canvas); if (animator?.isRunning == true) postInvalidateOnAnimation(); return }
+        val path = shapePath(current)
+        canvas.drawPath(path, fill)
         stroke.color = when {
             moving || armedMove -> accent
             state.mode == IslandMode.ERROR -> 0x99FF6259.toInt()
             else -> 0x26FFFFFF
         }
         stroke.pathEffect = if (armedMove || moving) DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f) else null
-        canvas.drawRoundRect(current, radius, radius, stroke)
+        canvas.drawPath(path, stroke)
 
         if (!expandedNow && cardAlpha < 0.5f) drawCompact(canvas)
         if (needsFrames()) postInvalidateOnAnimation()
@@ -254,8 +287,7 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     /** The card's views are laid out at their final size; while the pill grows or shrinks they are clipped to it, so text never spills outside the black shape. */
     override fun dispatchDraw(canvas: Canvas) {
         if (current.isEmpty || card.visibility != VISIBLE) return
-        val radius = min(min(current.width(), current.height()) / 2f, dp(28f))
-        clip.reset(); clip.addRoundRect(current, radius, radius, android.graphics.Path.Direction.CW)
+        clip.reset(); clip.addPath(shapePath(current))
         val save = canvas.save()
         canvas.clipPath(clip)
         super.dispatchDraw(canvas)
@@ -307,7 +339,7 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         when {
             armedMove || moving -> drawTextLine(canvas, context.getString(R.string.island_move_hint), zoneL, zoneR, cy, Color.WHITE)
             state.mode == IslandMode.LISTENING -> {
-                shape.color = color; shape.strokeWidth = dp(3f); shape.style = Paint.Style.STROKE
+                shapePaint.color = color; shapePaint.strokeWidth = dp(3f); shapePaint.style = Paint.Style.STROKE
                 val n = max(3, min(9, ((zoneR - zoneL) / dp(8f)).toInt()))
                 val total = n * dp(3f) + (n - 1) * dp(4f)
                 var x = zoneL + (zoneR - zoneL - total) / 2f + dp(1.5f)
@@ -315,42 +347,42 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
                 for (i in 0 until n) {
                     val wob = 0.5f + 0.5f * sin(t * 7f + i * 1.3f)
                     val hgt = dp(4f) + (maxH - dp(4f)) * min(1f, 0.12f + state.level * 0.9f * wob + 0.10f * wob)
-                    canvas.drawLine(x, cy - hgt / 2f, x, cy + hgt / 2f, shape)
+                    canvas.drawLine(x, cy - hgt / 2f, x, cy + hgt / 2f, shapePaint)
                     x += dp(7f)
                 }
             }
             state.mode == IslandMode.THINKING -> {
-                shape.style = Paint.Style.FILL
+                shapePaint.style = Paint.Style.FILL
                 val cx = (zoneL + zoneR) / 2f
                 for (i in -1..1) {
                     val k = 0.5f + 0.5f * sin(t * 6f - i * 1.1f)
-                    shape.color = color; shape.alpha = (90 + 165 * k).toInt()
-                    canvas.drawCircle(cx + i * dp(12f), cy, dp(3f) + dp(1.5f) * k, shape)
+                    shapePaint.color = color; shapePaint.alpha = (90 + 165 * k).toInt()
+                    canvas.drawCircle(cx + i * dp(12f), cy, dp(3f) + dp(1.5f) * k, shapePaint)
                 }
-                shape.alpha = 255
+                shapePaint.alpha = 255
             }
             state.mode == IslandMode.SPEAKING -> {
                 val cx = (zoneL + zoneR) / 2f
                 val maxR = min(r.height() / 2f - dp(3f), dp(14f))
-                shape.style = Paint.Style.FILL; shape.color = color; shape.alpha = 255
-                canvas.drawCircle(cx, cy, dp(3.5f), shape)
-                shape.style = Paint.Style.STROKE; shape.strokeWidth = dp(1.6f)
+                shapePaint.style = Paint.Style.FILL; shapePaint.color = color; shapePaint.alpha = 255
+                canvas.drawCircle(cx, cy, dp(3.5f), shapePaint)
+                shapePaint.style = Paint.Style.STROKE; shapePaint.strokeWidth = dp(1.6f)
                 for (k in 0..1) {
                     val f = (t * 0.9f + k * 0.5f) % 1f
-                    shape.alpha = (255 * (1f - f)).toInt()
-                    canvas.drawCircle(cx, cy, dp(3.5f) + (maxR - dp(3.5f)) * f, shape)
+                    shapePaint.alpha = (255 * (1f - f)).toInt()
+                    canvas.drawCircle(cx, cy, dp(3.5f) + (maxR - dp(3.5f)) * f, shapePaint)
                 }
-                shape.alpha = 255
+                shapePaint.alpha = 255
             }
             state.mode == IslandMode.IMAGE -> {
                 val cx = zoneR - dp(12f)
                 val rr = dp(9f)
-                shape.style = Paint.Style.STROKE; shape.strokeWidth = dp(2.5f); shape.color = Color.WHITE; shape.alpha = 50
-                canvas.drawCircle(cx, cy, rr, shape)
-                shape.color = color; shape.alpha = 255
+                shapePaint.style = Paint.Style.STROKE; shapePaint.strokeWidth = dp(2.5f); shapePaint.color = Color.WHITE; shapePaint.alpha = 50
+                canvas.drawCircle(cx, cy, rr, shapePaint)
+                shapePaint.color = color; shapePaint.alpha = 255
                 val oval = RectF(cx - rr, cy - rr, cx + rr, cy + rr)
                 val p = state.progress
-                if (p == null) canvas.drawArc(oval, (t * 280f) % 360f, 100f, false, shape) else canvas.drawArc(oval, -90f, 360f * p.coerceIn(0f, 1f), false, shape)
+                if (p == null) canvas.drawArc(oval, (t * 280f) % 360f, 100f, false, shapePaint) else canvas.drawArc(oval, -90f, 360f * p.coerceIn(0f, 1f), false, shapePaint)
                 drawTextLine(canvas, state.text.ifBlank { state.title }, zoneL, cx - rr - dp(8f), cy, Color.WHITE)
             }
             else -> drawTextLine(canvas, state.text.ifBlank { state.title }, zoneL, zoneR, cy, Color.WHITE)

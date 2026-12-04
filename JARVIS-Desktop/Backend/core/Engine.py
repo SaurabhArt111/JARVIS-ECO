@@ -556,8 +556,18 @@ class Engine(QObject):
     def _think(self, text) -> Result:
         """The brain answers. No AI reachable at all -> the offline phrase parser still runs simple commands."""
         clean = Util.strip_wake(text) or text
+        world = self._world(clean)
         try:
-            result = Brain.think(clean, self, on_step=lambda label, name: self.thinkingText.emit(label), world=self._world(clean))
+            from Backend.ai import FastBrain                         # instant phrases, then one quick "decide" call (Cohere first), then the agent
+            fast = FastBrain.route(clean, self, world=world, on_step=lambda label, name: self.thinkingText.emit(label))
+            if fast is not None:
+                return fast
+        except LLM.LLMError:
+            pass
+        except Exception:
+            log.exception("fast brain failed - using the agent")
+        try:
+            result = Brain.think(clean, self, on_step=lambda label, name: self.thinkingText.emit(label), world=world)
         except LLM.LLMError as e:
             log.info("no AI available (%s): %s - trying the offline command parser", e.kind, e.user_message)
             local = Skills.run_local(clean, self)

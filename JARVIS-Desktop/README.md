@@ -422,7 +422,7 @@ Or double-click `run_jarvis.bat` (installs, starts, and restarts after a hard cr
 On the first start Jarvis downloads its own offline AI by itself (about 430 MB, once). Optionally add a free Groq key in **Settings > AI** for cloud conversation.
 
 ## Summon it
-Say **"Jarvis ..."** or **"Null ..."**, press **Ctrl+Alt+J** (listen) / **Ctrl+Alt+K** (type), click the orb, or use the tray icon.
+Say **"Jarvis ..."** or **"Null ..."**, press **Ctrl+Shift+Space** (listen) / **Ctrl+Alt+K** (type), click the orb, or use the tray icon.
 **Dynamic Island:** a small pill is always at the top of your screen (Settings > Island: *Always show the mini island*). Click it to chat; double-click it to open the main window.
 
 ## AI: providers, fallback, local

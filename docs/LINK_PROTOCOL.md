@@ -181,7 +181,36 @@ either             {"t":"ear_stop","sid"}
 * Android can start its microphone only while JARVIS is visible or already running a foreground service; when it can't, it answers
   `denied` with the reason ("open JARVIS on the phone once"), rather than failing silently.
 
-## 12. Limits and honesty
+## 12. Server settings from the PC (v1.1)
+
+Right after a paired phone connects (and whenever the PC's server address changes), the PC sends, inside `sec`:
+
+```
+PC → phone  {"t":"cfg","server":"wss://host/ws","token":"<relay token or empty>","report_token":"<report token or empty>"}
+```
+
+The phone uses it when its own server address is empty, or always while "Use the PC's server" is on (default). Because it travels inside the
+end-to-end encrypted link, the tokens are never sent in the clear. A JARVIS Server on the same Wi-Fi also announces itself on UDP 47801
+(`{"jl":1,"t":"relay","url":"ws://…/ws"}`, on by default since server 2.1); both apps adopt it when no server is set.
+
+## 13. Bhandoor protocol (v1.1)
+
+The phone seals the PC behind a full-screen lock that stays above every window until it is opened with the Bhandoor PIN on the PC
+(Ctrl+Shift+Alt+D) or from the phone.
+
+```
+phone → PC  {"t":"bandoor","id":"<id>","action":"lock"|"unlock"|"status"}
+PC → phone  {"t":"bandoor_state","id":"<id>","ok":true,"text":"…","locked":true,"since":<ms>,"by":"Pixel 8","has_pin":true,"wait":0}
+PC → phone  {"t":"bandoor_state","ok":true,"text":"","locked":false,…}      pushed without id on connect and on every change
+```
+
+* The PC refuses to lock when it has no PIN (`BandoorPin`, else the security PIN), so it can always be opened at the PC too.
+* "unlock" from the phone is honoured because the phone is authenticated by the link key; the phone asks for confirmation and refuses while
+  the phone itself is locked. The "Let <phone> control this PC" switch applies to lock and unlock.
+* PIN on the PC: 5 wrong tries, then a pause of 30 s that doubles each time (at most 15 minutes). The sealed state survives restarts.
+* Limit: Ctrl+Alt+Del belongs to Windows and cannot be blocked by any app; the lock takes the top again within 250 ms afterwards.
+
+## 14. Limits and honesty
 
 * Pairing over the relay is not supported (by design, see top).
 * Phone → PC clipboard needs a user action on Android 10+ (share sheet, the "Send clipboard to PC" tile or the button in the

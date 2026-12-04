@@ -21,7 +21,7 @@ from pathlib import Path
 from Backend.core import Config
 from Backend.core.Config import LOG_DIR, log
 
-VERSION = "5.6.0"
+VERSION = "5.7.0"
 APP = "desktop"
 KEEP = 50
 _sent_this_session = set()

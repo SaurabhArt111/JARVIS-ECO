@@ -53,8 +53,12 @@ def _compile():
     return f"{E2E_OUT}:{libs}:{CORE_OUT}"
 
 
-def test_kotlin_phone_against_python_pc(tmp_path):
+def test_kotlin_phone_against_python_pc(tmp_path, monkeypatch):
     cp = _compile()
+    from Backend.core import Bandoor
+    monkeypatch.setattr(Bandoor, "STATE_PATH", tmp_path / "bandoor.json")
+    monkeypatch.setattr(Bandoor, "has_pin", lambda: True)
+    Bandoor._state.update(locked=False)
     node = shutil.which("node")
     if not node or not (ROOT.parent / "JARVIS-Server/node_modules/ws").exists():
         pytest.skip("node / relay missing")
@@ -98,6 +102,9 @@ def test_kotlin_phone_against_python_pc(tmp_path):
         assert wait_for("TOOL").startswith("TOOL tool system")
         assert wait_for("FILE") == "FILE true"
         assert "Relation: user's brother" in wait_for("BRAIN")
+        assert wait_for("BANDLOCK") == "BANDLOCK true locked=true"       # Bhandoor protocol, Kotlin phone -> Python PC
+        assert wait_for("BANDUNLOCK") == "BANDUNLOCK true locked=false"
+        assert f"CFG {relay_url}" in seen                                 # the PC handed its server address to the phone
         wait_for("READY")
         res = m.run_on_phone("call Mom")
         assert res["ok"] and res["text"] == "Phone did: call Mom"

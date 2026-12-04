@@ -69,6 +69,8 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         visibility = GONE
     }
     private val wave = WaveView(ctx, 15).apply { setColors(accent, accent2, 0x40FFFFFF) }
+    private val chipView = LinearLayout(ctx)
+    private val chipText = text(13.5f, white)
     private val micIcon = ImageView(ctx)
     private val mic = FrameLayout(ctx)
 
@@ -90,14 +92,14 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
         // chip
-        val chip = LinearLayout(ctx).apply {
+        val chip = chipView.apply {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = ripple(rounded(panel, 20, border), 20)
             setPadding(dp(14), dp(8), dp(16), dp(8))
             isClickable = true; isFocusable = true
             contentDescription = ctx.getString(R.string.live_open_chat)
             addView(icon("message-circle", 16, white), LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(8) })
-            addView(text(13.5f, white).apply { text = ctx.getString(R.string.live_open_chat) })
+            addView(chipText.apply { text = ctx.getString(R.string.live_open_chat) })
             setOnClickListener { listener?.onOpenChat() }
         }
         addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -155,6 +157,28 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         body.maxLines = 8
         card.visibility = VISIBLE
         bodyScroll.post { bodyScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** The last few turns: what you said (dimmer) and what JARVIS answered. */
+    fun setHistory(turns: List<Pair<Boolean, String>>) {
+        if (turns.isEmpty()) { setText(null); return }
+        val sb = android.text.SpannableStringBuilder()
+        turns.takeLast(4).forEachIndexed { i, (user, t) ->
+            if (i > 0) sb.append("\n")
+            val start = sb.length
+            sb.append(t.trim())
+            sb.setSpan(android.text.style.ForegroundColorSpan(if (user) muted else white), start, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        body.text = sb
+        body.maxLines = 10
+        card.visibility = VISIBLE
+        bodyScroll.post { bodyScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Hides the "Open chat" chip (the assistant pill has its own way to the full chat). */
+    fun setChipLabel(label: String?) {
+        chipView.visibility = if (label == null) GONE else VISIBLE
+        label?.let { chipText.text = it }
     }
 
     // ------------------------------------------------------------------------------------------------ helpers

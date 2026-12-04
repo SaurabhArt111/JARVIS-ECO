@@ -32,6 +32,8 @@ class LinkScreen : SettingsPage() {
     private var searching = false
     private var busy = false
     private var pairAddress = ""
+    /** The page is split into tabs (v1.1): one long scroll of every link tool was hard to use. */
+    private var tab = "status"
 
     override fun onShown() { app.link.kickNow(); if (app.linkStore.peers().isEmpty()) discover() }
 
@@ -82,6 +84,19 @@ class LinkScreen : SettingsPage() {
             dot.setColorFilter(if (now.connected) ui.pal.ok else ui.pal.muted)
         }
 
+        // ---- tabs
+        val tabs = listOf("status" to s(R.string.link_tab_status), "control" to s(R.string.link_tab_control), "share" to s(R.string.link_tab_share),
+            "server" to s(R.string.link_tab_server), "settings" to s(R.string.link_tab_settings))
+        val strip = ui.row(8) { setPadding(0, ui.dp(10), 0, ui.dp(4)) }
+        tabs.forEach { (k, label) -> strip.addView(ui.chip(label, tab == k) { if (tab != k) { tab = k; host.rebuild() } }) }
+        c.addView(ui.hscroll(strip))
+        when (tab) {
+            "control" -> { controlTab(c, st); return }
+            "share" -> { shareTab(c); return }
+            "server" -> { serverTab(c); return }
+            "settings" -> { settingsTab(c, st); return }
+        }
+
         // ---- diagnostics
         if (peers.isNotEmpty()) {
             val diag = ui.column(gap = 4)
@@ -115,7 +130,6 @@ class LinkScreen : SettingsPage() {
                     }
                 }
             }
-            if (st.connected) quickActions(c)
         }
 
         // ---- pairing
@@ -146,18 +160,56 @@ class LinkScreen : SettingsPage() {
             })
         })
 
-        // ---- settings
-        c.group(s(R.string.link_settings_section)) {
-            flag(s(R.string.link_enabled), s(R.string.link_enabled_sub), Keys.LINK_ENABLED, true) { on -> if (on) LinkService.startIfPaired(activity) else LinkService.stop(activity) }
-            flag(s(R.string.link_direct), s(R.string.link_direct_sub), Keys.LINK_DIRECT, true) { app.link.kickNow() }
-            textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, "wss://relay.example.com/ws", s(R.string.link_relay_sub), { relayError(it) }) { app.link.kickNow() }
-            secretRow(s(R.string.link_relay_token), Keys.LINK_RELAY_TOKEN, "RELAY_TOKEN") { app.link.kickNow() }
-            textRow(s(R.string.link_manual), Keys.LINK_MANUAL_ADDRESS, "192.168.1.20", s(R.string.link_manual_sub)) { app.link.kickNow() }
-            textRow(s(R.string.link_device_name), Keys.LINK_DEVICE_NAME, android.os.Build.MODEL ?: "Phone")
+    }
+
+    // ================================================================================================ tabs
+    private fun controlTab(c: LinearLayout, st: LinkStatus) {
+        if (app.linkStore.peers().isEmpty()) { c.addView(ui.emptyState("link", s(R.string.link_state_unpaired), s(R.string.link_pair_how))); return }
+        bandoorCard(c)
+        if (st.connected) quickActions(c) else c.addView(ui.card { addView(ui.muted(s(R.string.link_control_offline), 13.5f)) })
+    }
+
+    /** Bhandoor protocol: seal the PC behind its full-screen lock, or open it again. */
+    private fun bandoorCard(c: LinearLayout) {
+        c.addView(ui.sectionHeader(s(R.string.band_section)))
+        val stateText = ui.text("", 16f, bold = true)
+        val sub = ui.muted("", 13f)
+        val badge = ui.iconBadge("shield", ui.pal.accent, 40)
+        val lockBtn = ui.button(s(R.string.band_lock), Ui.Kind.DANGER, "lock") {}
+        val openBtn = ui.button(s(R.string.band_unlock), Ui.Kind.PRIMARY, "unlock") {}
+        val card = ui.card {
+            addView(ui.row(12) {
+                addView(badge)
+                addView(ui.column(gap = 2) { addView(stateText); addView(sub) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+            addView(ui.muted(s(R.string.band_about), 12.5f))
+            addView(ui.row(10) { addView(lockBtn, LinearLayout.LayoutParams(0, WRAP, 1f)); addView(openBtn, LinearLayout.LayoutParams(0, WRAP, 1f)) })
         }
-        st.relays.firstOrNull()?.let { r ->
-            if (settings.get(Keys.LINK_RELAY_URL).isBlank()) c.addView(ui.banner(s(R.string.link_relay_found, r), ui.pal.accent, "info", "Use" to { settings.set(Keys.LINK_RELAY_URL, r); app.link.kickNow(); host.rebuild() }))
+        fun act(action: String) {
+            val go = {
+                viewScope.launch {
+                    sub.text = "…"
+                    val r = app.link.bandoor(action)
+                    sub.text = r.text
+                }
+            }
+            if (action == "lock") Dialogs.confirm(activity, ui, s(R.string.band_lock), s(R.string.band_lock_confirm, app.link.pcName()), s(R.string.band_lock), danger = true) { go() }
+            else go()
         }
+        lockBtn.setOnClickListener { act("lock") }
+        openBtn.setOnClickListener { act("unlock") }
+        c.addView(card)
+        card.collectWhileAttached(app.link.bandoorState) { b ->
+            stateText.text = if (b.locked) s(R.string.band_state_on) else s(R.string.band_state_off)
+            stateText.setTextColor(if (b.locked) ui.pal.err else ui.pal.text)
+            if (b.locked && b.sinceMs > 0) sub.text = s(R.string.band_since, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(b.sinceMs)), b.by.ifBlank { "JARVIS" })
+            lockBtn.visibility = if (b.locked) android.view.View.GONE else android.view.View.VISIBLE
+            openBtn.visibility = if (b.locked) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        viewScope.launch { if (app.link.connected()) app.link.bandoor("status") }
+    }
+
+    private fun shareTab(c: LinearLayout) {
         // ---- Walls with Ear
         c.group(s(R.string.ear_section), s(R.string.ear_section_sub)) {
             choice(s(R.string.ear_policy), Keys.EAR_ALLOW, listOf("ask" to s(R.string.ear_policy_ask), "allow" to s(R.string.ear_policy_allow), "off" to s(R.string.ui_off)), "ask", s(R.string.ear_policy_sub))
@@ -205,6 +257,43 @@ class LinkScreen : SettingsPage() {
             }
         }
 
+    }
+
+    private fun serverTab(c: LinearLayout) {
+        // ---- JARVIS Server: where it is, whether it answers, and the reports queued for it
+        val base = com.jarvis.assistant.data.ServerSync.serverBase(app)
+        val line = ui.muted(if (base.isEmpty()) s(R.string.server_none) else base, 13.5f)
+        val result = ui.muted("", 13f)
+        c.addView(ui.sectionHeader(s(R.string.server_section)))
+        c.addView(ui.card {
+            addView(ui.row(12) {
+                addView(ui.iconBadge("database", if (base.isEmpty()) ui.pal.warn else ui.pal.ok, 40))
+                addView(ui.column(gap = 2) { addView(ui.text(s(R.string.server_title), 16f, bold = true)); addView(line) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+            addView(ui.muted(s(R.string.server_about), 12.5f))
+            addView(ui.row(10) {
+                addView(ui.button(s(R.string.server_test), Ui.Kind.GHOST, "activity") {
+                    result.text = "…"
+                    viewScope.launch {
+                        val ok = withContext(Dispatchers.IO) { com.jarvis.assistant.data.ServerSync.hello(activity, app) }
+                        result.text = if (ok) s(R.string.server_ok) else s(R.string.server_fail, com.jarvis.assistant.data.ServerSync.lastError.ifBlank { "?" })
+                    }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(ui.button(s(R.string.server_send_now, com.jarvis.assistant.data.CrashReporter.pendingCount(activity)), Ui.Kind.GHOST, "upload") {
+                    result.text = "…"
+                    viewScope.launch {
+                        withContext(Dispatchers.IO) { com.jarvis.assistant.data.ServerSync.tick(activity, app) }
+                        result.text = s(R.string.server_sent_left, com.jarvis.assistant.data.CrashReporter.pendingCount(activity))
+                    }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+            addView(result)
+        })
+        c.group(s(R.string.link_relay)) {
+            flag(s(R.string.server_use_pc), s(R.string.server_use_pc_sub), com.jarvis.assistant.data.ServerSync.USE_PC_SERVER, true)
+            textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, "wss://relay.example.com/ws", s(R.string.link_relay_sub), { relayError(it) }) { app.link.kickNow(); host.rebuild() }
+            secretRow(s(R.string.link_relay_token), Keys.LINK_RELAY_TOKEN, "RELAY_TOKEN") { app.link.kickNow() }
+        }
         // ---- crash reports
         c.group(s(R.string.crash_section), s(R.string.crash_section_sub)) {
             flag(s(R.string.crash_send), s(R.string.crash_send_sub), Keys.CRASH_REPORTS, true)
@@ -227,6 +316,19 @@ class LinkScreen : SettingsPage() {
             }
         }
 
+    }
+
+    private fun settingsTab(c: LinearLayout, st: LinkStatus) {
+        // ---- settings
+        c.group(s(R.string.link_settings_section)) {
+            flag(s(R.string.link_enabled), s(R.string.link_enabled_sub), Keys.LINK_ENABLED, true) { on -> if (on) LinkService.startIfPaired(activity) else LinkService.stop(activity) }
+            flag(s(R.string.link_direct), s(R.string.link_direct_sub), Keys.LINK_DIRECT, true) { app.link.kickNow() }
+            textRow(s(R.string.link_manual), Keys.LINK_MANUAL_ADDRESS, "192.168.1.20", s(R.string.link_manual_sub)) { app.link.kickNow() }
+            textRow(s(R.string.link_device_name), Keys.LINK_DEVICE_NAME, android.os.Build.MODEL ?: "Phone")
+        }
+        st.relays.firstOrNull()?.let { r ->
+            if (settings.get(Keys.LINK_RELAY_URL).isBlank()) c.addView(ui.banner(s(R.string.link_relay_found, r), ui.pal.accent, "info", "Use" to { settings.set(Keys.LINK_RELAY_URL, r); app.link.kickNow(); host.rebuild() }))
+        }
         c.group(s(R.string.link_sharing_section)) {
             flag(s(R.string.link_handoff), s(R.string.link_handoff_sub), Keys.LINK_HANDOFF, true)
             flag(s(R.string.link_clip_to_pc), s(R.string.link_clip_to_pc_sub), Keys.LINK_CLIPBOARD_TO_PC, true)

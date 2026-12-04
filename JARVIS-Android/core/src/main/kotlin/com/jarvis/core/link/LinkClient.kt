@@ -48,6 +48,8 @@ interface PcLink {
     fun connected(): Boolean
     fun pcName(): String
     suspend fun runOnPc(text: String, origin: String = "voice", timeoutMs: Long = 30_000): CmdResult
+    /** Bhandoor protocol on the PC: "lock" | "unlock" | "status". */
+    suspend fun bandoor(action: String, timeoutMs: Long = 15_000): CmdResult = CmdResult(false, "The PC link can't do that.", "error")
 }
 
 /** What the PC may do on this phone, implemented by the app (engine, clipboard, contacts, MediaStore, presence, the Brain vault). */
@@ -83,6 +85,9 @@ data class LinkStatus(
  * when the PC can't be reached, switches back to direct as soon as it can, and carries requests, clipboard, contacts, files and Brain sync.
  * The phone is always the one that dials (initiator on the LAN). All public functions are safe to call from any thread/coroutine.
  */
+/** The PC's Bhandoor lock as last reported by the PC. */
+data class BandoorState(val locked: Boolean = false, val sinceMs: Long = 0L, val by: String = "", val hasPin: Boolean = false)
+
 class LinkClient(
     private val store: LinkStore,
     private val host: LinkHost,
@@ -117,6 +122,8 @@ class LinkClient(
 
     private val _status = MutableStateFlow(LinkStatus())
     val status: StateFlow<LinkStatus> = _status
+    /** The PC's Bhandoor lock (pushed by the PC on connect and on every change). */
+    val bandoorState = MutableStateFlow(BandoorState())
     @Volatile private var active: Conn? = null
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Map<String, Any?>>>()
     private val incoming = ConcurrentHashMap<String, Incoming>()
@@ -474,6 +481,12 @@ class LinkClient(
             "brain_manifest" -> onManifest(c, m)
             "brain_notes" -> onBrainNotes(m)
             "ear_start", "ear_stop", "ear_ping", "ear_state", "ear_audio", "loc" -> host.onMessage(t, m)
+            "bandoor_state" -> {                                   // Bhandoor protocol on the PC: an answer to our request, or a change pushed by the PC
+                bandoorState.value = BandoorState(Json.bool(m["locked"]) == true, Json.num(m["since"])?.toLong() ?: 0L, Json.str(m["by"]).orEmpty(), Json.bool(m["has_pin"]) == true)
+                Json.str(m["id"])?.let { pending.remove("bandoor:$it")?.complete(m) }
+                host.onMessage(t, m)
+            }
+            "cfg" -> host.onMessage(t, m)                          // the PC's server settings (relay / crash reports), over the encrypted link
             "bye" -> c.ws.close()
         }
     }
@@ -507,6 +520,14 @@ class LinkClient(
         val id = UUID.randomUUID().toString().replace("-", "")
         val r = request(mapOf("t" to "tool", "id" to id, "tool" to tool, "args" to args), "tool:$id", timeoutMs) ?: return CmdResult(false, "Your PC didn't answer in time.")
         return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty(), data = r - setOf("t", "id", "ok", "text"))
+    }
+
+    /** Bhandoor protocol: "lock" seals the PC behind its full-screen lock, "unlock" opens it, "status" asks. */
+    override suspend fun bandoor(action: String, timeoutMs: Long): CmdResult {
+        if (!connected()) return CmdResult(false, "Your PC isn't connected right now, so I can't reach the Bhandoor protocol.", "error", offline = true)
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val r = request(mapOf("t" to "bandoor", "id" to id, "action" to action), "bandoor:$id", timeoutMs) ?: return CmdResult(false, "Your PC didn't answer in time.", "error")
+        return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty(), if (Json.bool(r["ok"]) == true) "action" else "error")
     }
 
     // ---- ordered stream for Walls with Ear audio (one sender, so frames arrive in order)

@@ -18,6 +18,8 @@ import java.util.Locale
  * a local record.
  */
 class AppLog(context: Context, private val debug: Boolean = false) : JarvisLog {
+    private val appCtx = context.applicationContext
+    private val reported = java.util.Collections.synchronizedSet(HashSet<String>())
     private val dir = File(context.applicationContext.filesDir, "logs").apply { mkdirs() }
     private val file = File(dir, "jarvis.log")
     private val old = File(dir, "jarvis.log.1")
@@ -27,7 +29,15 @@ class AppLog(context: Context, private val debug: Boolean = false) : JarvisLog {
     override fun d(tag: String, msg: String) { if (debug) write('D', tag, msg, null) }
     override fun i(tag: String, msg: String) = write('I', tag, msg, null)
     override fun w(tag: String, msg: String, t: Throwable?) = write('W', tag, msg, t)
-    override fun e(tag: String, msg: String, t: Throwable?) = write('E', tag, msg, t)
+    override fun e(tag: String, msg: String, t: Throwable?) {
+        write('E', tag, msg, t)
+        // v1.1: errors go to the JARVIS Server too (once per kind per run, at most 20 per run), not only crashes.
+        val key = tag + "|" + msg.take(60) + "|" + (t?.javaClass?.name ?: "")
+        if (reported.size < 20 && reported.add(key)) {
+            val stack = t?.let { e -> (listOf(e.javaClass.name) + e.stackTrace.take(25).map { "    at $it" }).joinToString("\n") }.orEmpty()
+            CrashReporter.queue(appCtx, "error", "$tag: ${LogRedactor.redact(msg).take(150)}", stack, LogRedactor.redact(readTail(8 * 1024), 8_000))
+        }
+    }
 
     private fun write(level: Char, tag: String, msg: String, t: Throwable?) {
         val clean = LogRedactor.redact(msg)

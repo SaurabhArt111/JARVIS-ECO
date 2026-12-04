@@ -103,6 +103,7 @@ class AssistantForegroundService : Service() {
 
     override fun onDestroy() {
         wake?.shutdown()
+        if (com.jarvis.assistant.voice.MicArbiter.wake === wake) com.jarvis.assistant.voice.MicArbiter.wake = null
         wake = null
         request?.cancel()
         scope.cancel()
@@ -163,6 +164,7 @@ class AssistantForegroundService : Service() {
         onWake = { ev -> handle(ev) },
     ).also { w ->
         wake = w
+        com.jarvis.assistant.voice.MicArbiter.wake = w
         scope.launch { w.status.collect { onStatus(it) } }
     }
 

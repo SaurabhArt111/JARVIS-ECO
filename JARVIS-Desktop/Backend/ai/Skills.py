@@ -470,7 +470,7 @@ def _one(t, ctx, raw=None):
     # ---- microphone & browsers
     if re.match(r"^(?:turn off|switch off|disable|mute|stop) (?:the |my )?(?:mic|microphone|listening)$|^stop listening$", t):
         ctx.set_mic(False)
-        return Result("Microphone is off. Press Ctrl+Alt+J, click the mic switch, or type 'turn on the microphone' to bring me back.", icon="mic-off", speak=True)
+        return Result("Microphone is off. Press Ctrl+Shift+Space, click the mic switch, or type 'turn on the microphone' to bring me back.", icon="mic-off", speak=True)
     if re.match(r"^(?:turn on|switch on|enable|unmute) (?:the |my )?(?:mic|microphone)$|^start listening$", t):
         ctx.set_mic(True)
         return Result("Microphone is on. I'm listening for my name.", icon="mic")

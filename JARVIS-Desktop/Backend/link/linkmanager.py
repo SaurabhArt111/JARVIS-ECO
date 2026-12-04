@@ -65,6 +65,11 @@ class LinkManager:
         self.server_error = ""
         from Backend.link.ear import Ear
         self.ear = Ear(self, self.settings, ui=self._emit, hub=lambda: getattr(getattr(self.host, "engine", None), "hub", None), log=log)
+        try:
+            from Backend.core import Bandoor
+            Bandoor.listeners.append(lambda st: self.push_bandoor(st) if self.loop is not None else None)
+        except Exception:
+            pass
 
     # ================================================================== lifecycle
     def start(self):
@@ -318,9 +323,27 @@ class LinkManager:
         self._emit("status", self.status())
         try:
             await self._send(conn, {"t": "presence", **self._presence()})
+            cfg = self._cfg()
+            if cfg:
+                await self._send(conn, cfg)
+            from Backend.core import Bandoor
+            await self._send(conn, {"t": "bandoor_state", "ok": True, "text": "", **Bandoor.state()})
             await self._send_manifest(conn)
         except Exception:
             pass
+
+    def _cfg(self):
+        """The server settings the phone should use too (sent over the encrypted link, so the token never travels in the clear)."""
+        url = (self.settings("LinkRelayURL", "") or "").strip()
+        if not url:
+            return None
+        return {"t": "cfg", "server": url, "token": self.settings("LinkRelayToken", "") or "", "report_token": self.settings("CrashReportToken", "") or ""}
+
+    def push_cfg(self):
+        cfg = self._cfg()
+        if cfg:
+            for c in list(self.conns.values()):
+                self._fire(self._send(c, cfg))
 
     async def _unregister(self, conn):
         if conn.peer and self.conns.get(conn.peer["id"]) is conn:
@@ -491,8 +514,31 @@ class LinkManager:
         elif t == "loc":                                   # the phone shares its live position (Settings > Location on the phone)
             conn.presence["loc"] = {k: m.get(k) for k in ("lat", "lon", "acc", "at", "until")}
             self._emit("location", {"peer": peer, "loc": conn.presence["loc"]})
+        elif t == "bandoor":
+            await self._on_bandoor(conn, m)
         elif t == "bye":
             await self._close_conn(conn, "bye")
+
+    async def _on_bandoor(self, conn, m):
+        """Bhandoor protocol from the phone: lock / unlock / status. The phone is authenticated by the link key and confirms on its side."""
+        from Backend.core import Bandoor
+        peer = conn.peer or {}
+        name = peer.get("name") or "your phone"
+        act = str(m.get("action", "status")).lower()
+        allowed = (self.store.peer(peer.get("id", "")) or {}).get("allow_control", True)
+        if act in ("lock", "unlock") and not allowed:
+            ok, text = False, f"Control from {name} is switched off on this PC."
+        elif act == "lock":
+            ok, text = await self.loop.run_in_executor(None, lambda: Bandoor.lock(by=name))
+        elif act == "unlock":
+            ok, text = await self.loop.run_in_executor(None, lambda: Bandoor.unlock_remote(name))
+        else:
+            ok, text = True, "Bhandoor protocol is active." if Bandoor.locked() else "The PC is not locked."
+        await self._send(conn, {"t": "bandoor_state", "id": m.get("id"), "ok": ok, "text": text, **Bandoor.state()})
+
+    def push_bandoor(self, st: dict):
+        for c in list(self.conns.values()):
+            self._fire(self._send(c, {"t": "bandoor_state", "ok": True, "text": "", **st}))
 
     async def _run_cmd(self, conn, m):
         rid = m.get("id") or uuid.uuid4().hex

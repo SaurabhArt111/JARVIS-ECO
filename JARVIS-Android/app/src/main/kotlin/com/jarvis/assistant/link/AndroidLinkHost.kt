@@ -148,6 +148,8 @@ class AndroidLinkHost(private val ctx: Context, private val c: AppContainer) : L
         when {
             type.startsWith("ear_") -> Ear.onMessage(ctx, type, m)
             type == "loc" -> {}                       // the PC doesn't send live positions (it has no GPS)
+            type == "cfg" -> com.jarvis.assistant.data.ServerSync.adoptFromPc(c, m)
+            type == "bandoor_state" -> LinkService.refresh(ctx)
         }
     }
 
