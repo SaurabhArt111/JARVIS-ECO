@@ -336,10 +336,10 @@ Open **Phone** in the sidebar and choose **Pair a phone**. When Windows asks, al
 ```bash
 cd JARVIS-Server
 npm install
-npm run lan        # local testing; the admin password is printed on first start
+npm run lan        # listen on this PC's LAN addresses (or: npm start -- --interface "Wi-Fi" / npm run pick); the admin password is printed on first start
 ```
 
-To use it from anywhere, deploy it behind HTTPS and enter `wss://your.domain/ws` in both apps. See [`JARVIS-Server/README.md`](JARVIS-Server/README.md).
+To use it from anywhere, host it behind HTTPS (Docker / Caddy / nginx files in `JARVIS-Server/deploy`), set its public address in the admin panel and enter `wss://your.domain/ws` on the PC (the phone gets it from the PC). What changed in this round: [`CHANGES-2026-12.md`](CHANGES-2026-12.md). See [`JARVIS-Server/README.md`](JARVIS-Server/README.md).
 
 ---
 

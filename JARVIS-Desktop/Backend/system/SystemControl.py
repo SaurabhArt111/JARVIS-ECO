@@ -21,7 +21,7 @@ from Backend.core.Config import log
 IS_WIN = sys.platform == "win32"
 if IS_WIN:
     import ctypes
-    user32 = ctypes.windll.user32
+    from Backend.core.Win32 import user32
 
 VK = {"mute": 0xAD, "down": 0xAE, "up": 0xAF, "next": 0xB0, "prev": 0xB1, "stop": 0xB2, "playpause": 0xB3}
 

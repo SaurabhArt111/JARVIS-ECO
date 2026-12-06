@@ -69,20 +69,44 @@ def _ip_location(timeout):
     return None
 
 
-def phone(timeout: float = 20.0) -> dict:
-    """The phone's current position over JARVIS Link ({} when not connected / location off / denied)."""
+def _phone_cached(max_age_s: float):
+    """The last position the phone pushed by itself ("loc" frames while it shares with the PC), when recent enough."""
+    try:
+        from Backend import link
+        m = link.manager()
+        for conn in (getattr(m, "conns", None) or {}).values() if m is not None else []:
+            loc = (getattr(conn, "presence", {}) or {}).get("loc") or {}
+            if loc.get("lat") is not None and time.time() * 1000 - float(loc.get("at") or 0) < max_age_s * 1000:
+                return {"lat": float(loc["lat"]), "lon": float(loc["lon"]), "acc": float(loc.get("acc") or 0), "src": "phone", "at": int(loc.get("at") or 0)}
+    except Exception:
+        pass
+    return None
+
+
+def phone(timeout: float = 26.0) -> dict:
+    """The phone's current position over JARVIS Link ({} when not connected / location off / denied).
+
+    v5.8: a position the phone pushed in the last 45 s is used at once (no round trip); otherwise the phone is asked, with a timeout LONGER than
+    the phone's own GPS + network fallback (it used to be 20 s against the phone's 23 s, so slow fixes were lost); if that still fails, the last
+    pushed position (up to 15 min old) is returned with its age rather than nothing."""
+    cached = _phone_cached(45)
+    if cached:
+        return cached
     try:
         from Backend import link
         m = link.manager()
         if m is None or not m.phone_connected():
-            return {}
+            return _phone_cached(900) or {}
         r = m.tool_on_phone("location", {"fresh": True}, timeout=timeout)
         if r.get("ok") and r.get("lat") is not None:
             return {"lat": float(r["lat"]), "lon": float(r["lon"]), "acc": float(r.get("acc") or 0), "src": "phone", "at": r.get("at") or int(time.time() * 1000)}
+        old = _phone_cached(900)
+        if old:
+            return {**old, "stale": True}
         return {"error": r.get("text") or "The phone didn't share its location."}
     except Exception as e:
         log.info("phone location failed: %s", e)
-        return {}
+        return _phone_cached(900) or {}
 
 
 def best() -> dict:

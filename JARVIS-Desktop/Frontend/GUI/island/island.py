@@ -409,8 +409,10 @@ class DynamicIsland(QWidget):
         if not Config.flag("IslandOverFullscreen", True):
             return
         try:
-            import ctypes
-            ctypes.windll.user32.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040)
+            from Backend.core.Win32 import user32
+            # HWND_TOPMOST without moving, sizing, activating, showing or sending WM_WINDOWPOSCHANGING (0x0400): nothing for Qt to react to,
+            # and through the GIL-holding handle (see Backend/core/Win32.py - the cause of the 0xC0000005 crashes)
+            user32.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200 | 0x0400)
         except Exception:
             pass
 

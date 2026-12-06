@@ -170,6 +170,8 @@ object Sherpa {
     @Volatile private var asr: OfflineRecognizer? = null
     @Volatile private var tts: OfflineTts? = null
     private val lock = Any()
+    /** v1.3: one native recognition at a time, and never [release] while one runs (freeing the model under a running decode crashed natively). */
+    val decodeLock = Any()
     private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4) / 2 + 1
 
     fun libraryLoaded(): Boolean = try { System.loadLibrary("sherpa-onnx-jni"); true } catch (e: Throwable) { false }
@@ -194,11 +196,11 @@ object Sherpa {
         }
     }
 
-    fun release() = synchronized(lock) {
+    fun release() = synchronized(decodeLock) { synchronized(lock) {
         try { asr?.release() } catch (_: Throwable) { }
         try { tts?.release() } catch (_: Throwable) { }
         asr = null; tts = null
-    }
+    } }
 }
 
 /** "Hey Jarvis" with sherpa-onnx's keyword spotter (replaces the ONNX Runtime openWakeWord engine; same [WakeWordEngine] contract). */
@@ -246,65 +248,89 @@ class SherpaListener(private val ctx: Context, private val store: VoicePackStore
             trySend(VoiceEvent.Failed(VoiceError.NO_PERMISSION, VoiceInput.errorText(VoiceError.NO_PERMISSION))); close(); return@callbackFlow
         }
         val job = launch(Dispatchers.IO) {
-            val rec0 = Sherpa.recognizer(store)
-            if (rec0 == null) { trySend(VoiceEvent.Failed(VoiceError.UNAVAILABLE, "The offline speech model isn't ready.")); close(); return@launch }
-            val rate = 16000
-            val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(rate)
-            val ar = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min) } catch (e: Exception) { null }
-            if (ar == null || ar.state != AudioRecord.STATE_INITIALIZED) { trySend(VoiceEvent.Failed(VoiceError.BUSY, VoiceInput.errorText(VoiceError.BUSY))); close(); return@launch }
-            val frame = ShortArray(512)
-            val audio = ArrayList<Short>(rate * 6)
-            var floor = 0.004f
-            var run = 0; var silence = 0; var voiced = 0
-            var inSpeech = false
-            val pre = ArrayDeque<ShortArray>()
-            val frameS = 512f / rate
-            var elapsed = 0f
-            try {
-                ar.startRecording()
-                trySend(VoiceEvent.Ready)
-                while (isActive) {
-                    var got = 0
-                    while (got < frame.size) { val r = ar.read(frame, got, frame.size - got); if (r <= 0) break; got += r }
-                    if (got <= 0) break
-                    elapsed += frameS
-                    var sum = 0.0
-                    for (i in 0 until got) { val v = frame[i] / 32768.0; sum += v * v }
-                    val rms = sqrt(sum / got).toFloat()
-                    trySend(VoiceEvent.Level((rms * 9f).coerceIn(0f, 1f)))
-                    if (!inSpeech) {
-                        if (rms < floor * 2.2f) floor = maxOf(0.0015f, floor * 0.97f + rms * 0.03f)
-                        pre.addLast(frame.copyOf(got)); if (pre.size > 10) pre.removeFirst()
-                        run = if (rms > maxOf(floor * 3.2f, 0.009f)) run + 1 else 0
-                        if (run >= 3) { inSpeech = true; trySend(VoiceEvent.Speaking); pre.forEach { f -> f.forEach { audio.add(it) } }; pre.clear(); voiced = 3; silence = 0 }
-                        else if (elapsed > 7f) { trySend(VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH))); break }
-                    } else {
-                        for (i in 0 until got) audio.add(frame[i])
-                        val sp = rms > maxOf(floor * 2.4f, 0.007f)
-                        silence = if (sp) 0 else silence + 1
-                        if (sp) voiced++
-                        if (silence * frameS >= 0.6f || audio.size >= rate * 12) break
-                    }
-                }
-            } finally {
-                try { ar.stop() } catch (_: Exception) { }
-                ar.release()
+            // v1.3: nothing in here may escape - an exception used to end the flow with an error and close the app
+            try { capture(this@callbackFlow) } catch (ce: CancellationException) { throw ce } catch (t: Throwable) {
+                log.w("Voice", "offline listening failed (${t.javaClass.simpleName})")
+                trySend(VoiceEvent.Failed(VoiceError.AUDIO, VoiceInput.errorText(VoiceError.AUDIO)))
             }
-            if (!inSpeech || voiced * frameS < 0.2f) { trySend(VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH))); close(); return@launch }
-            val samples = FloatArray(audio.size + rate / 5) { i -> if (i < audio.size) audio[i] / 32768f else 0f }
-            val t0 = System.currentTimeMillis()
-            val text = try {
-                val st = rec0.createStream()
-                st.acceptWaveform(samples, rate)
-                rec0.decode(st)
-                val r = rec0.getResult(st).text.trim()
-                st.release(); r
-            } catch (e: Throwable) { log.w("Voice", "offline recognition failed (${e.javaClass.simpleName})"); "" }
-            log.i("Voice", "offline recognition: ${System.currentTimeMillis() - t0} ms for ${audio.size / rate.toFloat()} s")
-            trySend(if (text.isEmpty()) VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH)) else VoiceEvent.Final(text))
             close()
         }
         awaitClose { job.cancel() }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun capture(out: kotlinx.coroutines.channels.ProducerScope<VoiceEvent>) {
+        val rec0 = try { Sherpa.recognizer(store) } catch (t: Throwable) { log.w("Voice", "offline model did not load (${t.javaClass.simpleName})"); null }
+        if (rec0 == null) { out.trySend(VoiceEvent.Failed(VoiceError.UNAVAILABLE, "The offline speech model isn't ready.")); return }
+        val rate = 16000
+        val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(rate)
+        var ar: AudioRecord? = null
+        for (attempt in 0 until 3) {                 // the wake word may still be letting go of the microphone: try again shortly
+            val a = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min) } catch (e: Exception) { null }
+            if (a != null && a.state == AudioRecord.STATE_INITIALIZED) {
+                val started = try { a.startRecording(); a.recordingState == AudioRecord.RECORDSTATE_RECORDING } catch (e: Exception) { false }
+                if (started) { ar = a; break }
+                try { a.stop() } catch (_: Exception) { }
+            }
+            try { a?.release() } catch (_: Exception) { }
+            kotlinx.coroutines.delay(250L * (attempt + 1))
+        }
+        val rec = ar ?: run { out.trySend(VoiceEvent.Failed(VoiceError.BUSY, VoiceInput.errorText(VoiceError.BUSY))); return }
+        val frame = ShortArray(512)
+        var audio = ShortArray(rate * 4)
+        var n = 0
+        var floor = 0.004f
+        var run = 0; var silence = 0; var voiced = 0
+        var inSpeech = false
+        val pre = ArrayDeque<ShortArray>()
+        val frameS = 512f / rate
+        var elapsed = 0f
+        fun append(src: ShortArray, len: Int) {
+            if (n + len > audio.size) audio = audio.copyOf(maxOf(audio.size * 2, n + len))
+            System.arraycopy(src, 0, audio, n, len); n += len
+        }
+        try {
+            out.trySend(VoiceEvent.Ready)
+            while (out.isActive) {
+                var got = 0
+                while (got < frame.size) { val r = rec.read(frame, got, frame.size - got); if (r <= 0) break; got += r }
+                if (got <= 0) break
+                elapsed += frameS
+                var sum = 0.0
+                for (i in 0 until got) { val v = frame[i] / 32768.0; sum += v * v }
+                val rms = sqrt(sum / got).toFloat()
+                out.trySend(VoiceEvent.Level((rms * 9f).coerceIn(0f, 1f)))
+                if (!inSpeech) {
+                    if (rms < floor * 2.2f) floor = maxOf(0.0015f, floor * 0.97f + rms * 0.03f)
+                    pre.addLast(frame.copyOf(got)); if (pre.size > 10) pre.removeFirst()
+                    run = if (rms > maxOf(floor * 3.2f, 0.009f)) run + 1 else 0
+                    if (run >= 3) { inSpeech = true; out.trySend(VoiceEvent.Speaking); pre.forEach { f -> append(f, f.size) }; pre.clear(); voiced = 3; silence = 0 }
+                    else if (elapsed > 7f) { out.trySend(VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH))); return }
+                } else {
+                    append(frame, got)
+                    val sp = rms > maxOf(floor * 2.4f, 0.007f)
+                    silence = if (sp) 0 else silence + 1
+                    if (sp) voiced++
+                    if (silence * frameS >= 0.6f || n >= rate * 12) break
+                }
+            }
+        } finally {
+            try { rec.stop() } catch (_: Exception) { }
+            try { rec.release() } catch (_: Exception) { }
+        }
+        if (!out.isActive) return
+        if (!inSpeech || voiced * frameS < 0.2f) { out.trySend(VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH))); return }
+        val samples = FloatArray(n + rate / 5) { i -> if (i < n) audio[i] / 32768f else 0f }
+        val t0 = System.currentTimeMillis()
+        val text = synchronized(Sherpa.decodeLock) {
+            try {
+                val r = Sherpa.recognizer(store) ?: return@synchronized ""        // released meanwhile (packs re-downloaded): nothing to decode with
+                val st = r.createStream()
+                try { st.acceptWaveform(samples, rate); r.decode(st); r.getResult(st).text.trim() } finally { st.release() }
+            } catch (e: Throwable) { log.w("Voice", "offline recognition failed (${e.javaClass.simpleName})"); "" }
+        }
+        log.i("Voice", "offline recognition: ${System.currentTimeMillis() - t0} ms for ${n / rate.toFloat()} s")
+        out.trySend(if (text.isEmpty()) VoiceEvent.Failed(VoiceError.NO_MATCH, VoiceInput.errorText(VoiceError.NO_MATCH)) else VoiceEvent.Final(text))
     }
 }
 

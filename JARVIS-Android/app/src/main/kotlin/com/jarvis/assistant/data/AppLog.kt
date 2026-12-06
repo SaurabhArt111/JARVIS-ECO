@@ -132,35 +132,110 @@ object CrashHandler {
  */
 object CrashReporter {
     private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "crash/reports").apply { mkdirs() }
+    private const val BATCH_BYTES = 80_000            // per request: also fits a JARVIS Server 2.x (96 KB); v3 takes 4 MB
+    @Volatile var lastResult: String = ""
+        private set
 
     fun queue(ctx: Context, kind: String, title: String, stack: String = "", logs: String = "", note: String = "") {
         try {
             val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            val install = try { ctx.getSharedPreferences("jarvis_install", Context.MODE_PRIVATE).getString("id", "") ?: "" } catch (_: Exception) { "" }
             val rec = mapOf(
                 "app" to "android", "kind" to kind, "title" to title.take(200), "stack" to stack.take(16_000), "logs" to logs.take(20_000), "note" to note.take(2_000),
                 "version" to (pkg.versionName ?: ""), "device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
                 "os" to "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "at" to System.currentTimeMillis(),
+                "install" to install,
             )
             File(dir(ctx), "${System.currentTimeMillis()}-$kind.json").writeText(com.jarvis.core.json.Json.stringify(rec))
-            dir(ctx).listFiles()?.sortedBy { it.name }?.dropLast(30)?.forEach { it.delete() }
+            dir(ctx).listFiles()?.sortedBy { it.name }?.dropLast(40)?.forEach { it.delete() }
         } catch (_: Throwable) { }
     }
 
     fun pendingCount(ctx: Context): Int = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
 
-    /** Sends what is queued. Returns the number accepted (0: no server set, switched off, offline - the files stay queued). */
+    /** A report trimmed to fit [limit] bytes of JSON: logs and stack lose their OLDEST part first (the end is what matters). */
+    private fun shrink(r: Map<String, Any?>, limit: Int): Map<String, Any?> {
+        val m = r.toMutableMap()
+        for ((key, keep) in listOf("logs" to 8_000, "stack" to 8_000, "logs" to 2_000, "stack" to 3_000, "logs" to 0)) {
+            if (com.jarvis.core.json.Json.stringify(m).length <= limit) break
+            val v = m[key]?.toString().orEmpty()
+            m[key] = if (keep == 0) "" else if (v.length > keep) "…" + v.takeLast(keep) else v
+        }
+        return m
+    }
+
+    /**
+     * Sends what is queued, in batches of at most [BATCH_BYTES]. Returns the number accepted (0: no server set, switched off, offline - the files stay queued).
+     * v1.2 sent up to 20 reports with logs in ONE request (~700 KB): JARVIS Server 2.x refused anything over 96 KB by cutting the connection,
+     * so nothing was ever delivered. A batch answered with 413 is split, and a single report that is still too big is trimmed.
+     */
     suspend fun upload(ctx: Context, http: com.jarvis.core.net.HttpClient, serverUrl: String, token: String, enabled: Boolean): Int {
         if (!enabled) return 0
         val base = com.jarvis.core.link.LocationGroups.serverBase(serverUrl)
         if (base.isEmpty()) return 0
-        val files = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }?.take(20).orEmpty()
-        if (files.isEmpty()) return 0
-        val reports = files.mapNotNull { com.jarvis.core.json.Json.parseObjectOrNull(it.readText()) }
+        val files = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }?.take(40).orEmpty()
+        if (files.isEmpty()) { lastResult = "nothing queued"; return 0 }
+        val items = files.mapNotNull { f -> com.jarvis.core.json.Json.parseObjectOrNull(f.readText())?.let { f to shrink(it, BATCH_BYTES - 200) } ?: run { f.delete(); null } }
         val headers = mutableMapOf("Content-Type" to "application/json")
         if (token.isNotEmpty()) headers["X-Jarvis-Token"] = token
-        return try {
-            val r = http.execute(com.jarvis.core.net.HttpRequest("$base/api/report", "POST", headers, com.jarvis.core.json.Json.stringify(mapOf("reports" to reports)), 15_000))
-            if (r.ok) { files.forEach { it.delete() }; files.size } else 0
-        } catch (e: Exception) { 0 }
+        val queue = ArrayDeque<List<Pair<File, Map<String, Any?>>>>()
+        var cur = ArrayList<Pair<File, Map<String, Any?>>>(); var size = 0
+        for (it in items) {
+            val n = com.jarvis.core.json.Json.stringify(it.second).length
+            if (cur.isNotEmpty() && (size + n > BATCH_BYTES || cur.size >= 8)) { queue.add(cur); cur = ArrayList(); size = 0 }
+            cur.add(it); size += n
+        }
+        if (cur.isNotEmpty()) queue.add(cur)
+        var sent = 0
+        while (queue.isNotEmpty()) {
+            val batch = queue.removeFirst()
+            val r = try {
+                http.execute(com.jarvis.core.net.HttpRequest("$base/api/report", "POST", headers, com.jarvis.core.json.Json.stringify(mapOf("reports" to batch.map { it.second })), 20_000))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                lastResult = "not reachable (${e.message ?: e.javaClass.simpleName})"; break
+            }
+            when {
+                r.ok -> { batch.forEach { it.first.delete() }; sent += batch.size }
+                r.status == 413 && batch.size > 1 -> { val h = batch.size / 2; queue.addFirst(batch.subList(h, batch.size)); queue.addFirst(batch.subList(0, h)) }
+                r.status == 413 -> { val small = shrink(batch[0].second, 20_000); if (small != batch[0].second) queue.addFirst(listOf(batch[0].first to small)) else batch[0].first.delete() }
+                else -> { lastResult = when (r.status) { 401 -> "the server wants a report token"; 403 -> "this phone is blocked on the server"; 429 -> "the server asked to slow down"; else -> "HTTP ${r.status}" }; break }
+            }
+        }
+        if (queue.isEmpty()) lastResult = "sent $sent"
+        return sent
+    }
+
+    /**
+     * Crashes the Java handler never sees - native crashes (sherpa-onnx, audio drivers), ANRs and the system killing JARVIS for memory - are read from
+     * Android's own exit history (API 30+) at the next start and queued as reports, with the tombstone / ANR trace when Android provides one.
+     */
+    fun collectExitReasons(ctx: Context) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        try {
+            val am = ctx.getSystemService(android.app.ActivityManager::class.java) ?: return
+            val prefs = ctx.getSharedPreferences("jarvis_crash", Context.MODE_PRIVATE)
+            val seen = prefs.getLong("exit_seen", 0L)
+            var newest = seen
+            for (e in am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)) {
+                if (e.timestamp <= seen) continue
+                newest = maxOf(newest, e.timestamp)
+                val kind = when (e.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "anr"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "restart"
+                    else -> null
+                } ?: continue
+                val title = when (e.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash in ${e.processName}"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "Not responding (ANR) in ${e.processName}"
+                    else -> "Stopped by Android for memory (${e.processName})"
+                }
+                val trace = try {
+                    e.traceInputStream?.use { s -> s.readBytes().let { b -> if (e.reason == android.app.ApplicationExitInfo.REASON_ANR) String(b).take(16_000) else "tombstone: ${b.size} bytes (protobuf)" } }
+                } catch (_: Exception) { null }.orEmpty()
+                queue(ctx, kind, title, "${e.description ?: ""}\nstatus ${e.status}, importance ${e.importance}, pss ${e.pss / 1024} MB, rss ${e.rss / 1024} MB\n$trace".trim())
+            }
+            if (newest > seen) prefs.edit().putLong("exit_seen", newest).apply()
+        } catch (_: Throwable) { }
     }
 }

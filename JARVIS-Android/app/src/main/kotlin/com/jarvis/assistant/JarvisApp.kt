@@ -18,7 +18,8 @@ class JarvisApp : Application() {
         CrashHandler.install(this, c.appLog)
         CrashHandler.restartHook = { ctx -> reviveAfterCrash(ctx, c) }
         AppForeground.install(this)
-        c.start()
+        c.scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.collectExitReasons(this@JarvisApp) }  // native crashes / ANRs of the last run
+        try { c.start() } catch (e: Exception) { c.appLog.e("App", "start-up step failed; carrying on (${e.javaClass.simpleName})", e) }
         com.jarvis.assistant.data.ServerSync.start(this, c)  // find / adopt the JARVIS Server, say hello, send queued crash + bug reports (every 5 min)
         c.scope.launch {                                   // Jarvis' voice pack, once, on Wi-Fi only (Settings › Voice to switch off or start it now)
             kotlinx.coroutines.delay(60_000)

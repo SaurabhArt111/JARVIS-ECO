@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlin.coroutines.resume
 
 /** The app side of [PhoneExtras]: GPS, the PC's location, Walls with Ear, split screen / floating windows and live location groups. */
@@ -75,10 +77,18 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         val lm = ctx.getSystemService(LocationManager::class.java)!!
         val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER).filter { try { lm.isProviderEnabled(it) } catch (e: Exception) { false } }
         val last = providers.mapNotNull { try { lm.getLastKnownLocation(it) } catch (e: Exception) { null } }.maxByOrNull { it.time }
-        if (!fresh && last != null && System.currentTimeMillis() - last.time < 120_000) return fix(last) to ""
-        val cur = withTimeoutOrNull(15_000) { current(lm, if (LocationManager.GPS_PROVIDER in providers) LocationManager.GPS_PROVIDER else providers.firstOrNull() ?: LocationManager.NETWORK_PROVIDER) }
-            ?: if (LocationManager.NETWORK_PROVIDER in providers) withTimeoutOrNull(8_000) { current(lm, LocationManager.NETWORK_PROVIDER) } else null
-        val best = cur ?: last ?: return null to "The phone couldn't get a position right now (no GPS signal?). Try again near a window."
+        val age = if (last != null) System.currentTimeMillis() - last.time else Long.MAX_VALUE
+        // v1.3 "location connects smoothly": a precise fix from the last 20 s is as good as a new one, and the whole search now ends within
+        // ~12 s (it could take 23 s before, longer than the PC waited, so the PC gave up and the answer was lost).
+        if (last != null && (age < 20_000 && last.accuracy <= 60f || !fresh && age < 120_000)) return fix(last) to ""
+        val cur = coroutineScope {
+            // GPS and the network provider race; the first usable fix wins, GPS gets a little longer to be precise
+            val gps = if (LocationManager.GPS_PROVIDER in providers) async { withTimeoutOrNull(10_000) { current(lm, LocationManager.GPS_PROVIDER) } } else null
+            val net = if (LocationManager.NETWORK_PROVIDER in providers) async { withTimeoutOrNull(6_000) { current(lm, LocationManager.NETWORK_PROVIDER) } } else null
+            val n = net?.await()
+            if (n != null && n.accuracy <= 30f) { gps?.cancel(); n } else (gps?.await() ?: n)
+        }
+        val best = cur ?: last?.takeIf { age < 30 * 60_000L } ?: return null to "The phone couldn't get a position right now (no GPS signal?). Try again near a window."
         return fix(best) to ""
     }
 

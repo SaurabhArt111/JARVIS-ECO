@@ -53,7 +53,8 @@ _load()
 
 def state() -> dict:
     with _lock:
-        return {"locked": _state["locked"], "since": int(_state["since"] * 1000), "by": _state["by"], "wait": wait_s(), "has_pin": has_pin()}
+        return {"locked": _state["locked"], "since": int(_state["since"] * 1000), "by": _state["by"], "wait": wait_s(), "has_pin": has_pin(),
+                "left": max(0, MAX_TRIES - _state["fails"]), "max_tries": MAX_TRIES}
 
 
 def _notify():

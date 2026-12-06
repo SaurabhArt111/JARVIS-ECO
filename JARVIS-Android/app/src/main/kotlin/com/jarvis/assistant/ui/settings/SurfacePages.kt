@@ -128,6 +128,13 @@ class IslandPage : SettingsPage() {
             flag(s(R.string.ui_island_follow), s(R.string.ui_island_follow_sub), Keys.ISLAND_FOLLOW_ROTATION, true) { sync() }
             link(s(R.string.ui_island_reset), null, "refresh-cw") { settings.set(Keys.ISLAND_OFFSET_X, null); settings.set(Keys.ISLAND_OFFSET_Y, null); settings.set(Keys.ISLAND_SIZE, null); sync(); host.rebuild() }
         }
+        // v1.3: the ring hugs the camera lens; these fine-tune it on phones whose cutout information is off (watch it move while you type)
+        c.group(s(R.string.ui_ring_group), s(R.string.ui_ring_group_sub)) {
+            textRow(s(R.string.ui_ring_gap), Keys.ISLAND_RING_GAP, "3", s(R.string.ui_ring_gap_sub), range(0, 16)) { sync() }
+            textRow(s(R.string.ui_ring_x), Keys.ISLAND_RING_X, "0", s(R.string.ui_ring_shift_sub), range(-40, 40)) { sync() }
+            textRow(s(R.string.ui_ring_y), Keys.ISLAND_RING_Y, "0", s(R.string.ui_ring_shift_sub), range(-40, 40)) { sync() }
+            link(s(R.string.ui_ring_reset), null, "refresh-cw") { settings.set(Keys.ISLAND_RING_GAP, null); settings.set(Keys.ISLAND_RING_X, null); settings.set(Keys.ISLAND_RING_Y, null); sync(); host.rebuild() }
+        }
         c.group(s(R.string.ui_island_behaviour)) {
             choice(
                 s(R.string.ui_island_visibility),

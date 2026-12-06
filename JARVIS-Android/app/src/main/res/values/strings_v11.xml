@@ -22,7 +22,16 @@
     <string name="server_none">Not set. JARVIS takes it from your PC, or finds one on this Wi-Fi.</string>
     <string name="server_about">Used for the link away from home, live location, and sending crash and bug reports to your admin panel.</string>
     <string name="server_test">Test</string>
-    <string name="server_ok">The server answered. ✓</string>
+    <string name="server_ok">Everything works. ✓</string>
+    <string name="server_report_token">Report token</string>
+    <string name="ui_ring_group">Camera ring</string>
+    <string name="ui_ring_group_sub">The ring style draws two short arcs right beside the front camera. It is fitted to the camera lens automatically; if it looks off on your phone, nudge it here.</string>
+    <string name="ui_ring_gap">Gap to the camera (dp)</string>
+    <string name="ui_ring_gap_sub">0 to 16. Smaller = the arcs sit closer to the lens.</string>
+    <string name="ui_ring_x">Move left / right (dp)</string>
+    <string name="ui_ring_y">Move up / down (dp)</string>
+    <string name="ui_ring_shift_sub">-40 to 40. Negative = left / up.</string>
+    <string name="ui_ring_reset">Reset the camera ring</string>
     <string name="server_fail">The server didn\'t answer (%1$s).</string>
     <string name="server_send_now">Send reports (%1$d)</string>
     <string name="server_sent_left">Done. %1$d still queued.</string>

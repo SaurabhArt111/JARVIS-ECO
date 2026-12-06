@@ -31,16 +31,27 @@ from Frontend.GUI.widgets import IconButton, clear_layout
 
 BODY_W, BODY_H = 500, 232
 ALL = [("music", "Music", "music"), ("today", "Today", "calendar"), ("focus", "Focus", "clock"), ("todo", "To-do", "check-square"),
-       ("shelf", "Shelf", "folder"), ("clipboard", "Clipboard", "clipboard"), ("water", "Water", "droplet"), ("system", "System", "cpu")]
+       ("shelf", "Shelf", "folder"), ("clipboard", "Clipboard", "clipboard"), ("water", "Water", "droplet"), ("system", "System", "cpu"),
+       ("downloads", "Downloads", "download"), ("stopwatch", "Stopwatch", "watch")]
 TITLES = {"music": ("Now", "Playing"), "today": ("Today", ""), "focus": ("Focus", "Timer"), "todo": ("To-do", "List"), "shelf": ("File", "Shelf"),
-          "clipboard": ("Clipboard", "History"), "water": ("Water", "Reminder"), "system": ("System", "Monitor")}
-DEFAULT_MODULES = "music,today,focus,todo,shelf,clipboard,water,system"
+          "clipboard": ("Clipboard", "History"), "water": ("Water", "Reminder"), "system": ("System", "Monitor"),
+          "downloads": ("Downloads", "Live"), "stopwatch": ("Stop", "watch")}
+DEFAULT_MODULES = "music,today,focus,downloads,stopwatch,todo,shelf,clipboard,water,system"
+NEW_IN_58 = ("downloads", "stopwatch")        # added once to an existing module list, then left to the user
 CLIPS = []                                  # recent copies (text), newest first - memory only, never written to disk
 GREEN, AMBER, RED = "#30D158", "#F5A524", "#F0524A"
 
 
 def enabled_modules() -> list:
     want = [m.strip() for m in Config.get("IslandModules", DEFAULT_MODULES).split(",") if m.strip()]
+    if Config.get("IslandModulesV58", "") != "1":           # v5.8: offer the new Windows modules once
+        for k in NEW_IN_58:
+            if k not in want:
+                want.insert(min(3, len(want)), k)
+        try:
+            Config.save({"IslandModules": ",".join(want), "IslandModulesV58": "1"})
+        except Exception:
+            pass
     known = {k for k, _, _ in ALL}
     return [m for m in want if m in known] or ["today"]
 
@@ -472,6 +483,238 @@ class WaterModule(Module):
                 p.setPen(Qt.NoPen)
 
 
+
+# ================================================================================================= Downloads (live)
+PARTIAL = (".crdownload", ".part", ".partial", ".download", ".opdownload", ".!ut", ".aria2")
+
+
+def downloads_dirs() -> list:
+    dirs = []
+    custom = Config.get("DownloadsFolder", "").strip()
+    if custom:
+        dirs.append(Path(custom))
+    home = Path.home()
+    dirs += [home / "Downloads", home / "Downloads" / "JARVIS"]
+    return [d for d in dirs if d.is_dir()]
+
+
+class DownloadsModule(Module):
+    """Files arriving in Downloads, live: name, size so far, speed, and the ones that just finished (click to open)."""
+    key = "downloads"
+
+    def __init__(self, pal, engine=None, parent=None):
+        super().__init__(pal, engine, parent)
+        self.seen = {}            # path -> (size, time, speed)
+        self.active, self.done = [], []
+        self.hits = []
+        self.setCursor(Qt.PointingHandCursor)
+        self.t = QTimer(self); self.t.timeout.connect(self.refresh); self.t.setInterval(1000)
+
+    def showEvent(self, e):
+        self.refresh(); self.t.start(); super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.t.stop(); super().hideEvent(e)
+
+    def refresh(self):
+        now = time.time()
+        active, done = [], []
+        try:
+            for d in downloads_dirs():
+                with os.scandir(d) as it:
+                    for f in it:
+                        if not f.is_file():
+                            continue
+                        name = f.name.lower()
+                        try:
+                            st = f.stat()
+                        except OSError:
+                            continue
+                        if name.endswith(PARTIAL):
+                            size = st.st_size
+                            prev = self.seen.get(f.path)
+                            speed = 0.0
+                            if prev and now > prev[1]:
+                                inst = max(0.0, (size - prev[0]) / (now - prev[1]))
+                                speed = inst if not prev[2] else prev[2] * 0.6 + inst * 0.4
+                            self.seen[f.path] = (size, now, speed)
+                            stalled = now - st.st_mtime > 30
+                            shown = f.name
+                            for suf in PARTIAL:
+                                if shown.lower().endswith(suf):
+                                    shown = shown[: -len(suf)]
+                            if shown.lower().startswith("unconfirmed ") or not shown.strip():
+                                shown = "Download"
+                            active.append({"name": shown, "size": size, "speed": speed, "stalled": stalled, "path": f.path})
+                        elif now - st.st_mtime < 600 and not name.startswith(("~", ".")) and not name.endswith(".tmp"):
+                            done.append({"name": f.name, "size": st.st_size, "at": st.st_mtime, "path": f.path})
+        except Exception:
+            log.debug("downloads scan failed", exc_info=True)
+        live = {a["path"] for a in active}
+        self.seen = {k: v for k, v in self.seen.items() if k in live}
+        self.active = sorted(active, key=lambda a: -a["speed"])[:4]
+        self.done = sorted(done, key=lambda x: -x["at"])[: max(0, 4 - len(self.active))]
+        self.update()
+
+    def mousePressEvent(self, e):
+        for r, path in self.hits:
+            if r.contains(e.pos()):
+                try:
+                    if path.lower().endswith(PARTIAL) or e.button() == Qt.RightButton:
+                        import subprocess
+                        subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+                    else:
+                        os.startfile(path)        # noqa - Windows
+                except Exception:
+                    log.debug("could not open download", exc_info=True)
+                return
+        try:
+            d = downloads_dirs()
+            if d:
+                os.startfile(str(d[0]))
+        except Exception:
+            pass
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        pal = self.pal
+        self.hits = []
+        n = len(self.active)
+        p.setPen(QColor(pal["muted"])); p.setFont(theme.font(9.5, True))
+        p.drawText(QRectF(10, 2, BODY_W - 20, 18), Qt.AlignRight | Qt.AlignVCenter, f"{n} arriving" if n else "Nothing downloading")
+        y = 24
+        rows = [("a", a) for a in self.active] + [("d", d) for d in self.done]
+        if not rows:
+            p.setPen(QColor(pal["muted"])); p.setFont(theme.font(11))
+            p.drawText(QRectF(0, 0, BODY_W, BODY_H), Qt.AlignCenter | Qt.TextWordWrap, "Downloads show up here while they arrive.\nClick to open the Downloads folder.")
+            return
+        for kind, it in rows[:4]:
+            r = QRectF(6, y, BODY_W - 12, 46)
+            self.tile(p, r, 12, 14)
+            self.hits.append((r, it["path"]))
+            ext = Path(it["name"]).suffix.lower()
+            col = {".zip": "#F5A524", ".rar": "#F5A524", ".7z": "#F5A524", ".exe": "#FF6B6B", ".msi": "#FF6B6B", ".pdf": "#FF453A", ".mp4": "#BF5AF2",
+                   ".mkv": "#BF5AF2", ".mov": "#BF5AF2", ".mp3": "#FF375F", ".jpg": "#30D158", ".png": "#30D158", ".apk": "#30D158"}.get(ext, pal["accent"])
+            ic = QRectF(r.x() + 10, r.y() + 9, 28, 28)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(col).darker(160)); p.drawRoundedRect(ic, 8, 8)
+            p.setPen(QColor(col)); p.setFont(theme.font(7.5, True))
+            p.drawText(ic, Qt.AlignCenter, (ext[1:4] or "file").upper())
+            p.setPen(QColor(pal["text"])); p.setFont(theme.font(10, True))
+            tx = r.x() + 48
+            p.drawText(QRectF(tx, r.y() + 5, r.width() - 60, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                       p.fontMetrics().elidedText(it["name"], Qt.ElideMiddle, int(r.width() - 60)))
+            p.setFont(theme.font(8.5)); p.setPen(QColor(pal["muted"]))
+            if kind == "a":
+                sp = it["speed"]
+                line = f"{_human(it['size'])}  ·  " + ("stalled" if it["stalled"] or sp < 1 else f"{_human(sp)}/s")
+                p.drawText(QRectF(tx, r.y() + 23, r.width() - 60, 14), Qt.AlignLeft | Qt.AlignVCenter, line)
+                bar = QRectF(tx, r.y() + 38, r.width() - 60, 3)
+                p.setPen(Qt.NoPen); p.setBrush(theme.col("text", 28, pal)); p.drawRoundedRect(bar, 1.5, 1.5)
+                # size of the total is unknown to the file system: an indeterminate shimmer shows it is moving
+                phase = (time.time() * 0.6) % 1.0
+                w = bar.width() * 0.28
+                x = bar.x() + (bar.width() + w) * phase - w
+                seg = QRectF(max(bar.x(), x), bar.y(), min(bar.right(), x + w) - max(bar.x(), x), bar.height())
+                if seg.width() > 0 and not it["stalled"]:
+                    p.setBrush(QColor(col)); p.drawRoundedRect(seg, 1.5, 1.5)
+            else:
+                ago = int(time.time() - it["at"])
+                p.setPen(QColor(GREEN)); p.drawText(QRectF(tx, r.y() + 23, r.width() - 60, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                                                    f"Done  ·  {_human(it['size'])}  ·  " + ("just now" if ago < 60 else f"{ago // 60} min ago"))
+            y += 52
+        if self.active:
+            QTimer.singleShot(50, self.update)
+
+
+# ================================================================================================= Stopwatch
+_SW = {"start": 0.0, "acc": 0.0, "running": False, "laps": []}       # survives the deck being rebuilt
+
+
+class StopwatchModule(Module):
+    key = "stopwatch"
+
+    def __init__(self, pal, engine=None, parent=None):
+        super().__init__(pal, engine, parent)
+        lay = QVBoxLayout(self); lay.setContentsMargins(14, 8, 12, 10); lay.addStretch(1)
+        row = QHBoxLayout(); row.setSpacing(8)
+        self.go_btn = _btn("Start", pal, True, "play", 30); self.go_btn.clicked.connect(self.toggle)
+        self.lap_btn = _btn("Lap", pal, False, None, 30); self.lap_btn.clicked.connect(self.lap)
+        self.reset_btn = _btn("Reset", pal, False, "rotate-ccw", 30); self.reset_btn.clicked.connect(self.reset)
+        row.addWidget(self.go_btn); row.addWidget(self.lap_btn); row.addWidget(self.reset_btn); row.addStretch(1)
+        lay.addLayout(row)
+        self.t = QTimer(self); self.t.timeout.connect(self.update); self.t.setInterval(47)
+        self._sync()
+
+    @staticmethod
+    def elapsed():
+        return _SW["acc"] + ((time.time() - _SW["start"]) if _SW["running"] else 0.0)
+
+    def _sync(self):
+        run = _SW["running"]
+        self.go_btn.setText("Pause" if run else ("Resume" if _SW["acc"] else "Start"))
+        self.go_btn.setIcon(icons.icon("pause" if run else "play", "#FFFFFF", 15))
+        self.lap_btn.setEnabled(run)
+        self.reset_btn.setEnabled(bool(_SW["acc"] or run))
+        (self.t.start() if run and self.isVisible() else self.t.stop())
+        self.update()
+
+    def showEvent(self, e):
+        self._sync(); super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.t.stop(); super().hideEvent(e)
+
+    def toggle(self):
+        if _SW["running"]:
+            _SW["acc"] += time.time() - _SW["start"]; _SW["running"] = False
+        else:
+            _SW["start"] = time.time(); _SW["running"] = True
+        self._sync()
+
+    def lap(self):
+        if _SW["running"]:
+            _SW["laps"].insert(0, self.elapsed()); del _SW["laps"][20:]
+            self.update()
+
+    def reset(self):
+        _SW.update(start=0.0, acc=0.0, running=False, laps=[])
+        self._sync()
+
+    @staticmethod
+    def fmt(t, cs=True):
+        m, s = divmod(t, 60)
+        h, m = divmod(int(m), 60)
+        base = (f"{h}:{m:02d}:{int(s):02d}" if h else f"{m:02d}:{int(s):02d}")
+        return base + (f".{int((t - int(t)) * 100):02d}" if cs else "")
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        pal = self.pal
+        t = self.elapsed()
+        p.setPen(QColor(pal["text"])); p.setFont(theme.font(40, True, mono=True))
+        p.drawText(QRectF(14, 8, 300, 70), Qt.AlignLeft | Qt.AlignVCenter, self.fmt(t))
+        p.setPen(QColor(AMBER if _SW["running"] else pal["muted"])); p.setFont(theme.font(9.5, True))
+        p.drawText(QRectF(16, 80, 260, 18), Qt.AlignLeft, "Running" if _SW["running"] else ("Paused" if t else "Ready"))
+        laps = _SW["laps"]
+        x0 = 320
+        self.tile(p, QRectF(x0, 8, BODY_W - x0 - 6, BODY_H - 16), 14, 14)
+        p.setFont(theme.font(9, True)); p.setPen(QColor(pal["muted"]))
+        p.drawText(QRectF(x0 + 12, 14, 140, 18), Qt.AlignLeft, "LAPS")
+        if not laps:
+            p.setFont(theme.font(9.5)); p.drawText(QRectF(x0, 40, BODY_W - x0 - 6, 120), Qt.AlignCenter | Qt.TextWordWrap, "Press Lap\nwhile it runs")
+            return
+        diffs = [laps[i] - (laps[i + 1] if i + 1 < len(laps) else 0) for i in range(len(laps))]
+        best, worst = (min(diffs), max(diffs)) if len(diffs) > 1 else (None, None)
+        y = 38
+        for i, (total, d) in enumerate(zip(laps[:7], diffs[:7])):
+            n = len(laps) - i
+            c = GREEN if d == best else RED if d == worst else pal["text"]
+            p.setPen(QColor(pal["muted"])); p.setFont(theme.font(9))
+            p.drawText(QRectF(x0 + 12, y, 50, 22), Qt.AlignLeft | Qt.AlignVCenter, f"Lap {n}")
+            p.setPen(QColor(c)); p.setFont(theme.font(9.5, True, mono=True))
+            p.drawText(QRectF(x0 + 60, y, BODY_W - x0 - 80, 22), Qt.AlignRight | Qt.AlignVCenter, self.fmt(d))
+            y += 23
+
 # ================================================================================================= the deck
 class ModuleDeck(QWidget):
     """Header (name · date and time · chat · close), the module page with arrows, dots below."""
@@ -535,7 +778,8 @@ class ModuleDeck(QWidget):
         if k == "system":
             from Frontend.GUI.island import islandwidgets
             return islandwidgets.build({"type": "system"}, pal, bare=True)
-        cls = {"today": TodayModule, "focus": FocusModule, "todo": TodoModule, "shelf": ShelfModule, "clipboard": ClipboardModule, "water": WaterModule}[k]
+        cls = {"today": TodayModule, "focus": FocusModule, "todo": TodoModule, "shelf": ShelfModule, "clipboard": ClipboardModule, "water": WaterModule,
+               "downloads": DownloadsModule, "stopwatch": StopwatchModule}[k]
         w = cls(pal, e)
         if k == "todo":
             w.opened.connect(lambda: self.openPage.emit("productivity"))

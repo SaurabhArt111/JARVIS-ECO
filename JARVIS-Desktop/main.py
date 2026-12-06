@@ -164,7 +164,8 @@ class Runtime(QObject):
             log.exception("JARVIS Link did not start")
         try:
             from Backend.core import ServerSync
-            ServerSync.start(lambda level, title, msg: self.engine.notify.emit(level, title, msg))   # find the server, say hello, send reports
+            ServerSync.start(lambda level, title, msg: self.engine.notify.emit(level, title, msg),   # find the server, say hello, send reports
+                             restart=lambda: self._exitWith.emit(3))                                   # remote "restart" / "safe mode" (watchdog code 3)
         except Exception:
             log.exception("server sync did not start")
         self.win = MainWindow(self.engine)
@@ -173,6 +174,7 @@ class Runtime(QObject):
         from Frontend.GUI.bandoor import BandoorLock
         self.bandoor = BandoorLock()                  # Bhandoor protocol: full-screen seal, opened with the PIN (Ctrl+Shift+Alt+D) or from the phone
         self._bandoorPin.connect(self.bandoor.show_pin)
+        self._exitWith.connect(lambda code: QApplication.instance().exit(code))
 
         e, w, i = self.engine, self.win, self.island
         w.micRequested.connect(e.activate)
@@ -203,6 +205,7 @@ class Runtime(QObject):
         QTimer.singleShot(6000, self._eco_start)
 
     _bandoorPin = pyqtSignal()
+    _exitWith = pyqtSignal(int)                       # any thread -> GUI thread: quit with this code (3 = the watchdog starts Jarvis again)
 
     # ----------------------------------------------------------- Walls with Ear (privacy prompt + "mic is live" indicator)
     _earAsk = pyqtSignal(str, object)

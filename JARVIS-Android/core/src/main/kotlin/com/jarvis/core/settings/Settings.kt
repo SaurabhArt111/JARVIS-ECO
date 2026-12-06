@@ -111,7 +111,10 @@ class Settings(private val store: SettingsStore) {
             Keys.ISLAND_ALWAYS_VISIBLE to "On",     // v1.0: a real dynamic island stays put; it only grows and shrinks
             Keys.ISLAND_SPEAK to "Off",
             Keys.ISLAND_SWIPE_CHAT to "On",        // drag the island down to open a small chat bar in place (instead of opening the app)
-            Keys.ISLAND_HIDE_IN_APP to "Off",      // v1.0: stepping aside made the island blink off every time JARVIS opened; the new layout leaves room for it
+            Keys.ISLAND_HIDE_IN_APP to "Off",
+            Keys.ISLAND_RING_GAP to "3",
+            Keys.ISLAND_RING_X to "0",
+            Keys.ISLAND_RING_Y to "0",      // v1.0: stepping aside made the island blink off every time JARVIS opened; the new layout leaves room for it
             // lock screen
             Keys.LOCK_MODE_ENABLED to "Off",
             Keys.LOCK_PRIVACY to "strict",         // strict | balanced | open
@@ -234,6 +237,9 @@ object Keys {
     const val ISLAND_SPEAK = "IslandSpeak"
     const val ISLAND_SWIPE_CHAT = "IslandSwipeChat"
     const val ISLAND_HIDE_IN_APP = "IslandHideInApp"
+    const val ISLAND_RING_GAP = "IslandRingGap"          // v1.3: dp between the camera lens and the ring's arcs
+    const val ISLAND_RING_X = "IslandRingX"              // v1.3: fine shift of the ring (dp), for phones that report the camera slightly off
+    const val ISLAND_RING_Y = "IslandRingY"
 
     const val LOCK_MODE_ENABLED = "LockModeEnabled"
     const val LOCK_PRIVACY = "LockPrivacy"

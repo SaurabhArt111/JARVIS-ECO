@@ -1,0 +1,13 @@
+# docker compose up -d     (from this folder: builds ../Dockerfile)
+services:
+  jarvis-server:
+    build: ..
+    restart: unless-stopped
+    ports: ["8787:8787"]
+    environment:
+      TRUST_PROXY: "1"
+      PUBLIC_URL: "wss://jarvis.example.com/ws"
+      # ADMIN_PASSWORD: "change me on first sign-in"
+    volumes: ["jarvis-data:/data"]
+volumes:
+  jarvis-data: {}

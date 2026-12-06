@@ -24,9 +24,24 @@ from Frontend.GUI.widgets import Card, IconButton, Pill, Spinner, Switch
 
 VOICES = ["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-GuyNeural", "en-US-JennyNeural", "en-US-AriaNeural", "en-IN-PrabhatNeural",
           "en-IN-NeerjaNeural", "en-AU-WilliamNeural", "en-CA-LiamNeural"]
-SECTIONS = [("general", "General", "user"), ("ai", "AI", "cpu"), ("voice", "Voice & microphone", "mic"), ("audio", "Audio ducking", "volume-2"),
-            ("images", "Images", "image"), ("island", "Island & browser", "maximize"), ("look", "Appearance", "sun"), ("brain", "Brain (memory)", "database"),
-            ("link", "Phone link", "smartphone"), ("reliability", "Crashes & restarts", "activity"), ("safety", "Safety & data", "shield")]
+SECTIONS = [("general", "General", "user"), ("ai", "AI", "cpu"), ("voice", "Voice & mic", "mic"), ("audio", "Audio ducking", "volume-2"),
+            ("images", "Images", "image"), ("island", "Island & browser", "maximize"), ("look", "Appearance", "sun"), ("brain", "Memory", "database"),
+            ("link", "Phone & server", "smartphone"), ("reliability", "Crash reports", "activity"), ("safety", "Security & data", "shield")]
+# v5.8: each section is its own page (no more one endless scroll), with a heading that says what is on it
+SECTION_INFO = {
+    "general": ("General", "Your name, wake words and shortcuts, startup and the greeting."),
+    "ai": ("AI", "Where the AI runs, which services it may use, and a full check of all of them."),
+    "voice": ("Voice & microphone", "The microphone, the wake word, speech recognition and the voice Jarvis answers with."),
+    "audio": ("Audio ducking", "Other sound fades down while Jarvis talks and comes back afterwards."),
+    "images": ("Images", "Picture generation: service, quality, size and keys."),
+    "island": ("Island & browser", "The Dynamic Island at the top of the screen, its modules and live activities, and how websites open."),
+    "look": ("Appearance", "Theme, accent colour and text size - previewed instantly."),
+    "brain": ("Memory", "What Jarvis remembers about you, and where those notes live."),
+    "link": ("Phone & server", "JARVIS on your phone, and the JARVIS Server that connects them away from home and receives crash reports."),
+    "reliability": ("Crash reports", "Automatic restarts, crash reports and what was last sent to your server."),
+    "safety": ("Security & data", "What Jarvis may never do, your PINs, the Bhandoor protocol and your data folders."),
+}
+SECTION_ALIAS = {"browser": "island"}
 CLOUD_KEYS = (("GeminiAPIKey", "GeminiModel", "Google Gemini", "Free key at aistudio.google.com (Get API key). Model empty = the newest Flash model."),
               ("CohereAPIKey", "CohereModel", "Cohere", "dashboard.cohere.com › API keys. Model empty = the best Command model your key can use."),
               ("OpenRouterAPIKey", "OpenRouterModel", "OpenRouter", "openrouter.ai/keys - one key for hundreds of models. Model empty = openrouter/auto."),
@@ -156,11 +171,15 @@ class SettingsPage(QWidget):
             b = QPushButton("  " + label.replace("&", "&&")); b.setCursor(Qt.PointingHandCursor); b.setIcon(icons.icon(ic, theme.C["muted"], 18)); b.setIconSize(QSize(18, 18))
             b.clicked.connect(lambda _=False, k=key: self._goto(k)); left.addWidget(b); self.navs[key] = (b, ic)
         left.addStretch(1)
-        lw = QWidget(); lw.setLayout(left); lw.setFixedWidth(220)
+        lw = QWidget(); lw.setLayout(left); lw.setFixedWidth(236)
         root.addWidget(lw)
 
         # ---------------- right: sections
         right = QVBoxLayout(); right.setSpacing(10)
+        self.page_title = QLabel(""); self.page_title.setFont(theme.font(15, True))
+        self.page_sub = QLabel(""); self.page_sub.setProperty("role", "muted"); self.page_sub.setWordWrap(True); self.page_sub.setFont(theme.font(9.5))
+        right.addWidget(self.page_title); right.addWidget(self.page_sub); right.addSpacing(4)
+        self._page = "general"
         self.scroll = QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setFrameShape(QFrame.NoFrame)
         self.host = QWidget(); self.host.setObjectName("scrollhost"); self.host.setStyleSheet("QWidget#scrollhost{background:transparent;}")
         self.body = QVBoxLayout(self.host); self.body.setContentsMargins(0, 0, 10, 20); self.body.setSpacing(18)
@@ -178,7 +197,7 @@ class SettingsPage(QWidget):
         rw = QWidget(); rw.setLayout(right); root.addWidget(rw, 1)
 
         self._build()
-        self.scroll.verticalScrollBar().valueChanged.connect(self._spy)
+        self._goto("general")
         self._loading = False
         self.diagDone.connect(self._show_diag)
         self.ollamaInfo.connect(self._show_ollama)
@@ -209,11 +228,13 @@ class SettingsPage(QWidget):
 
     def _card(self, key, title, icon):
         c = Card(title, icon); c.body.setSpacing(0)
+        first = key.split("_")[0]
+        c._section = SECTION_ALIAS.get(first, first)
         self.cards[key] = c
         self.body.addWidget(c)
         return c
 
-    def _add(self, card, row, divider=True):
+    def _add(self, card, row=None, divider=True):
         if divider and card.body.count():
             d = QFrame(); d.setFixedHeight(1); d.setStyleSheet(f"background:{theme.C['border']};"); card.body.addWidget(d)
         card.body.addWidget(row); self.rows.append((row, card))
@@ -259,23 +280,26 @@ class SettingsPage(QWidget):
 
     def _build(self):
         # ---------------- General
-        c = self._card("general", "General", "user")
-        self._add(c, self._text("Username", "Your name", "How Jarvis addresses you."))
+        c = self._card("general", "Profile", "user")
+        self._add(c, self._text("Username", "Your name", "How Jarvis addresses you."), divider=False)
         self._add(c, self._text("Assistantname", "Assistant name", "Shown in chat and the island."))
-        self._add(c, self._text("WakeWords", "Wake words", "Say any of these to wake me. Comma-separated, e.g. jarvis,null.", ph="jarvis,null"))
+        self._add(c, self._text("WeatherCity", "Default weather city", "Used when you just say “what's the weather”. Leave empty to auto-detect.", ph="Auto-detect"))
+        c = self._card("general_keys", "Wake words & shortcuts", "zap")
+        self._add(c, self._text("WakeWords", "Wake words", "Say any of these to wake me. Comma-separated, e.g. jarvis,null.", ph="jarvis,null"), divider=False)
         self._add(c, self._text("Hotkey", "Talk hotkey", "A global shortcut that starts listening from anywhere.", ph="ctrl+shift+space", width=180))
         self._add(c, self._text("HotkeyType", "Type hotkey", "Opens the Dynamic Island text box.", ph="ctrl+alt+k", width=180))
-        self._add(c, self._text("WeatherCity", "Default weather city", "Used when you just say “what's the weather”. Leave empty to auto-detect.", ph="Auto-detect"))
-        self._add(c, self._switch("StartWithWindows", "Start with Windows", "Jarvis launches by itself when you log in, quietly in the tray (no window, no greeting out loud), so the wake word works right away.", True))
+        c = self._card("general_start", "Startup & power", "power")
+        self._add(c, self._switch("StartWithWindows", "Start with Windows", "Jarvis launches by itself when you log in, quietly in the tray (no window, no greeting out loud), so the wake word works right away.", True), divider=False)
         self._add(c, self._switch("EcoMode", "Save power and RAM", "While no Jarvis window is open and nothing is happening, Jarvis runs on the efficient cores and gives unused memory back to Windows. It is at full speed the moment you talk or open a window.", True))
         self._add(c, self._switch("StartMinimized", "Start in the tray", "Launch quietly without opening this window.", False))
-        self._add(c, self._switch("GreetOnStart", "Greet me when Jarvis starts", "A hello that matches the time of day - “Good morning, sir”, or “You're up late” after midnight - plus a note of today's reminders.", True))
+        c = self._card("general_greet", "Greeting", "sun")
+        self._add(c, self._switch("GreetOnStart", "Greet me when Jarvis starts", "A hello that matches the time of day - “Good morning, sir”, or “You're up late” after midnight - plus a note of today's reminders.", True), divider=False)
         self._add(c, self._switch("SpeakGreeting", "Speak the greeting", "Say the greeting out loud.", True))
         self._add(c, self._switch("GreetAtLogin", "Also when Jarvis starts with Windows", "Greet out loud at login too (it waits a few seconds for the network so the natural voice is used).", True))
 
         # ---------------- AI
         c = self._card("ai", "AI brain", "cpu")
-        self._add(c, self._seg("AIMode", "Where AI runs",
+        self._add(c, divider=False, row=self._seg("AIMode", "Where AI runs",
                                "Auto = commands are understood on this PC (fast, private); conversation goes to the cloud when you're online and have a key, "
                                "and stays on this PC when you're not. Local = nothing leaves this computer. Cloud = always the cloud.",
                                ["auto", "local", "cloud"]))
@@ -347,11 +371,11 @@ class SettingsPage(QWidget):
         self.diag_lbl.setProperty("role", "muted"); self.diag_lbl.setWordWrap(True); self.diag_lbl.setFont(theme.font(9.5)); dc.body.addWidget(self.diag_lbl)
 
         # ---------------- Voice & microphone
-        c = self._card("voice", "Voice & microphone", "mic")
+        c = self._card("voice", "Microphone", "mic")
         mic = Switch(self.engine.hub.enabled); mic.setToolTip("Microphone\nThe master switch. Off = the microphone is fully released and I hear nothing.")
         mic.toggled.connect(lambda on: self.engine.set_mic(on))
         self.mic_switch = mic
-        self._add(c, Row("Microphone", "Master switch. When off the microphone is released completely - nothing is listened to.", mic, "microphone mic on off"))
+        self._add(c, Row("Microphone", "Master switch. When off the microphone is released completely - nothing is listened to.", mic, "microphone mic on off"), divider=False)
         self.dev_combo = QComboBox(); self.dev_combo.setFixedWidth(260); self.dev_combo.addItem("System default"); self.dev_combo.currentTextChanged.connect(self._touch)
         self.dev_combo.setToolTip("Input device\nWhich microphone to use.")
         self.f["MicDevice"] = (self.dev_combo, "device")
@@ -364,18 +388,21 @@ class SettingsPage(QWidget):
         self.heard = QLabel(""); self.heard.setProperty("role", "muted"); self.heard.setFont(theme.font(9)); self.heard.setMaximumWidth(300); self.heard.setWordWrap(True); tl.addWidget(self.heard)
         self.mic_status = QLabel(""); self.mic_status.setProperty("role", "muted"); self.mic_status.setFont(theme.font(9)); tl.addWidget(self.mic_status)
         self._add(c, Row("Check it works", "Press the button and speak. The bar shows your voice level.", tw, "test microphone level"))
-        self._add(c, self._seg("WakeEngine", "Wake word method",
+        c = self._card("voice_wake", "Wake word", "radio")
+        self._add(c, divider=False, row=self._seg("WakeEngine", "Wake word method",
                                "Like Siri, a tiny always-on engine listens only for “Hey Jarvis” and wakes the speech recognizer after it hears it - so there are no speech-to-text "
                                "calls and almost no CPU while idle. Auto = Jarvis' own offline wake word (downloaded by itself on first start), else Porcupine if you have a key, "
                                "else OpenWakeWord, else Speech (sends short clips to Google). Off = hotkey / button only.",
                                ["auto", "jarvis", "openwakeword", "porcupine", "speech", "off"]))
         self._add(c, self._seg("WakeSensitivity", "Wake word sensitivity", "High wakes more easily (and sometimes by mistake); low needs a clearer “Hey Jarvis”.", ["low", "medium", "high"]))
         self._add(c, self._text("PORCUPINE_ACCESS_KEY", "Porcupine access key", "Optional, from console.picovoice.ai. Enables the offline wake word.", True))
-        self._add(c, self._text("InputLanguage", "Speech language", "en, hi, gu …  English is recommended for commands.", width=120))
+        c = self._card("voice_stt", "Speech recognition", "type")
+        self._add(c, divider=False, row=self._text("InputLanguage", "Speech language", "en, hi, gu …  English is recommended for commands.", width=120))
         self._add(c, self._seg("STTEngine", "Speech recognition", "Auto / Fast = Jarvis' own offline recognizer (about 0.15 s per command, nothing leaves the PC; English). "
                                "Google needs internet. Whisper is the larger offline option. Jarvis downloads what it needs when you switch.", ["auto", "fast", "google", "whisper"]))
         self._add(c, self._seg("FastSTTModel", "Offline recognizer size", "Tiny is instant; Base is more accurate with accents, names and noise (bigger download).", ["tiny", "base"]))
-        self._add(c, self._seg("TTSEngine", "Speech engine", "Auto = Jarvis' offline voice (instant, works without internet) once downloaded, else the online neural voice below. "
+        c = self._card("voice_tts", "Jarvis' voice", "volume-2")
+        self._add(c, divider=False, row=self._seg("TTSEngine", "Speech engine", "Auto = Jarvis' offline voice (instant, works without internet) once downloaded, else the online neural voice below. "
                                "Edge = always the online voice. Windows = the built-in voice.", ["auto", "piper", "edge", "windows"]))
         self._add(c, self._seg("JarvisVoice", "Offline voice", "Alan (British, the classic Jarvis), Northern English, or Ryan (American).", ["alan", "northern", "ryan"]))
         vc = QWidget(); vl = QHBoxLayout(vc); vl.setContentsMargins(0, 0, 0, 0)
@@ -386,7 +413,8 @@ class SettingsPage(QWidget):
         tv.setToolTip("Test voice\nHear how this voice sounds.")
         vl.addWidget(vcombo); vl.addWidget(tv)
         self._add(c, Row("Voice", "The voice I answer with.", vc, "voice speech tts"))
-        self._add(c, self._switch("SpeakReminders", "Speak reminders and timers", "When a reminder or timer goes off, say it out loud (for example “Reminder: call mom”).", True))
+        c = self._card("voice_talk", "Conversation", "message-circle")
+        self._add(c, divider=False, row=self._switch("SpeakReminders", "Speak reminders and timers", "When a reminder or timer goes off, say it out loud (for example “Reminder: call mom”).", True))
         self._add(c, self._switch("SpeakReplies", "Speak replies to typed messages", "Voice requests are always answered out loud. Turn this on to hear typed ones too.", False))
         self._add(c, self._switch("BargeIn", "Let me interrupt Jarvis", "Just start talking while Jarvis speaks: it stops and listens, like a person. Works best with headphones "
                                   "(with loud speakers you may need to speak up, or say “Jarvis”).", True))
@@ -456,9 +484,10 @@ class SettingsPage(QWidget):
         on = set(enabled_modules())
         descs = {"music": "Now playing, with controls", "today": "Today's reminders, tasks and timers", "focus": "Pomodoro: 25 min focus, 5 / 15 min breaks",
                  "todo": "Open tasks - tick them off or add one", "shelf": "Park files and drag them out anywhere", "clipboard": "Your last copies, in memory only",
-                 "water": "Glasses of water against a daily goal", "system": "CPU, memory, GPU and network"}
+                 "water": "Glasses of water against a daily goal", "system": "CPU, memory, GPU and network",
+                 "downloads": "Files arriving in Downloads, live, with speed - click to open", "stopwatch": "Stopwatch with laps (best and worst lap marked)"}
         colors = {"music": "#FF375F", "today": "#FF453A", "focus": "#FF9F0A", "todo": "#30D158", "shelf": "#40C8E0", "clipboard": "#5E5CE6", "water": "#0A84FF",
-                  "system": "#64D2FF"}
+                  "system": "#64D2FF", "downloads": "#0A84FF", "stopwatch": "#FF9F0A"}
         for k, label, ic in ALL:
             sw = Switch(k in on); sw.setToolTip(f"{label}\n{descs[k]}"); sw.toggled.connect(self._touch)
             self.f[f"IslandMod_{k}"] = (sw, "switch")
@@ -496,16 +525,15 @@ class SettingsPage(QWidget):
         self._add(c, self._text("BrainPath", "Vault folder", "Empty = Data\\Brain in Jarvis' data folder. Point it at an Obsidian vault folder to share it.", ph="(default)"))
 
         # ---------------- Phone link
-        c = self._card("link", "Phone link (JARVIS Link)", "smartphone")
+        c = self._card("link", "JARVIS on your phone", "smartphone")
         self._add(c, self._switch("LinkEnabled", "Connect with JARVIS on your phone", "Pair your phone on the Devices page. On the same Wi-Fi they talk "
                                   "directly; elsewhere through your relay (below). Needs a restart after switching.", True), divider=False)
-        self._add(c, self._text("LinkRelayURL", "Server address", "Optional. Your JARVIS Server, e.g. wss://relay.example.com/ws (or ws://192.168.1.20:8787/ws "
-                                "while testing). Used only when the phone is not on the same network.", ph="(not set)"))
-        self._add(c, self._text("LinkRelayToken", "Relay token", "Only if your relay was started with RELAY_TOKEN. The same value goes into the phone.", True))
         self._add(c, self._switch("LinkClipboardSync", "Send what I copy to the phone", "Text you copy on the PC appears on the phone's clipboard.", True))
         self._add(c, self._switch("LinkMirrorNotifications", "Show phone notifications", "When the phone allows it, its notifications appear on the island.", True))
         self._add(c, self._switch("LinkAutoAcceptFiles", "Accept files from the phone", "Files shared from the phone are saved in Downloads\\JARVIS.", True))
-        self._add(c, self._seg("EarAllow", "Walls with Ear: let the phone listen to this PC", "Ask = a prompt here must be accepted (nobody can listen to an empty "
+        self._build_server_card()
+        c = self._card("link_ear", "Walls with Ear", "headphones")
+        self._add(c, divider=False, row=self._seg("EarAllow", "Walls with Ear: let the phone listen to this PC", "Ask = a prompt here must be accepted (nobody can listen to an empty "
                                "room). Allow = starts without asking - the PC still shows that its microphone is live. Off = never.", ["ask", "allow", "off"]))
         self._add(c, self._combo("EarMaxMinutes", "Walls with Ear: stop after (minutes)", "Listening always ends by itself after this long.", ["15", "30", "60", "120"]))
 
@@ -517,6 +545,15 @@ class SettingsPage(QWidget):
                                   "the last log lines, the app and Windows version - keys and passwords are removed, chats and files are never included.", True))
         rp = QPushButton("Report a problem…"); rp.setProperty("kind", "ghost"); rp.setCursor(Qt.PointingHandCursor); rp.clicked.connect(self._report_problem)
         self._add(c, Row("Report a problem", "Describe what went wrong. The report (with the recent log) is saved in Data\\Logs\\crashes and sent to your server.", rp, "bug issue feedback report"))
+        sc = self._card("reliability_status", "Last delivery", "upload-cloud")
+        self.rel_status = QLabel(""); self.rel_status.setWordWrap(True); self.rel_status.setProperty("role", "muted"); self.rel_status.setFont(theme.font(9.5))
+        sc.body.addWidget(self.rel_status)
+        rr = QHBoxLayout()
+        sn = QPushButton("Send queued reports now"); sn.setProperty("kind", "primary"); sn.setCursor(Qt.PointingHandCursor); sn.clicked.connect(self._send_reports_now)
+        of = QPushButton("Open crash folder"); of.setProperty("kind", "ghost"); of.setCursor(Qt.PointingHandCursor)
+        of.clicked.connect(lambda: self._open(LOG_DIR / "crashes"))
+        rr.addWidget(sn); rr.addWidget(of); rr.addStretch(); w = QWidget(); w.setLayout(rr); sc.body.addSpacing(8); sc.body.addWidget(w)
+        self._refresh_server_status()
 
         # ---------------- Safety
         c = self._card("safety", "Safety & data", "shield")
@@ -569,6 +606,92 @@ class SettingsPage(QWidget):
         self._bandoor_ui()
         self.body.addStretch(1)
         self._style_nav("general")
+
+    # ------------------------------------------------------------ JARVIS Server (v5.8)
+    serverTested = pyqtSignal(list)
+
+    def _build_server_card(self):
+        c = self._card("link_server", "JARVIS Server", "server")
+        self._add(c, self._text("LinkRelayURL", "Server address", "Your JARVIS Server: ws://<pc>:8787/ws at home, wss://your.domain/ws when it is hosted. "
+                                "Found by itself on the same Wi-Fi. The phone gets it from this PC over the encrypted link.", ph="(found automatically)", width=300), divider=False)
+        self._add(c, self._text("LinkRelayToken", "Relay token", "Only if the server asks for one (admin panel › Server settings). Passed to the phone.", True))
+        self._add(c, self._text("CrashReportToken", "Report token", "Only if the server asks for one for reports and check-ins. Passed to the phone.", True))
+        self._add(c, self._switch("UseServerPublicUrl", "Use the server's public address", "When the server knows its internet address (wss://…), switch to it "
+                                  "so the phone link and reports work at home and away.", True))
+        tw = QWidget(); tl = QVBoxLayout(tw); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(6)
+        br = QHBoxLayout()
+        tb = QPushButton("Test server"); tb.setProperty("kind", "primary"); tb.setCursor(Qt.PointingHandCursor)
+        tb.setToolTip("Test server\nChecks the address, the network path, the server and the tokens, step by step.")
+        tb.clicked.connect(self._test_server)
+        self.server_spin = Spinner(16)
+        br.addWidget(tb); br.addWidget(self.server_spin); br.addStretch(); tl.addLayout(br)
+        self.server_result = QLabel(""); self.server_result.setWordWrap(True); self.server_result.setFont(theme.font(9.5)); self.server_result.setTextFormat(Qt.RichText)
+        self.server_status = QLabel(""); self.server_status.setWordWrap(True); self.server_status.setProperty("role", "muted"); self.server_status.setFont(theme.font(9))
+        tl.addWidget(self.server_result); tl.addWidget(self.server_status)
+        d = QFrame(); d.setFixedHeight(1); d.setStyleSheet(f"background:{theme.C['border']};"); c.body.addWidget(d)
+        hint = QLabel("Press Test after changing the address or a token (save first)."); hint.setProperty("role", "muted"); hint.setFont(theme.font(9.5))
+        c.body.addSpacing(8); c.body.addWidget(hint); c.body.addSpacing(4); c.body.addWidget(tw)
+        self.serverTested.connect(self._show_server_test)
+
+    def _test_server(self):
+        url = self._val("LinkRelayURL") if "LinkRelayURL" in self.f else ""
+        self.server_spin.start() if hasattr(self.server_spin, "start") else None
+        self.server_result.setText("Testing…")
+
+        def work():
+            try:
+                from Backend.core import ServerSync
+                res = ServerSync.test(url)
+            except Exception as e:
+                res = [(False, f"Test failed: {e}")]
+            self.serverTested.emit(res)
+        threading.Thread(target=work, daemon=True, name="server-test").start()
+
+    def _show_server_test(self, res):
+        if hasattr(self.server_spin, "stop"):
+            self.server_spin.stop()
+        ok_c, bad_c = theme.C.get("ok", "#34D399"), theme.C.get("danger", "#FB7185")
+        lines = [f"<span style='color:{ok_c if ok else bad_c}'>{'✓' if ok else '✗'}</span> {t}" for ok, t in res]
+        all_ok = all(ok for ok, _ in res)
+        lines.append(f"<b style='color:{ok_c}'>Everything works.</b>" if all_ok else "")
+        self.server_result.setText("<br>".join(l for l in lines if l))
+        if all_ok:
+            try:
+                from Backend.core import ServerSync
+                ServerSync.sync_now()
+            except Exception:
+                pass
+        QTimer.singleShot(1500, self._refresh_server_status)
+
+    def _refresh_server_status(self):
+        try:
+            from Backend.core import ServerSync
+            st = ServerSync.status()
+        except Exception:
+            return
+        import time as _t
+        ago = lambda t: "never" if not t else (f"{int(_t.time() - t)} s ago" if _t.time() - t < 90 else f"{int((_t.time() - t) / 60)} min ago")
+        up = st.get("upload") or {}
+        hello = ("not yet" if not st.get("last_hello") else (f"OK {ago(st['last_hello'])}" if st.get("last_ok") else f"failed {ago(st['last_hello'])} ({st.get('last_error')})"))
+        text = (f"Server: {st.get('server') or 'not set'} · last check-in: {hello} · queued reports: {st.get('pending', 0)}"
+                + (f" · last delivery: {up.get('sent', 0)} sent {ago(up.get('at'))}" + (f" ({up.get('error')})" if up.get("error") else "") if up.get("at") else "")
+                + (f" · update {st['latest'].get('version')} available" if (st.get("latest") or {}).get("version") else ""))
+        if hasattr(self, "server_status"):
+            self.server_status.setText(text)
+        if hasattr(self, "rel_status"):
+            self.rel_status.setText(text if st.get("server") else "No JARVIS Server is set, so reports stay in Data\\Logs\\crashes. Set one under Phone & server.")
+
+    def _send_reports_now(self):
+        def work():
+            try:
+                from Backend.core import Crash
+                n = Crash.upload_pending()
+                err = Crash.last_upload.get("error")
+                self.toast.emit("warn" if err else "ok", "Crash reports", f"{n} sent" + (f" - {err}" if err else "") + f", {len(Crash.pending())} still queued.")
+            except Exception as e:
+                self.toast.emit("warn", "Crash reports", str(e)[:120])
+        threading.Thread(target=work, daemon=True).start()
+        QTimer.singleShot(3000, self._refresh_server_status)
 
     def _bandoor_ui(self):
         from Backend.core import Bandoor
@@ -657,7 +780,8 @@ class SettingsPage(QWidget):
                             f"QPushButton:hover{{background:{theme.C['hover']};}}")
 
     def _spy(self, _v=0):
-        """Highlight the section you are reading in the left list."""
+        """(v5.7 scroll-spy; the page mode highlights the open section instead.)"""
+        return
         y = self.scroll.verticalScrollBar().value() + 60
         active = SECTIONS[0][0]
         for key, _label, _ic in SECTIONS:
@@ -686,7 +810,7 @@ class SettingsPage(QWidget):
             TextToSpeech.speak("Testing audio ducking. Other sound should drop while I speak, then come back.")
         threading.Thread(target=work, daemon=True).start()
 
-    SECRET_KEYS = ("GroqAPIKey", "OpenAIAPIKey", "SerpAPIKey", "HuggingFaceAPIKey", "PollinationsAPIKey", "PORCUPINE_ACCESS_KEY", "LinkRelayToken") + tuple(k for k, *_ in CLOUD_KEYS)
+    SECRET_KEYS = ("GroqAPIKey", "OpenAIAPIKey", "SerpAPIKey", "HuggingFaceAPIKey", "PollinationsAPIKey", "PORCUPINE_ACCESS_KEY", "LinkRelayToken", "CrashReportToken") + tuple(k for k, *_ in CLOUD_KEYS)
 
     def _export_settings(self):
         import json
@@ -717,20 +841,42 @@ class SettingsPage(QWidget):
             self.toast.emit("error", "Couldn't import", str(e)[:120])
 
     def _goto(self, key):
-        card = self.cards.get(key)
-        if card:
-            self.scroll.verticalScrollBar().setValue(card.pos().y() - 4)
-            self._style_nav(key)
+        """Open one section as its own page: only its cards are shown, with its heading on top."""
+        if key not in SECTION_INFO:
+            key = SECTION_ALIAS.get(key, "general")
+        self._page = key
+        if self.search.text().strip():
+            self.search.blockSignals(True); self.search.clear(); self.search.blockSignals(False)
+            for row, _card in self.rows:
+                row.setVisible(True)
+        for c in self.cards.values():
+            c.setVisible(getattr(c, "_section", "") == key)
+        title, sub = SECTION_INFO[key]
+        self.page_title.setText(title); self.page_sub.setText(sub)
+        self.scroll.verticalScrollBar().setValue(0)
+        self._style_nav(key)
+        if key in ("link", "reliability"):
+            self._refresh_server_status()
 
     def _filter(self, text):
+        """Search looks through EVERY section; clearing it goes back to the open page."""
         q = text.strip().lower()
+        if not q:
+            self._goto(self._page)
+            return
         vis = {}
         for row, card in self.rows:
-            show = (not q) or q in row.search or q in card._title.text().lower()
+            show = q in row.search or q in card._title.text().lower()
             row.setVisible(show)
             vis[card] = vis.get(card, False) or show
+        n = 0
         for c in self.cards.values():
-            c.setVisible(vis.get(c, True) if q else True)
+            on = vis.get(c, False)
+            c.setVisible(on)
+            n += on
+        self.page_title.setText(f"Search: “{text.strip()}”")
+        self.page_sub.setText(f"{n} matching group{'s' if n != 1 else ''} across all sections." if n else "Nothing matches. Try another word, like “microphone”, “theme” or “key”.")
+        self._style_nav("")
 
     def _touch(self, *_):
         if not self._loading:

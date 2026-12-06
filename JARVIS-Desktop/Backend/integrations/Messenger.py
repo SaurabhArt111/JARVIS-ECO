@@ -50,7 +50,8 @@ def _foreground_ok(tokens) -> bool:
 
 def _fg():
     import ctypes
-    return ctypes.windll.user32.GetForegroundWindow()
+    from Backend.core.Win32 import user32
+    return user32.GetForegroundWindow()
 
 
 def _ensure_focus(tokens, name):

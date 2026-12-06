@@ -32,7 +32,8 @@ def test_report_written_and_uploaded_once(monkeypatch, tmp_path):
         status_code = 200
 
     import requests
-    monkeypatch.setattr(requests, "post", lambda url, data, headers, timeout: (sent.append((url, json.loads(data))), R())[1])
+    import gzip
+    monkeypatch.setattr(requests, "post", lambda url, data, headers, timeout: (sent.append((url, json.loads(gzip.decompress(data)))), R())[1])
     vals = {"LinkRelayURL": "ws://h:8787/ws"}
     monkeypatch.setattr(Crash.Config, "get", lambda k, d="": vals.get(k, d))
     p = Crash.report("crash", "boom", "msg", "Traceback\n  File \"x.py\", line 1\nValueError", send=False)
@@ -40,6 +41,33 @@ def test_report_written_and_uploaded_once(monkeypatch, tmp_path):
     assert Crash.upload_pending() == 1
     assert sent[0][0] == "http://h:8787/api/report" and sent[0][1]["reports"][0]["kind"] == "crash"
     assert Crash.upload_pending() == 0                       # nothing left queued
+
+
+def test_big_queue_is_sent_in_batches_and_413_is_split_then_shrunk(monkeypatch, tmp_path):
+    """v5.7 sent 20 reports with logs in one 700 KB request and JARVIS Server 2 cut the connection: nothing was ever delivered."""
+    import gzip
+    import requests
+    monkeypatch.setattr(Crash, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(Crash, "install_id", lambda: "abc")
+    monkeypatch.setattr(Crash, "tail", lambda *a, **k: "L" * 20000)
+    vals = {"LinkRelayURL": "ws://h:8787/ws"}
+    monkeypatch.setattr(Crash.Config, "get", lambda k, d="": vals.get(k, d))
+    for i in range(25):
+        Crash.report("crash", f"boom {i}", "m", "Traceback\n" + "S" * 15000, send=False)
+    sizes = []
+
+    class R:
+        def __init__(self, c): self.status_code = c
+
+    def post(url, data, headers, timeout):
+        body = gzip.decompress(data)
+        sizes.append(len(body))
+        return R(413 if len(body) > 96 * 1024 else 200)       # behaves like a JARVIS Server 2.x
+    monkeypatch.setattr(requests, "post", post)
+    assert Crash.upload_pending() == 25
+    assert max(s for s in sizes if s <= 96 * 1024) <= 96 * 1024
+    assert Crash.pending() == []
+    assert Crash.last_upload["ok"] is True
 
 
 def test_watchdog_restarts_after_crash_and_stops_on_clean_exit(tmp_path):

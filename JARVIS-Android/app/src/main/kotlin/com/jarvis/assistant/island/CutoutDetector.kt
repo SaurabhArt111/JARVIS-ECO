@@ -12,7 +12,9 @@ import com.jarvis.core.island.InsetsPx
 import com.jarvis.core.island.RectPx
 
 /** What the window system reports about the display right now, in the units [com.jarvis.core.island.IslandGeometry] takes. */
-data class DisplayInfo(val width: Int, val height: Int, val density: Float, val rotation: Int, val statusBar: Int, val insets: InsetsPx, val cutouts: List<RectPx>)
+data class DisplayInfo(val width: Int, val height: Int, val density: Float, val rotation: Int, val statusBar: Int, val insets: InsetsPx, val cutouts: List<RectPx>,
+                       /** v1.3: the cutout PATH bounds (the real punch-hole outline) where Android provides it (API 31+). */
+                       val lenses: List<RectPx> = emptyList())
 
 /**
  * Reads the window bounds, status-bar height and display-cutout rectangles from the framework. It reports ONLY what Android says about the cutout (bounding
@@ -56,10 +58,30 @@ object CutoutDetector {
             val id = res.getIdentifier("status_bar_height", "dimen", "android")
             if (id != 0) statusBar = res.getDimensionPixelSize(id)
         }
-        return DisplayInfo(width, height, density, rotation, statusBar, insetsOf(cutout), rectsOf(cutout))
+        return DisplayInfo(width, height, density, rotation, statusBar, insetsOf(cutout), rectsOf(cutout), lensesOf(cutout))
     }
 
     private fun rectsOf(c: DisplayCutout?): List<RectPx> = c?.boundingRects.orEmpty().map { it.toPx() }
+
+    /** Bounds of each closed shape in the cutout path - the punch hole itself (bounding rects are often padded to the status-bar height). */
+    private fun lensesOf(c: DisplayCutout?): List<RectPx> {
+        if (c == null || Build.VERSION.SDK_INT < 31) return emptyList()
+        return try {
+            val path = c.cutoutPath ?: return emptyList()
+            val b = android.graphics.RectF()
+            @Suppress("DEPRECATION") path.computeBounds(b, true)
+            if (b.isEmpty) return emptyList()
+            // one path can hold two holes (dual cameras far apart); split per bounding rect so each hole gets its own lens
+            val rects = c.boundingRects
+            if (rects.size <= 1) listOf(RectPx(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()))
+            else rects.mapNotNull { r ->
+                val clip = android.graphics.Path(); clip.addRect(android.graphics.RectF(r), android.graphics.Path.Direction.CW)
+                val part = android.graphics.Path(path); if (!part.op(clip, android.graphics.Path.Op.INTERSECT)) return@mapNotNull null
+                val pb = android.graphics.RectF(); @Suppress("DEPRECATION") part.computeBounds(pb, true)
+                if (pb.isEmpty) null else RectPx(pb.left.toInt(), pb.top.toInt(), pb.right.toInt(), pb.bottom.toInt())
+            }
+        } catch (_: Throwable) { emptyList() }
+    }
 
     private fun insetsOf(c: DisplayCutout?): InsetsPx {
         if (c == null) return InsetsPx()

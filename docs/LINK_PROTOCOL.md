@@ -193,6 +193,17 @@ The phone uses it when its own server address is empty, or always while "Use the
 end-to-end encrypted link, the tokens are never sent in the clear. A JARVIS Server on the same Wi-Fi also announces itself on UDP 47801
 (`{"jl":1,"t":"relay","url":"ws://…/ws"}`, on by default since server 2.1); both apps adopt it when no server is set.
 
+### 12.1 JARVIS Server 3 (desktop 5.8 / android 1.3)
+
+* `POST /api/report` takes `{"reports":[…]}` up to 4 MB (gzip allowed) and answers **413 JSON** when a body is too big; the apps send batches
+  of at most ~600 KB (desktop, gzip) / 80 KB (android) and split / trim on 413, so a queue can never get stuck again.
+* `POST /api/hello` answers `{"commands":[{id,type,args}], "announcement":{text,level}, "latest":{version,url,notes}, "updateRequired":{min},
+  "server":"wss://…/ws"}`. Command types: `message`, `sync_now`, `upload_logs`, `safe_mode` (desktop), `restart`. The next hello carries
+  `"acks":[{id, ok, text}]`.
+* `GET /api/info` describes the server (version, which tokens are required) for the apps' **Test server** button.
+* Plain `http://` / `ws://` is accepted by the apps only for private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, `.local`, localhost);
+  anything on the internet must be `https://` / `wss://`.
+
 ## 13. Bhandoor protocol (v1.1)
 
 The phone seals the PC behind a full-screen lock that stays above every window until it is opened with the Bhandoor PIN on the PC

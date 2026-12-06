@@ -19,7 +19,7 @@ UNSUPPORTED = "Window and display control currently works on Windows only."
 if IS_WIN:
     import ctypes
     from ctypes import wintypes
-    user32 = ctypes.windll.user32
+    from Backend.core.Win32 import user32, window_text  # thread-aware: keeps the GIL on the GUI thread (see Backend/core/Win32.py)
     dwmapi = ctypes.windll.dwmapi
     kernel32 = ctypes.windll.kernel32
     try:
@@ -179,12 +179,9 @@ if IS_WIN:
 
 
 def _title(hwnd):
-    n = user32.GetWindowTextLengthW(hwnd)
-    if n <= 0:
-        return ""
-    buf = ctypes.create_unicode_buffer(n + 1)
-    user32.GetWindowTextW(hwnd, buf, n + 1)
-    return buf.value
+    # InternalGetWindowText reads the title without sending WM_GETTEXT: listing windows from a background thread no longer makes Jarvis's
+    # own GUI thread run code (one of the causes of the 0xC0000005 crashes) and a hung app can no longer freeze the caller.
+    return window_text(hwnd)
 
 
 def _class(hwnd):

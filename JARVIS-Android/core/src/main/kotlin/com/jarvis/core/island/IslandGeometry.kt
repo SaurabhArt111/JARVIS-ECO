@@ -51,7 +51,9 @@ enum class IslandSource { CUTOUT, SETTING, FALLBACK }
 /** The user's choices from Settings (position, offsets in dp, size in percent). */
 data class IslandConfig(val position: IslandPosition = IslandPosition.AUTO, val offsetXdp: Float = 0f, val offsetYdp: Float = 0f, val sizePercent: Int = 100,
                         /** Keep the island where it physically is (at the camera / where the user put it) when the screen rotates. */
-                        val followDevice: Boolean = true, val shape: IslandShape = IslandShape.PILL)
+                        val followDevice: Boolean = true, val shape: IslandShape = IslandShape.PILL,
+                        /** v1.3 ring calibration: gap between the lens and the arcs (dp), and a fine shift (dp) when a phone reports its camera off-centre. */
+                        val ringGapDp: Float = 3f, val ringNudgeXdp: Float = 0f, val ringNudgeYdp: Float = 0f)
 
 data class IslandInputs(
     /** Size of the window the island lives in (current window bounds, so folding and split-screen are handled). */
@@ -69,6 +71,8 @@ data class IslandInputs(
     val expanded: Boolean = false,
     val compact: SizeDp = SizeDp(168f, 36f),
     val expandedSize: SizeDp = SizeDp(340f, 168f),
+    /** v1.3: bounds of the cutout PATH (DisplayCutout.getCutoutPath, API 31+) - the real punch-hole outline, often much tighter than the bounding rect. */
+    val lenses: List<RectPx> = emptyList(),
 )
 
 /**
@@ -100,6 +104,23 @@ data class IslandPlacement(
 object IslandGeometry {
     private const val CENTER_BAND = 0.12f      // cutout centre within 12 % of the middle of the screen counts as "centred"
     private const val MIN_TOUCH_DP = 48f
+
+    /**
+     * The camera lens inside a cutout: the cutout-path bounds when Android gives them (and they sit inside the cutout), otherwise a circle estimated
+     * from the bounding rect - its diameter is the SHORT side, and a rect that is much taller than wide hangs from the top edge, so the lens sits at
+     * its bottom. A wide rect is a notch (not a hole): then the whole rect is used.
+     */
+    fun lensOf(cutout: RectPx, lenses: List<RectPx> = emptyList()): RectPx {
+        lenses.firstOrNull { it.width > 0 && it.height > 0 && it.centerX >= cutout.left && it.centerX <= cutout.right && it.centerY >= cutout.top && it.centerY <= cutout.bottom }
+            ?.let { l -> val d = min(l.width, l.height); return RectPx((l.centerX - d / 2f).roundToInt(), (l.centerY - d / 2f).roundToInt(), (l.centerX - d / 2f).roundToInt() + d, (l.centerY - d / 2f).roundToInt() + d) }
+        val w = cutout.width; val h = cutout.height
+        if (w > h * 2) return cutout                                          // a notch
+        val d = min(w, h)
+        val cx = cutout.centerX
+        val cy = if (h > w * 1.2f) cutout.bottom - d / 2f else cutout.centerY
+        val l = (cx - d / 2f).roundToInt(); val t = (cy - d / 2f).roundToInt()
+        return RectPx(l, t, l + d, t + d)
+    }
 
     fun place(i: IslandInputs): IslandPlacement =
         if (i.config.followDevice && i.rotation in 1..3 && i.displayWidth > 0 && i.displayHeight > 0) placeFollowingDevice(i) else placeUpright(i)
@@ -292,11 +313,15 @@ object IslandGeometry {
         var compactPlacement = IslandPlacement(x, y, cw, ch, anchor, source, reason, hitRect(rect, dp(MIN_TOUCH_DP), w, h), keepOutFor(rect, valid, gap))
         // ---- v1.1 shapes. RING: a tight frame around the camera (the view draws only two side arcs). NOTCH: hangs from the top edge.
         if (cfg.position == IslandPosition.AUTO && cfg.shape == IslandShape.RING && primary != null && !landscape) {
-            val pad = dp(5f) + dp(3f)                                     // gap to the lens + arc thickness
-            val side = max(primary.width, primary.height)
-            val rw = side + 2 * pad
-            val rx = (primary.centerX - rw / 2f).roundToInt()
-            val ry = max(0, (primary.centerY - rw / 2f).roundToInt())
+            // v1.3: hug the LENS, not the cutout's bounding rectangle. Many phones (Xiaomi / Redmi / POCO among them) report a bounding rect that is
+            // far bigger than the punch hole - often the full status-bar height - so the arcs floated a long way from the camera.
+            val lens = lensOf(primary, i.lenses)
+            val pad = dp(cfg.ringGapDp.coerceIn(0f, 16f)) + dp(3f)        // gap to the lens + arc thickness
+            val rw = lens.width + 2 * pad
+            val cxL = lens.centerX + dp(cfg.ringNudgeXdp.coerceIn(-40f, 40f))
+            val cyL = lens.centerY + dp(cfg.ringNudgeYdp.coerceIn(-40f, 40f))
+            val rx = (cxL - rw / 2f).roundToInt()
+            val ry = max(0, (cyL - rw / 2f).roundToInt())
             val ring = RectPx(rx, ry, rx + rw, ry + rw)
             val ringPlacement = IslandPlacement(rx, ry, rw, rw, IslandAnchor.CENTER, IslandSource.CUTOUT, "a ring around the camera cutout",
                 hitRect(ring, dp(MIN_TOUCH_DP), w, h), listOf(primary))

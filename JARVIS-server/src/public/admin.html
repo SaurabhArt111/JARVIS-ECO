@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS Server · Control</title>
+<style>
+:root{--bg:#05080f;--bg2:#0a0f1c;--p:#0e1526;--p2:#131c32;--p3:#18233d;--line:#1c2742;--line2:#263457;--t:#e9effc;--m:#8794b2;--m2:#5d6a88;
+--a:#2bd4f0;--a2:#5b8cff;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--vio:#a78bfa;--r:14px;--sh:0 10px 30px #0008}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:radial-gradient(900px 500px at 15% -10%,#0d2a3c55,transparent 60%),radial-gradient(800px 500px at 100% 0,#1b1c4a44,transparent 60%),var(--bg);
+color:var(--t);font:14px/1.5 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--a);text-decoration:none}button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+nav{background:linear-gradient(180deg,#080d19,#060a13);border-right:1px solid var(--line);padding:16px 10px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 10px 16px}.orb{width:30px;height:30px;border-radius:50%;flex:none;
+background:radial-gradient(circle at 35% 30%,#b7f6ff,var(--a) 38%,#0b3b52 75%);box-shadow:0 0 22px #2bd4f077}
+.brand b{letter-spacing:.16em;font-size:13px}.brand small{display:block;color:var(--m);font-size:10.5px;letter-spacing:.12em}
+.sec{color:var(--m2);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:12px 12px 4px}
+nav button{display:flex;align-items:center;gap:10px;background:none;border:0;color:var(--m);padding:8px 12px;border-radius:9px;cursor:pointer;text-align:left;width:100%}
+nav button svg{width:17px;height:17px;flex:none;opacity:.9}nav button:hover{background:#0f1830;color:var(--t)}
+nav button.on{background:linear-gradient(90deg,#2bd4f01f,#5b8cff12);color:var(--t);box-shadow:inset 2px 0 0 var(--a)}
+.badge{margin-left:auto;background:var(--bad);color:#2a0710;border-radius:99px;font-size:10.5px;padding:0 7px;font-weight:700}
+.me{margin-top:auto;padding:10px 12px;border-top:1px solid var(--line);color:var(--m);font-size:12.5px}
+.me b{color:var(--t)}.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--m)}.live i{width:7px;height:7px;border-radius:50%;background:var(--m2)}
+.live.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+main{padding:22px 28px 60px;max-width:1500px;width:100%}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap}.head h1{margin:0;font-size:22px;font-weight:650}.head .sub{color:var(--m)}
+.sp{flex:1}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.card{background:linear-gradient(180deg,var(--p2),var(--p));border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.card h3{margin:0 0 10px;font-size:14px;font-weight:600}
+.k{color:var(--m);font-size:11px;text-transform:uppercase;letter-spacing:.08em}.v{font-size:26px;font-weight:650;margin-top:2px;line-height:1.2}.v small{font-size:12.5px;color:var(--m);font-weight:400}
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+@media(max-width:1100px){.cols,.cols3{grid-template-columns:1fr}}
+@media(max-width:860px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.sec,.me{display:none}main{padding:16px}}
+input,select,textarea{background:var(--p3);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--a)}textarea{width:100%;min-height:80px;resize:vertical}
+.btn{background:var(--p3);border:1px solid var(--line2);border-radius:9px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--a)}.btn.pri{background:linear-gradient(90deg,var(--a),var(--a2));border:0;color:#031520;font-weight:650}
+.btn.bad{color:var(--bad)}.btn.sm{padding:4px 9px;font-size:12.5px}.btn:disabled{opacity:.5;cursor:default}
+.tbl{background:var(--p);border:1px solid var(--line);border-radius:var(--r);overflow:auto;max-height:72vh}
+table{width:100%;border-collapse:separate;border-spacing:0}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--m);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em;position:sticky;top:0;background:var(--p);z-index:1}
+tr.click{cursor:pointer}tr.click:hover td{background:#111a30}td .t{max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;border:1px solid var(--line2);white-space:nowrap;color:var(--m)}
+.crash,.anr{color:var(--bad);border-color:#5b2333}.error{color:var(--warn);border-color:#5a4520}.issue{color:var(--a);border-color:#1b4a5e}
+.resolved{color:var(--ok);border-color:#1d4d3a}.ignored{color:var(--m2)}.regression{color:#fff;background:#b4233e;border-color:#b4233e}
+.desktop{color:var(--a2)}.android{color:var(--ok)}.server{color:var(--vio)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#33405e;margin-right:6px;vertical-align:1px}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+pre{background:#060a13;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:420px;white-space:pre-wrap;word-break:break-word;font:12px/1.45 "Cascadia Mono",Consolas,ui-monospace,monospace;margin:6px 0 14px}
+.muted{color:var(--m)}.ok{color:var(--ok)}.err{color:var(--bad)}.warnc{color:var(--warn)}
+.empty{padding:34px;text-align:center;color:var(--m)}code{background:#0a1122;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:12.5px}
+.drawer{position:fixed;inset:0 0 0 auto;width:min(820px,96vw);background:var(--bg2);border-left:1px solid var(--line);transform:translateX(102%);transition:transform .22s ease;z-index:30;overflow:auto;padding:22px;box-shadow:var(--sh)}
+.drawer.on{transform:none}.scrim{position:fixed;inset:0;background:#000a;z-index:29;display:none}.scrim.on{display:block}
+.drawer h2{margin:10px 0 4px;font-size:19px}.drawer h4{margin:16px 0 4px;font-size:12px;color:var(--m);text-transform:uppercase;letter-spacing:.08em}
+.chart svg{width:100%;height:180px;display:block}.legend{display:flex;gap:12px;font-size:12px;color:var(--m)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.list .it{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.list .it:last-child{border:0}
+.toast{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;gap:8px}
+.toast div{background:var(--p3);border:1px solid var(--line2);border-radius:10px;padding:10px 14px;box-shadow:var(--sh);animation:in .2s ease}
+.toast .bad{border-color:#5b2333}@keyframes in{from{transform:translateY(8px);opacity:0}}
+.login{max-width:380px;margin:12vh auto;padding:30px;text-align:center}.login input{width:100%;margin:6px 0}.login .btn{width:100%;margin-top:10px}
+.field{display:flex;flex-direction:column;gap:4px;margin:8px 0}.field label{color:var(--m);font-size:12px}
+.seg{display:inline-flex;background:var(--p3);border:1px solid var(--line2);border-radius:9px;padding:2px}.seg button{background:none;border:0;padding:5px 11px;border-radius:7px;cursor:pointer;color:var(--m)}
+.seg button.on{background:var(--p);color:var(--t);box-shadow:0 1px 0 var(--line2)}
+.bar{height:6px;border-radius:9px;background:#18233d;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--a2))}
+.logs{height:62vh;max-height:none;margin:0}.lv-warn{color:var(--warn)}.lv-error{color:var(--bad)}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}.kv div:nth-child(odd){color:var(--m)}
+.switch{position:relative;display:inline-block;width:38px;height:21px;flex:none}.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#26314f;border-radius:21px;transition:.15s;cursor:pointer}.switch span:before{content:"";position:absolute;width:15px;height:15px;left:3px;top:3px;background:#cfd8ee;border-radius:50%;transition:.15s}
+.switch input:checked+span{background:var(--a2)}.switch input:checked+span:before{transform:translateX(17px);background:#fff}
+.setrow{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.setrow:last-child{border:0}.setrow .d{flex:1}.setrow .d small{display:block;color:var(--m)}
+</style>
+</head>
+<body>
+<div id="root"></div><div class="scrim" id="scrim"></div><div class="drawer" id="drawer"></div><div class="toast" id="toast"></div>
+<script>
+'use strict';
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{if(!t)return'never';const s=(Date.now()-t)/1000;return s<45?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
+const dur=s=>s<60?s+'s':s<3600?Math.round(s/60)+'m':s<86400?Math.floor(s/3600)+'h '+Math.round(s%3600/60)+'m':Math.floor(s/86400)+'d '+Math.round(s%86400/3600)+'h';
+const when=t=>t?new Date(t).toLocaleString():'—';
+const toast=(m,bad)=>{const d=document.createElement('div');d.textContent=m;if(bad)d.className='bad';$('#toast').append(d);setTimeout(()=>d.remove(),3800)};
+async function api(u,o={}){const r=await fetch('/admin/api/'+u,{...o,credentials:'same-origin',headers:{'Content-Type':'application/json','X-Jarvis-Admin':'1',...(o.headers||{})},body:o.body&&typeof o.body!=='string'?JSON.stringify(o.body):o.body});
+ if(r.status===401){login();throw new Error('login')}const j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||('Error '+r.status),true);throw new Error(j.error||r.status)}return j}
+const I={home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',dev:'M4 5h16v11H4zM9 20h6M12 16v4',rep:'M12 3l10 18H2zM12 10v4M12 17.5v.5',relay:'M4 8h13l-3-3M20 16H7l3 3',loc:'M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+ mega:'M3 11v2l13 5V6zM16 9a4 4 0 0 1 0 6M6 14l1 5h3l-1-4',ev:'M4 6h16M4 12h16M4 18h10',log:'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',set:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+ users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',net:'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01'};
+const ico=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+I[n]+'"/></svg>';
+const card=(k,v,sub='')=>'<div class="card"><div class="k">'+k+'</div><div class="v">'+v+(sub?' <small>'+sub+'</small>':'')+'</div></div>';
+const COL={desktop:'#5b8cff',android:'#34d399',server:'#a78bfa',unknown:'#8794b2'};
+const PAGES=[['Monitor'],['overview','Overview','home'],['devices','Devices','dev'],['reports','Reports','rep'],['relay','Relay','relay'],['locations','Live locations','loc'],
+ ['Operate'],['broadcast','Broadcast & updates','mega'],['events','Audit log','ev'],['logs','Server log','log','admin'],['Configure'],['network','Network & hosting','net','admin'],['settings','Server settings','set','admin'],['users','Accounts','users','owner'],['profile','My account','users']];
+let ME=null,OV=null,tab=location.hash.slice(1)||'overview',ES=null,filt={app:'',kind:'',status:'open',q:'',install:'',tag:''},sel=new Set(),logLines=[];
+const can=r=>ME&&['owner','admin','viewer'].indexOf(ME.role)<=['owner','admin','viewer'].indexOf(r);
+
+function login(msg){if(ES){ES.close();ES=null}
+ $('#root').innerHTML='<form class="card login" id="lf"><div class="orb" style="margin:0 auto 14px;width:48px;height:48px"></div><h2 style="letter-spacing:.18em;margin:0">J.A.R.V.I.S.</h2><div class="muted" style="margin-bottom:14px">Server control</div>'
+ +'<div class="err" id="le">'+esc(msg||'')+'</div><input id="lu" placeholder="Name" value="admin" autocomplete="username"><input id="lp" type="password" placeholder="Password" autocomplete="current-password" autofocus>'
+ +'<input id="lc" placeholder="6-digit code" inputmode="numeric" autocomplete="one-time-code" hidden><button class="btn pri">Sign in</button>'
+ +'<p class="muted" style="font-size:12px;margin-top:14px">First start: the password is in the server console and in <code>data/FIRST_ADMIN_PASSWORD.txt</code> (or set ADMIN_PASSWORD).</p></form>';
+ $('#lf').onsubmit=async e=>{e.preventDefault();const r=await fetch('/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:$('#lu').value,password:$('#lp').value,code:$('#lc').value})});
+  const j=await r.json().catch(()=>({}));if(r.ok){boot();return}if(j.need==='totp'){$('#lc').hidden=false;$('#lc').focus()}$('#le').textContent=j.error||'Sign-in failed'}}
+
+async function boot(){try{ME=await api('me')}catch(e){return}
+ $('#root').innerHTML='<div class="app"><nav><div class="brand"><div class="orb"></div><div><b>J.A.R.V.I.S.</b><small>SERVER CONTROL</small></div></div>'
+ +PAGES.map(p=>p.length===1?'<div class="sec">'+p[0]+'</div>':(p[3]&&!can(p[3])?'':'<button data-t="'+p[0]+'">'+ico(p[2])+p[1]+(p[0]==='reports'?'<span class="badge" id="nb" hidden></span>':'')+'</button>')).join('')
+ +'<div class="me"><span class="live" id="live"><i></i>live</span><br><b>'+esc(ME.user)+'</b> · '+ME.role+'<br><a href="/admin/logout">Sign out</a></div></nav><main id="main"></main></div>';
+ $$('nav button[data-t]').forEach(b=>b.onclick=()=>go(b.dataset.t));connect();go(tab)}
+function go(t,extra){tab=t;location.hash=t;$$('nav button[data-t]').forEach(x=>x.classList.toggle('on',x.dataset.t===t));if(extra)Object.assign(filt,extra);closeDrawer();R[t]?R[t]():R.overview()}
+function connect(){if(ES)ES.close();ES=new EventSource('/admin/api/stream');ES.onopen=()=>$('#live')&&$('#live').classList.add('on');ES.onerror=()=>$('#live')&&$('#live').classList.remove('on');
+ ES.addEventListener('overview',e=>{OV=JSON.parse(e.data);badge();if(tab==='overview')R.overview(OV)});
+ ES.addEventListener('report',e=>{const d=JSON.parse(e.data);if(d.isNew)toast('New report');if(d.regression)toast('A fixed problem came back',true);if(tab==='reports')loadReports()});
+ ES.addEventListener('event',e=>{if(tab==='events')R.events()});
+ ES.addEventListener('log',e=>{const l=JSON.parse(e.data);logLines.push(l);if(logLines.length>1500)logLines.shift();if(tab==='logs')appendLog(l)})}
+function badge(){const b=$('#nb');if(!b||!OV)return;b.hidden=!OV.reports.open;b.textContent=OV.reports.open}
+function head(t,sub,right=''){return '<div class="head"><div><h1>'+t+'</h1><div class="sub">'+sub+'</div></div><span class="sp"></span>'+right+'</div>'}
+function openDrawer(h){$('#drawer').innerHTML=h;$('#drawer').classList.add('on');$('#scrim').classList.add('on');$('#drawer').scrollTop=0}
+function closeDrawer(){$('#drawer').classList.remove('on');$('#scrim').classList.remove('on')}$('#scrim').onclick=closeDrawer;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+
+function chart(days){const W=760,H=170,P=24,max=Math.max(1,...days.map(d=>d.total)),bw=(W-P*2)/days.length;let s='<svg viewBox="0 0 '+W+' '+(H+20)+'" preserveAspectRatio="none">';
+ for(let i=0;i<=4;i++){const y=P/2+(H-P)*i/4;s+='<line x1="'+P+'" x2="'+(W-P/2)+'" y1="'+y+'" y2="'+y+'" stroke="#1c2742"/>'+(i<4?'<text x="2" y="'+(y+4)+'" fill="#5d6a88" font-size="10">'+Math.round(max*(4-i)/4)+'</text>':'')}
+ days.forEach((d,i)=>{let y=H-P/2;const x=P+i*bw+bw*.2,w=bw*.6;for(const[a,n]of Object.entries(d.byApp)){const h=(H-P)*n/max;y-=h;s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="3" fill="'+(COL[a]||COL.unknown)+'"><title>'+d.day+' · '+a+': '+n+'</title></rect>'}
+ if(i%2===0||days.length<10)s+='<text x="'+(x+w/2)+'" y="'+(H+12)+'" fill="#8794b2" font-size="10" text-anchor="middle">'+d.day.slice(5)+'</text>'});return s+'</svg>'}
+
+const R={};
+R.overview=async(o)=>{o=o||OV||await api('overview');OV=o;badge();const r=o.reports,d=o.devices;
+ const mem=Math.round((1-o.sysFreeMb/o.sysTotalMb)*100);
+ $('#main').innerHTML=head('Overview','Everything that talks to this server, live.',(o.maintenance?'<span class="pill crash">maintenance mode</span>':'')+(o.acceptReports?'':'<span class="pill error">reports paused</span>'))
+ +'<div class="grid">'+card('Devices online',d.online,'of '+d.total)+card('Open problems',r.open,(r.regressions?'<span class="err">'+r.regressions+' came back</span>':r.total+' total'))
+ +card('Reports today',r.hits24h,r.last24h+' kinds')+card('Phone ⇄ PC links',o.relay.paired,o.relay.clients+' sockets')+card('Live locations',o.locations.members,o.locations.groups+' groups')
+ +card('Uptime',dur(o.uptimeSec),o.restarts+' restarts')+card('Server memory',o.rssMb+' MB','machine '+mem+'% used')+card('CPU load',o.load[0].toFixed(2),o.cpus+' cores')+'</div>'
+ +'<div class="cols"><div class="card chart"><div class="row"><h3 style="margin:0">Reports · last 14 days</h3><span class="sp"></span><div class="legend">'+['desktop','android','server'].map(a=>'<span><i style="background:'+COL[a]+'"></i>'+a+'</span>').join('')+'</div></div>'+chart(o.daily)+'</div>'
+ +'<div class="card"><h3>Latest open problems</h3><div class="list">'+(o.recent.length?o.recent.map(x=>'<div class="it click" data-id="'+x.id+'" style="cursor:pointer"><span class="pill '+(x.regression?'regression':x.kind)+'">'+(x.regression?'back':x.kind)+'</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.title)+'</span><span class="muted">×'+x.count+'</span></div>').join(''):'<div class="empty">Nothing open. 🎉</div>')+'</div></div></div>'
+ +'<div class="cols3"><div class="card"><h3>Devices by app</h3>'+(Object.entries(d.byApp).map(([a,n])=>'<div class="row" style="margin:6px 0"><span class="'+a+'" style="width:80px">'+a+'</span><div class="bar" style="flex:1"><i style="width:'+Math.round(n/Math.max(1,d.total)*100)+'%"></i></div><b>'+n+'</b></div>').join('')||'<div class="muted">No device has checked in yet.</div>')
+ +'<div class="muted" style="margin-top:8px">'+d.safeMode+' in safe mode · '+d.blocked+' blocked · '+d.linked+' linked</div></div>'
+ +'<div class="card"><h3>Most-hit versions</h3>'+(r.topVersions.length?r.topVersions.map(v=>'<div class="row" style="margin:4px 0"><span style="flex:1">'+esc(v.k)+'</span><b>'+v.n+'</b></div>').join(''):'<div class="muted">No reports yet.</div>')+'</div>'
+ +'<div class="card"><h3>Server</h3><div class="kv"><div>Version</div><div>v'+esc(o.version)+' · node '+esc(o.node)+'</div><div>Host</div><div>'+esc(o.host)+' · '+esc(o.platform)+'</div><div>Public address</div><div>'+(o.publicUrl?'<code>'+esc(o.publicUrl)+'</code>':'<span class="muted">not set</span>')+'</div>'
+ +'<div>On the network</div><div>'+(o.urls.map(u=>'<code>'+esc(u.url)+'</code>').join('<br>')||'<span class="muted">this machine only</span>')+'</div><div>Relay traffic</div><div>'+o.relay.forwarded+' frames · '+Math.round(o.relay.bytes/1048576)+' MB</div><div>Data on disk</div><div>'+o.dataKb+' KB</div></div></div></div>';
+ $$('.it.click').forEach(e=>e.onclick=()=>openReport(e.dataset.id))};
+
+R.devices=async()=>{const d=await api('devices');let view=filt.dview||'all';
+ const draw=()=>{const list=d.devices.filter(x=>view==='all'||(view==='online'?x.online:view==='problems'?(x.safeMode||x.pending||x.blocked||(x.lastCrash&&Date.now()-x.lastCrash<86400000)):x.app===view));
+ $('#main').innerHTML=head('Devices','Every JARVIS install that checks in. Online = seen in the last 6 minutes.',
+  '<div class="seg" id="dv">'+['all','online','problems','desktop','android'].map(v=>'<button data-v="'+v+'" class="'+(v===view?'on':'')+'">'+v+'</button>').join('')+'</div>'+(can('admin')?'<button class="btn" id="bc">Command all…</button>':''))
+ +(list.length?'<div class="tbl"><table><tr><th>Device</th><th>App</th><th>Version</th><th>Link</th><th>Health</th><th>Last seen</th><th>Waiting</th></tr>'+list.map(x=>'<tr class="click" data-id="'+x.install+'"><td><span class="dot '+(x.blocked?'bad':x.online?'on':'')+'"></span><b>'+esc(x.label||x.name||x.device||x.install)+'</b><div class="muted" style="font-size:12px">'+esc(x.device)+' · '+esc(x.os)+'</div></td>'
+ +'<td><span class="'+x.app+'">'+x.app+'</span></td><td>'+esc(x.version||'—')+'</td><td>'+(x.link&&x.link.connected?'<span class="ok">● '+esc(x.link.route||'on')+'</span> '+esc(x.link.peer||''):x.link&&x.link.paired?'<span class="muted">paired, offline</span>':'<span class="muted">—</span>')+'</td>'
+ +'<td>'+(x.blocked?'<span class="pill crash">blocked</span> ':'')+(x.safeMode?'<span class="pill error">safe mode '+x.safeMode+'</span> ':'')+(x.lastCrash?'<span class="muted">crash '+ago(x.lastCrash)+'</span> ':'')+(x.pending?'<span class="pill">'+x.pending+' queued</span>':'')+(!x.blocked&&!x.safeMode&&!x.lastCrash&&!x.pending?'<span class="ok">healthy</span>':'')+'</td>'
+ +'<td title="'+when(x.lastSeen)+'">'+ago(x.lastSeen)+'</td><td>'+(x.waiting?'<span class="pill issue">'+x.waiting+'</span>':'')+'</td></tr>').join('')+'</table></div>':'<div class="card empty">No devices here. The apps check in every 5 minutes once they know this server.</div>');
+ $$('#dv button').forEach(b=>b.onclick=()=>{view=filt.dview=b.dataset.v;draw()});$$('tr.click').forEach(tr=>tr.onclick=()=>openDevice(tr.dataset.id));if($('#bc'))$('#bc').onclick=()=>commandDrawer(null)};draw()};
+
+function cmdForm(){return '<div class="field"><label>Command</label><select id="ct"><option value="message">Show a message</option><option value="sync_now">Send queued reports now</option><option value="upload_logs">Upload the recent log</option><option value="safe_mode">Restart in safe mode (desktop)</option><option value="restart">Restart the app</option></select></div>'
+ +'<div id="ca"></div><button class="btn pri" id="cs">Send</button> <span class="muted">Delivered with the next check-in (within 5 minutes).</span>'}
+function cmdWire(send){const args=()=>{const t=$('#ct').value;$('#ca').innerHTML=t==='message'?'<div class="field"><label>Title</label><input id="cx1" value="JARVIS"></div><div class="field"><label>Text</label><textarea id="cx2"></textarea></div>':t==='safe_mode'?'<div class="field"><label>Level</label><select id="cx1"><option value="1">1 · audio add-ons off</option><option value="2">2 · also the microphone</option><option value="0">0 · normal</option></select></div>':''};
+ $('#ct').onchange=args;args();$('#cs').onclick=async()=>{const t=$('#ct').value;const a=t==='message'?{title:$('#cx1').value,text:$('#cx2').value}:t==='safe_mode'?{level:+$('#cx1').value}:{};await send(t,a)}}
+function commandDrawer(){openDrawer('<div class="row"><b>Command every device</b><span class="sp"></span><button class="btn" onclick="closeDrawer()">Close</button></div><div class="field"><label>Which devices</label><select id="capp"><option value="">All</option><option>desktop</option><option>android</option></select></div>'+cmdForm());
+ cmdWire(async(t,a)=>{const r=await api('devices/broadcast',{method:'POST',body:{app:$('#capp').value,type:t,args:a}});toast('Queued for '+r.n+' device(s)');closeDrawer()})}
+async function openDevice(id){const {device:x,reports}=await api('devices/'+id);
+ openDrawer('<div class="row"><span class="dot '+(x.online?'on':'')+'"></span><span class="'+x.app+'">'+x.app+'</span><span class="sp"></span><button class="btn" onclick="closeDrawer()">Close</button></div>'
+ +'<h2>'+esc(x.label||x.name||x.install)+'</h2><div class="muted">'+esc(x.device)+' · '+esc(x.os)+' · v'+esc(x.version)+'</div>'
+ +'<h4>Details</h4><div class="kv"><div>Install id</div><div><code>'+esc(x.install)+'</code></div><div>First seen</div><div>'+when(x.firstSeen)+'</div><div>Last seen</div><div>'+when(x.lastSeen)+' ('+x.hellos+' check-ins)</div><div>Address</div><div>'+esc(x.ip)+'</div>'
+ +'<div>Phone link</div><div>'+(x.link.connected?'connected via '+esc(x.link.route)+' to '+esc(x.link.peer):x.link.paired?'paired, not connected':'not paired')+'</div><div>Safe mode</div><div>'+(x.safeMode||'off')+'</div><div>Crashes</div><div>'+(x.crashes||0)+(x.lastCrash?' · last '+ago(x.lastCrash):'')+'</div><div>Queued reports</div><div>'+x.pending+'</div></div>'
+ +(can('admin')?'<h4>Label &amp; notes</h4><input id="dl" placeholder="Label, e.g. Dhruv\'s laptop" value="'+esc(x.label||'')+'" style="width:100%"><textarea id="dn" placeholder="Notes" style="margin-top:6px">'+esc(x.notes||'')+'</textarea><div class="row" style="margin-top:6px"><button class="btn" id="dsv">Save</button><span class="sp"></span><button class="btn '+(x.blocked?'':'bad')+'" id="dbl">'+(x.blocked?'Unblock':'Block this device')+'</button><button class="btn bad" id="dfg">Forget</button></div>'
+ +'<h4>Remote command</h4>'+cmdForm():'')
+ +'<h4>Commands</h4>'+((x.commands||[]).length?'<div class="tbl" style="max-height:220px"><table><tr><th>Command</th><th>Queued</th><th>Status</th></tr>'+x.commands.slice().reverse().map(c=>'<tr><td>'+esc(c.type)+(c.args&&c.args.text?' · '+esc(c.args.text.slice(0,40)):'')+'</td><td>'+ago(c.createdAt)+' by '+esc(c.by)+'</td><td>'+(c.doneAt?(c.ok?'<span class="ok">done</span> ':'<span class="err">failed</span> ')+esc(c.result||''):c.deliveredAt?'delivered':'waiting')+'</td></tr>').join('')+'</table></div>':'<div class="muted">None yet.</div>')
+ +'<h4>Reports from this device</h4>'+(reports.length?'<div class="list">'+reports.map(r=>'<div class="it click" data-id="'+r.id+'" style="cursor:pointer"><span class="pill '+r.kind+'">'+r.kind+'</span><span style="flex:1">'+esc(r.title)+'</span><span class="pill '+r.status+'">'+r.status+'</span></div>').join('')+'</div>':'<div class="muted">None.</div>'));
+ $$('#drawer .it.click').forEach(e=>e.onclick=()=>openReport(e.dataset.id));
+ if(can('admin')){$('#dsv').onclick=async()=>{await api('devices/'+id,{method:'PATCH',body:{label:$('#dl').value,notes:$('#dn').value}});toast('Saved')};
+  $('#dbl').onclick=async()=>{if(!x.blocked&&!confirm('Block this device? Its reports, check-ins are refused until you unblock it.'))return;await api('devices/'+id,{method:'PATCH',body:{blocked:!x.blocked}});openDevice(id)};
+  $('#dfg').onclick=async()=>{if(!confirm('Forget this device? It comes back when it checks in again.'))return;await api('devices/'+id,{method:'DELETE'});closeDrawer();R.devices()};
+  cmdWire(async(t,a)=>{await api('devices/'+id+'/command',{method:'POST',body:{type:t,args:a}});toast('Queued');openDevice(id)})}}
+
+R.reports=()=>{sel.clear();
+ $('#main').innerHTML=head('Reports','Crashes, errors and bug reports, folded by signature. A problem marked "fixed in" that comes back from that version or newer reopens as a regression.',
+  '<a class="btn" href="/admin/api/reports/export?format=csv">CSV</a><a class="btn" href="/admin/api/reports/export?format=json">JSON</a>')
+ +'<div class="row" style="margin-bottom:10px"><select id="fa"><option value="">All apps</option><option>desktop</option><option>android</option><option>server</option></select>'
+ +'<select id="fk"><option value="">All kinds</option><option>crash</option><option>error</option><option>issue</option><option>anr</option><option>restart</option><option>log</option></select>'
+ +'<select id="fs"><option value="open">Open</option><option value="regression">Came back</option><option value="resolved">Resolved</option><option value="ignored">Ignored</option><option value="">Any status</option></select>'
+ +'<input id="fq" placeholder="Search title, stack, device, version, tag" style="flex:1;min-width:220px">'+(filt.install?'<span class="pill">device '+esc(filt.install.slice(0,10))+' <a href="#" id="fx">×</a></span>':'')+'</div>'
+ +'<div class="row" id="bulk" hidden style="margin-bottom:10px"><b id="bn"></b><input id="bfix" placeholder="fixed in version" style="width:150px"><button class="btn sm" data-a="resolve">Resolve</button><button class="btn sm" data-a="ignore">Ignore</button><button class="btn sm" data-a="reopen">Reopen</button><input id="btag" placeholder="tag" style="width:110px"><button class="btn sm" data-a="tag">Tag</button><button class="btn sm bad" data-a="delete">Delete</button></div><div id="list"></div>';
+ $('#fa').value=filt.app;$('#fk').value=filt.kind;$('#fs').value=filt.status;$('#fq').value=filt.q;if($('#fx'))$('#fx').onclick=e=>{e.preventDefault();filt.install='';R.reports()};
+ ['fa','fk','fs'].forEach(i=>$('#'+i).onchange=loadReports);$('#fq').oninput=()=>{clearTimeout(window._q);window._q=setTimeout(loadReports,250)};
+ $$('#bulk [data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;if(a==='delete'&&!confirm('Delete '+sel.size+' report(s)?'))return;await api('reports/bulk',{method:'POST',body:{ids:[...sel],action:a,fixedIn:$('#bfix').value,tag:$('#btag').value}});sel.clear();loadReports()});
+ loadReports()};
+async function loadReports(){if(!$('#list'))return;Object.assign(filt,{app:$('#fa').value,kind:$('#fk').value,status:$('#fs').value,q:$('#fq').value});
+ const {reports}=await api('reports?'+new URLSearchParams(filt));const upd=()=>{$('#bulk').hidden=!sel.size||!can('admin');$('#bn').textContent=sel.size+' selected'};
+ $('#list').innerHTML=reports.length?'<div class="tbl"><table><tr><th><input type="checkbox" id="all"></th><th>Kind</th><th>Problem</th><th>App</th><th>Hits</th><th>Devices</th><th>Version</th><th>Last</th></tr>'+reports.map(r=>'<tr class="click" data-id="'+r.id+'"><td><input type="checkbox" class="ck" data-id="'+r.id+'"></td>'
+ +'<td><span class="pill '+(r.regression&&r.status==='open'?'regression':r.kind)+'">'+(r.regression&&r.status==='open'?'came back':r.kind)+'</span>'+(r.status!=='open'?' <span class="pill '+r.status+'">'+r.status+'</span>':'')+'</td>'
+ +'<td><div class="t">'+esc(r.title)+'</div>'+((r.tags||[]).length?'<div>'+r.tags.map(t=>'<span class="pill" style="font-size:10.5px;margin-right:3px">#'+esc(t)+'</span>').join('')+'</div>':'')+'</td><td><span class="'+r.app+'">'+r.app+'</span></td><td><b>'+r.count+'</b></td><td>'+((r.installs||[]).length||1)+'</td><td>'+esc(r.version)+(r.fixedIn?'<div class="muted" style="font-size:11.5px">fixed in '+esc(r.fixedIn)+'</div>':'')+'</td><td title="'+when(r.lastAt)+'">'+ago(r.lastAt)+'</td></tr>').join('')+'</table></div>'
+ :'<div class="card empty">No reports match. Apps send crashes here once they know this server.</div>';
+ $$('tr.click').forEach(tr=>tr.onclick=e=>{if(e.target.type!=='checkbox')openReport(tr.dataset.id)});$$('.ck').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.id):sel.delete(c.dataset.id);upd()});
+ if($('#all'))$('#all').onchange=e=>{$$('.ck').forEach(c=>{c.checked=e.target.checked;c.checked?sel.add(c.dataset.id):sel.delete(c.dataset.id)});upd()};upd()}
+async function openReport(id){const r=await api('reports/'+id);
+ const vers=Object.entries(r.versions||{}).sort((a,b)=>b[1]-a[1]).map(([v,n])=>esc(v)+' ×'+n).join(' · ');
+ openDrawer('<div class="row"><span class="pill '+r.kind+'">'+r.kind+'</span><span class="pill '+(r.regression&&r.status==='open'?'regression':r.status)+'">'+(r.regression&&r.status==='open'?'came back':r.status)+'</span><span class="'+r.app+'">'+r.app+'</span><span class="sp"></span><button class="btn" onclick="closeDrawer()">Close</button></div>'
+ +'<h2>'+esc(r.title)+'</h2><div class="muted">'+esc(r.device)+' · '+esc(r.os)+(r.safeMode?' · safe mode '+r.safeMode:'')+'</div>'
+ +'<div class="grid" style="margin-top:12px">'+card('Hits',r.count)+card('Devices',(r.installs||[]).length||1)+card('First',ago(r.firstAt))+card('Last',ago(r.lastAt))+'</div>'
+ +'<h4>Versions</h4><div>'+(vers||'—')+(r.oldVersionHits?' <span class="muted">· '+r.oldVersionHits+' hits from versions older than the fix</span>':'')+'</div>'
+ +(can('admin')?'<h4>Triage</h4><div class="row"><input id="rfix" placeholder="fixed in version" value="'+esc(r.fixedIn||'')+'" style="width:150px"><button class="btn pri" id="rres">'+(r.status==='open'?'Mark resolved':'Reopen')+'</button><button class="btn" id="rign">Ignore</button><input id="rtag" placeholder="tags, comma separated" value="'+esc((r.tags||[]).join(', '))+'" style="flex:1;min-width:150px"><button class="btn" id="rtg">Save tags</button><button class="btn" id="rcp">Copy for a ticket</button><button class="btn bad" id="rdel">Delete</button></div>':'')
+ +(r.deviceList&&r.deviceList.length?'<h4>Devices</h4><div class="row">'+r.deviceList.map(d=>'<a href="#" class="pill" data-dev="'+d.install+'"><span class="dot '+(d.online?'on':'')+'"></span>'+esc(d.name)+' · '+esc(d.version)+'</a>').join('')+'</div>':'')
+ +(r.message?'<h4>Message</h4><pre>'+esc(r.message)+'</pre>':'')+(r.note?'<h4>What the user wrote</h4><pre>'+esc(r.note)+'</pre>':'')+(r.stack?'<h4>Stack</h4><pre>'+esc(r.stack)+'</pre>':'')+(r.logs?'<h4>Recent log</h4><pre>'+esc(r.logs)+'</pre>':'')
+ +(r.similar&&r.similar.length?'<h4>Similar</h4><div class="list">'+r.similar.map(s=>'<div class="it click" data-id="'+s.id+'" style="cursor:pointer"><span style="flex:1">'+esc(s.title)+'</span><span class="pill '+s.status+'">'+s.status+'</span><b>×'+s.count+'</b></div>').join('')+'</div>':'')
+ +'<h4>Comments</h4><div class="list">'+((r.comments||[]).map(c=>'<div class="it"><b>'+esc(c.by)+'</b><span style="flex:1">'+esc(c.text)+'</span><span class="muted">'+ago(c.at)+'</span></div>').join('')||'<div class="muted">No comments.</div>')+'</div>'
+ +(can('admin')?'<div class="row" style="margin-top:6px"><input id="rcm" placeholder="Add a comment" style="flex:1"><button class="btn" id="rca">Add</button></div>':''));
+ $$('#drawer .it.click').forEach(e=>e.onclick=()=>openReport(e.dataset.id));$$('#drawer [data-dev]').forEach(a=>a.onclick=e=>{e.preventDefault();openDevice(a.dataset.dev)});
+ if(!can('admin'))return;const patch=async b=>{await api('reports/'+id,{method:'PATCH',body:b});if(tab==='reports')loadReports();openReport(id)};
+ $('#rres').onclick=()=>patch({status:r.status==='open'?'resolved':'open',fixedIn:$('#rfix').value});$('#rign').onclick=()=>patch({status:'ignored'});
+ $('#rtg').onclick=()=>patch({tags:$('#rtag').value.split(',')});$('#rca').onclick=()=>{if($('#rcm').value.trim())patch({comment:$('#rcm').value})};
+ $('#rdel').onclick=async()=>{if(!confirm('Delete this report?'))return;await api('reports/'+id,{method:'DELETE'});closeDrawer();if(tab==='reports')loadReports()};
+ $('#rcp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('['+r.app+' '+r.version+'] '+r.title+'\n'+r.device+' / '+r.os+'\nHits: '+r.count+' on '+((r.installs||[]).length||1)+' device(s)\n\n'+(r.message||'')+'\n\n'+(r.stack||'').slice(0,6000));toast('Copied')}}
+
+R.relay=async()=>{const d=await api('relay');const x=d.stats;
+ $('#main').innerHTML=head('Relay','Forwards end-to-end encrypted Link frames between a paired PC and phone when they are not on the same Wi-Fi. It cannot read them.','<button class="btn" id="rr">Refresh</button>')
+ +'<div class="grid">'+card('Connected',x.clients,'peak '+x.peakClients)+card('Rooms',x.rooms,x.paired+' with both sides')+card('Frames',x.forwarded)+card('Traffic',Math.round(x.bytes/1048576)+' MB')+card('Rejected',x.rejected)+card('Uptime',dur(x.uptimeSec))+'</div>'
+ +'<div class="tbl" style="margin-top:12px"><table><tr><th>Room</th><th>Members</th><th>Age</th><th>Frames</th><th>Traffic</th><th></th></tr>'+(d.rooms.length?d.rooms.map(r=>'<tr><td><code>'+esc(r.id)+'…</code></td><td>'+r.members.map(m=>'<span class="pill '+m.kind+'">'+esc(m.kind)+' · '+dur(m.sinceSec)+'</span> '+(can('admin')?'<span class="muted" style="font-size:12px">'+esc(m.ip)+'</span> ':'')).join('')+'</td><td>'+dur(r.ageSec)+'</td><td>'+r.frames+'</td><td>'+r.kb+' KB</td><td>'
+ +(can('admin')?'<button class="btn sm" data-kick="'+r.key+'">Disconnect</button> '+r.members.map(m=>'<button class="btn sm bad" data-ban="'+esc(m.ip)+'">Ban '+esc(m.ip)+'</button>').join(' '):'')+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">No room open right now.</td></tr>')+'</table></div>';
+ $('#rr').onclick=R.relay;$$('[data-kick]').forEach(b=>b.onclick=async()=>{await api('relay/kick',{method:'POST',body:{room:b.dataset.kick}});R.relay()});
+ $$('[data-ban]').forEach(b=>b.onclick=async()=>{if(!confirm('Ban '+b.dataset.ban+'? It is refused everywhere until you remove it in Server settings.'))return;await api('relay/ban',{method:'POST',body:{ip:b.dataset.ban}});R.relay()})};
+
+R.locations=async()=>{const d=await api('locations');
+ $('#main').innerHTML=head('Live locations','End-to-end encrypted groups. The server sees random ids, member counts and times, never names or positions.')
+ +'<div class="grid">'+card('Groups',d.stats.groups)+card('Sharing now',d.stats.members)+card('Watching live',d.stats.listeners||0)+'</div>'
+ +(d.groups.length?'<div class="tbl" style="margin-top:12px"><table><tr><th>Group</th><th>Sharing</th><th>Watching</th><th>Age</th><th>Last update</th><th>Ends in</th></tr>'+d.groups.map(g=>'<tr><td><code>'+esc(g.id)+'</code></td><td>'+g.members+'</td><td>'+g.listeners+'</td><td>'+g.ageMin+' min</td><td>'+g.lastUpdateSec+' s ago</td><td>'+(g.endsInMin>0?g.endsInMin+' min':'—')+'</td></tr>').join('')+'</table></div>':'<div class="card empty" style="margin-top:12px">Nobody is sharing a location right now.</div>')};
+
+R.broadcast=async()=>{const s=can('admin')?await api('settings'):null;if(!s){$('#main').innerHTML=head('Broadcast & updates','Needs the admin role.');return}
+ const a=s.announcement||{},L=s.latest||{},mv=s.minVersion||{};
+ $('#main').innerHTML=head('Broadcast & updates','Tell every JARVIS app something, announce a new version, or send one command to every device.')
+ +'<div class="cols"><div class="card"><h3>Announcement</h3><div class="muted">Shown in JARVIS Desktop and Android at their next check-in.</div><textarea id="at" placeholder="e.g. The server moves to a new address on Sunday.">'+esc(a.text||'')+'</textarea>'
+ +'<div class="row" style="margin-top:8px"><select id="al"><option value="info">Info</option><option value="warning">Warning</option><option value="critical">Critical</option></select><label class="muted">Until</label><input id="au" type="datetime-local"><span class="sp"></span><button class="btn" id="ac">Clear</button><button class="btn pri" id="as">Publish</button></div></div>'
+ +'<div class="card"><h3>Command every device</h3><button class="btn" id="bc2">Choose a command…</button></div></div>'
+ +'<div class="cols"><div class="card"><h3>Latest versions</h3><div class="muted">The apps show "update available" with this link.</div>'+['desktop','android'].map(k=>'<div class="row" style="margin-top:10px"><b style="width:70px" class="'+k+'">'+k+'</b><input id="lv_'+k+'" placeholder="version" value="'+esc((L[k]||{}).version||'')+'" style="width:110px"><input id="lu_'+k+'" placeholder="download link (https://…)" value="'+esc((L[k]||{}).url||'')+'" style="flex:1"><input id="ln_'+k+'" placeholder="what\'s new" value="'+esc((L[k]||{}).notes||'')+'" style="flex:1"></div>'
+ +'<div class="row" style="margin-top:6px"><span style="width:70px"></span><label class="muted">Oldest supported</label><input id="mv_'+k+'" placeholder="e.g. 5.6.0" value="'+esc(mv[k]||'')+'" style="width:110px"><span class="muted">older apps are asked to update</span></div>').join('')
+ +'<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn pri" id="ls">Save</button></div></div><div class="card"><h3>Who runs what</h3>'+(OV?Object.entries(OV.devices.byVersion||{}).map(([v,n])=>'<div class="row" style="margin:4px 0"><span style="flex:1">'+esc(v)+'</span><b>'+n+'</b></div>').join(''):'')+'</div></div>';
+ $('#al').value=a.level||'info';if(a.until){const d=new Date(a.until);$('#au').value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+ $('#as').onclick=async()=>{await api('settings',{method:'PATCH',body:{announcement:{text:$('#at').value,level:$('#al').value,until:$('#au').value?new Date($('#au').value).getTime():0}}});toast('Published')};
+ $('#ac').onclick=async()=>{await api('settings',{method:'PATCH',body:{announcement:{text:'',level:'info',until:0}}});toast('Cleared');R.broadcast()};
+ $('#ls').onclick=async()=>{const latest={},minVersion={};for(const k of['desktop','android']){latest[k]={version:$('#lv_'+k).value.trim(),url:$('#lu_'+k).value.trim(),notes:$('#ln_'+k).value.trim()};minVersion[k]=$('#mv_'+k).value.trim()}await api('settings',{method:'PATCH',body:{latest,minVersion}});toast('Saved')};
+ $('#bc2').onclick=()=>commandDrawer()};
+
+R.events=async()=>{const t=filt.etype||'';const d=await api('events?type='+t);
+ $('#main').innerHTML=head('Audit log','Server starts and stops, crashes, regressions, sign-ins and every admin action.','<select id="et"><option value="">Everything</option><option>start</option><option>stop</option><option>crash</option><option>regression</option><option>admin</option><option>maintenance</option></select>')
+ +'<div class="tbl"><table><tr><th>When</th><th>Type</th><th>What</th></tr>'+(d.events.map(e=>'<tr'+(e.report?' class="click" data-id="'+e.report+'"':'')+'><td title="'+when(e.at)+'" style="white-space:nowrap">'+ago(e.at)+'</td><td><span class="pill '+(e.type==='crash'?'crash':e.type==='regression'?'regression':'')+'">'+esc(e.type)+'</span></td><td>'+esc(e.text)+'</td></tr>').join('')||'<tr><td colspan="3" class="empty">Nothing yet.</td></tr>')+'</table></div>';
+ $('#et').value=t;$('#et').onchange=()=>{filt.etype=$('#et').value;R.events()};$$('tr.click').forEach(tr=>tr.onclick=()=>openReport(tr.dataset.id))};
+
+function fmtLog(l){return '<span class="muted">'+new Date(l.at).toLocaleTimeString()+'</span> <span class="lv-'+l.level+'">'+l.level.toUpperCase().padEnd(5)+'</span> '+esc(l.text)}
+function appendLog(l){const p=$('#lg');if(!p)return;const stick=p.scrollTop+p.clientHeight>=p.scrollHeight-20;p.insertAdjacentHTML('beforeend',fmtLog(l)+'\n');if(stick)p.scrollTop=p.scrollHeight}
+R.logs=async()=>{const d=await api('logs?n=600');logLines=d.lines;$('#main').innerHTML=head('Server log','Live output of this server process.','<input id="lf2" placeholder="Filter">')+'<pre class="logs" id="lg"></pre>';
+ const draw=()=>{const f=$('#lf2').value.toLowerCase();$('#lg').innerHTML=logLines.filter(l=>!f||l.text.toLowerCase().includes(f)).map(fmtLog).join('\n')+'\n';$('#lg').scrollTop=1e9};$('#lf2').oninput=draw;draw()};
+
+R.network=async()=>{const [sy,s]=await Promise.all([api('system'),api('settings')]);
+ $('#main').innerHTML=head('Network & hosting','Where this server listens and the address the apps should use.')
+ +'<div class="cols"><div class="card"><h3>Public address</h3><div class="muted">For a hosted server (or a home PC behind a tunnel): the address that works from anywhere. The apps adopt it, the LAN announcement carries it, and the PC passes it to the phone over the encrypted link.</div>'
+ +'<div class="row" style="margin-top:10px"><input id="pu" placeholder="wss://jarvis.example.com/ws" value="'+esc(s.publicUrl||'')+'" style="flex:1" '+(s.locked.includes('publicUrl')?'disabled':'')+'><button class="btn pri" id="pus" '+(can('owner')&&!s.locked.includes('publicUrl')?'':'disabled')+'>Save</button></div>'
+ +(s.locked.includes('publicUrl')?'<div class="muted" style="margin-top:6px">Set by the PUBLIC_URL environment variable.</div>':'')+'<h4 style="color:var(--m);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:16px 0 4px">Listening on</h4>'
+ +sy.binds.map(b=>'<div><code>'+esc(b.host)+':'+sy.port+'</code> <span class="muted">'+esc(b.label)+'</span></div>').join('')
+ +'<h4 style="color:var(--m);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:16px 0 4px">Addresses for apps on the network</h4>'+(sy.urls.map(u=>'<div><code>'+esc(u.url)+'</code> <span class="muted">'+esc(u.name)+'</span></div>').join('')||'<div class="muted">None: listening on this machine only.</div>')
+ +'<div class="muted" style="margin-top:6px">Wi-Fi announcement (UDP 47801): '+(sy.beacon?'<span class="ok">on</span>':'off')+'</div></div>'
+ +'<div class="card"><h3>Change where it listens</h3><div class="muted">Restart the server with one of:</div><pre>npm start -- --interface lan        # every LAN address (home PC)\nnpm start -- --interface "Wi-Fi"    # one adapter\nnpm start -- --interface 192.168.1.20\nnpm start -- --interface local      # behind nginx / Caddy / a tunnel\nnpm start -- --interface all        # hosted server / Docker\nnpm run pick                        # choose from a list</pre><div class="muted">Or put <code>INTERFACE=lan</code> in <code>.env</code>.</div></div></div>'
+ +'<div class="card" style="margin-top:12px"><h3>Network adapters on this machine</h3><div class="tbl" style="max-height:340px"><table><tr><th>Adapter</th><th>Address</th><th>Family</th><th>Kind</th></tr>'+sy.interfaces.filter(i=>i.family==='IPv4'||!i.internal).map(i=>'<tr><td>'+esc(i.name)+'</td><td><code>'+esc(i.address)+'</code></td><td>'+i.family+'</td><td>'+(i.internal?'loopback':i.private?'<span class="ok">LAN</span>':'<span class="warnc">public</span>')+'</td></tr>').join('')+'</table></div></div>';
+ $('#pus').onclick=async()=>{await api('settings',{method:'PATCH',body:{publicUrl:$('#pu').value.trim()}});toast('Saved')}};
+
+R.settings=async()=>{const s=await api('settings');const own=can('owner');const lk=k=>s.locked.includes(k);const L=s.limits||{};
+ const sw=(id,on,title,sub)=>'<div class="setrow"><div class="d"><b>'+title+'</b><small>'+sub+'</small></div><label class="switch"><input type="checkbox" id="'+id+'" '+(on?'checked':'')+' '+(own?'':'disabled')+'><span></span></label></div>';
+ $('#main').innerHTML=head('Server settings','Take effect immediately, no restart. Values set by environment variables are locked.')
+ +'<div class="cols"><div class="card"><h3>Access tokens</h3><div class="muted">Shared secrets the apps must send. Set them on the PC (Settings › Phone link › Server); the PC hands them to the phone over the encrypted link.</div>'
+ +[['relay','relayToken','Relay & live location token'],['report','reportToken','Report & check-in token']].map(([w,k,t])=>'<div class="field"><label>'+t+(lk(k)?' · set by the environment':'')+'</label><div class="row"><input value="'+esc(s[k]||'')+'" readonly style="flex:1" placeholder="none: open"><button class="btn sm" data-cp="'+esc(s[k]||'')+'">Copy</button><button class="btn sm" data-rot="'+w+'" '+(own&&!lk(k)?'':'disabled')+'>New</button><button class="btn sm" data-clr="'+w+'" '+(own&&!lk(k)?'':'disabled')+'>Clear</button></div></div>').join('')+'</div>'
+ +'<div class="card"><h3>Service</h3>'+sw('sm',s.maintenance,'Maintenance mode','The relay refuses new rooms; reports are still accepted.')+sw('sa',s.acceptReports!==false,'Accept reports','Off: the apps keep their reports queued and retry later.')
+ +'<div class="setrow"><div class="d"><b>Keep resolved reports</b><small>Resolved / ignored reports older than this are deleted (0 = forever).</small></div><input id="rd" type="number" min="0" value="'+(s.retentionDays||0)+'" style="width:90px" '+(own?'':'disabled')+'> days</div></div></div>'
+ +'<div class="cols"><div class="card"><h3>Limits</h3><div class="grid">'+[['reportsPerMin','Report requests / min / IP'],['hellosPerMin','Check-ins / min / IP'],['relayConnPerIp','Relay sockets per IP'],['relayMsgPerSec','Relay frames / s / socket']].map(([k,t])=>'<div class="field"><label>'+t+'</label><input type="number" id="lim_'+k+'" value="'+(L[k]||0)+'" '+(own?'':'disabled')+'></div>').join('')+'</div></div>'
+ +'<div class="card"><h3>Banned addresses</h3><div class="muted">One per line. End with * for a prefix, e.g. 203.0.113.*</div><textarea id="bi" '+(own?'':'disabled')+'>'+esc((s.bannedIps||[]).join('\n'))+'</textarea></div></div>'
+ +(own?'<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn pri" id="ss">Save settings</button></div>':'')
+ +(own?'<div class="card" style="margin-top:12px"><h3>Data</h3><div class="row"><a class="btn" href="/admin/api/system/backup">Download a backup</a><button class="btn" id="cmp">Compact the report file</button><input id="pd" type="number" value="30" style="width:80px"><button class="btn bad" id="prg">Delete resolved older than these days</button></div></div>':'');
+ $$('[data-cp]').forEach(b=>b.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.cp);toast('Copied')});
+ $$('[data-rot]').forEach(b=>b.onclick=async()=>{if(!confirm('Make a new token? Apps using the old one stop working until they get the new one (the PC passes it on).'))return;await api('settings/rotate',{method:'POST',body:{which:b.dataset.rot}});R.settings()});
+ $$('[data-clr]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this token? Anyone who can reach the server can then use it.'))return;await api('settings/rotate',{method:'POST',body:{which:b.dataset.clr,clear:true}});R.settings()});
+ if(!own)return;$('#ss').onclick=async()=>{const limits={};for(const k of['reportsPerMin','hellosPerMin','relayConnPerIp','relayMsgPerSec'])limits[k]=+$('#lim_'+k).value||0;
+  await api('settings',{method:'PATCH',body:{maintenance:$('#sm').checked,acceptReports:$('#sa').checked,retentionDays:+$('#rd').value||0,limits,bannedIps:$('#bi').value.split('\n').map(x=>x.trim()).filter(Boolean)}});toast('Saved')};
+ $('#cmp').onclick=async()=>{await api('system/compact',{method:'POST',body:{}});toast('Done')};$('#prg').onclick=async()=>{if(!confirm('Delete resolved reports?'))return;const r=await api('system/purge',{method:'POST',body:{days:+$('#pd').value}});toast(r.n+' deleted')}};
+
+R.users=async()=>{const d=await api('users');
+ $('#main').innerHTML=head('Accounts','Who can open this panel. Owners: everything. Admins: reports, devices, relay, broadcasts. Viewers: read only.')
+ +'<div class="tbl"><table><tr><th>Name</th><th>Role</th><th>2-step</th><th>Last sign-in</th><th></th></tr>'+d.users.map(u=>'<tr><td><b>'+esc(u.user)+'</b>'+(u.disabled?' <span class="pill crash">disabled</span>':'')+'</td><td><select data-role="'+u.user+'">'+['owner','admin','viewer'].map(r=>'<option '+(r===u.role?'selected':'')+'>'+r+'</option>').join('')+'</select></td>'
+ +'<td>'+(u.totp?'<span class="ok">on</span> <button class="btn sm" data-rt="'+u.user+'">Reset</button>':'<span class="muted">off</span>')+'</td><td>'+ago(u.lastLogin)+'</td><td class="row"><button class="btn sm" data-pw="'+u.user+'">Set password</button><button class="btn sm" data-dis="'+u.user+'" data-v="'+(!u.disabled)+'">'+(u.disabled?'Enable':'Disable')+'</button><button class="btn sm bad" data-del="'+u.user+'">Remove</button></td></tr>').join('')+'</table></div>'
+ +'<div class="card" style="margin-top:12px"><h3>Add an account</h3><div class="row"><input id="nu" placeholder="name"><select id="nr"><option>admin</option><option>viewer</option><option>owner</option></select><input id="np" type="password" placeholder="password (10+ characters)"><button class="btn pri" id="na">Add</button></div></div>';
+ const P=(u,b)=>api('users/'+u,{method:'PATCH',body:b}).then(()=>{toast('Saved');R.users()});
+ $$('[data-role]').forEach(s=>s.onchange=()=>P(s.dataset.role,{role:s.value}));$$('[data-rt]').forEach(b=>b.onclick=()=>P(b.dataset.rt,{resetTotp:true}));
+ $$('[data-pw]').forEach(b=>b.onclick=()=>{const p=prompt('New password for '+b.dataset.pw+' (10+ characters)');if(p)P(b.dataset.pw,{password:p})});
+ $$('[data-dis]').forEach(b=>b.onclick=()=>P(b.dataset.dis,{disabled:b.dataset.v==='true'}));
+ $$('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Remove '+b.dataset.del+'?')){await api('users/'+b.dataset.del,{method:'DELETE'});R.users()}});
+ $('#na').onclick=async()=>{await api('users',{method:'POST',body:{user:$('#nu').value,role:$('#nr').value,password:$('#np').value}});toast('Added');R.users()}};
+
+R.profile=()=>{$('#main').innerHTML=head('My account','Signed in as '+esc(ME.user)+' ('+ME.role+').')
+ +'<div class="cols"><div class="card"><h3>Change password</h3><input id="p1" type="password" placeholder="Current password" style="width:100%;margin:4px 0"><input id="p2" type="password" placeholder="New password (10+ characters)" style="width:100%;margin:4px 0"><button class="btn pri" id="ps">Save</button></div>'
+ +'<div class="card"><h3>Two-step sign-in</h3><div class="muted">A 6-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…) on top of the password.</div><div id="tf" style="margin-top:10px">'+(ME.totp?'<span class="ok">On.</span> <button class="btn" id="toff">Turn off</button>':'<button class="btn pri" id="ton">Set up</button>')+'</div></div></div>';
+ $('#ps').onclick=async()=>{await api('me/password',{method:'POST',body:{current:$('#p1').value,next:$('#p2').value}});toast('Password changed')};
+ if($('#toff'))$('#toff').onclick=async()=>{await api('me/totp/off',{method:'POST',body:{}});ME.totp=false;R.profile()};
+ if($('#ton'))$('#ton').onclick=async()=>{const t=await api('me/totp/start',{method:'POST',body:{}});$('#tf').innerHTML='<div>Add this key to your authenticator app:</div><pre>'+esc(t.secret.replace(/(.{4})/g,'$1 ').trim())+'</pre><div class="muted" style="word-break:break-all;font-size:12px">'+esc(t.uri)+'</div><div class="row" style="margin-top:8px"><input id="tc" placeholder="6-digit code" inputmode="numeric"><button class="btn pri" id="tcf">Confirm</button></div>';
+  $('#tcf').onclick=async()=>{await api('me/totp/confirm',{method:'POST',body:{code:$('#tc').value}});ME.totp=true;toast('Two-step sign-in is on');R.profile()}}};
+
+window.closeDrawer=closeDrawer;
+boot();
+</script>
+</body>
+</html>

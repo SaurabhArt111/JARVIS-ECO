@@ -1,0 +1,5 @@
+# Caddy gets and renews the HTTPS certificate by itself. Start the server with INTERFACE=local and TRUST_PROXY=1.
+jarvis.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8787
+}

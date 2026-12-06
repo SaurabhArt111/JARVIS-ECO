@@ -1,0 +1,20 @@
+# sudo cp jarvis-server.service /etc/systemd/system/ && sudo systemctl enable --now jarvis-server
+[Unit]
+Description=JARVIS Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=jarvis
+WorkingDirectory=/opt/JARVIS-Server
+ExecStart=/usr/bin/node src/index.js
+Environment=INTERFACE=local TRUST_PROXY=1 DATA_DIR=/var/lib/jarvis-server
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jarvis-server
+StateDirectory=jarvis-server
+
+[Install]
+WantedBy=multi-user.target

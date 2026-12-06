@@ -84,6 +84,12 @@ def supervise() -> None:
         # after a crash, the next run starts in safe mode (Backend/core/Crash.py safe_mode): first without the COM audio add-ons, then also
         # without the microphone listener - so the next report tells which part was crashing
         env["JARVIS_SAFE_MODE"] = str(min(2, len([t for t in restarts if time.time() - t < WINDOW])))
+        req = LOG_DIR / "safe_mode_request"            # v5.8: the server admin (remote command) or Settings asked for a safe-mode start
+        try:
+            env["JARVIS_SAFE_MODE"] = str(max(0, min(2, int(req.read_text(encoding="ascii").strip() or 0))))
+            req.unlink()
+        except (OSError, ValueError):
+            pass
         try:
             child = subprocess.Popen(_child_cmd(), env=env, creationflags=flags)
         except Exception as e:

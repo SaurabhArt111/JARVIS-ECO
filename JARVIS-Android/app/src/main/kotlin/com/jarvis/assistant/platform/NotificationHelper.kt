@@ -153,6 +153,16 @@ class NotificationHelper(context: Context, private val settings: Settings, priva
 
     fun cancelResumeListening() = cancel(ID_RESUME)
 
+    /** A message from the JARVIS Server: the admin's announcement, a remote "message" command or "update available" (v1.3). */
+    fun postServerMessage(title: String, text: String, url: String = ""): Boolean {
+        val b = builder(CH_RESULTS).setContentTitle(title.take(80)).setContentText(text.take(200)).setStyle(Notification.BigTextStyle().bigText(text.take(600)))
+        if (url.startsWith("https://")) {
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            b.setContentIntent(PendingIntent.getActivity(ctx, 7411, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        } else b.setContentIntent(activityIntent(7410))
+        return post(7410 + (title.hashCode() and 7), b.build())
+    }
+
     /** The ongoing status notification of the listening foreground service, with its Talk / Pause / Stop buttons. */
     fun listeningNotification(text: String, actions: List<Notification.Action> = emptyList(), showOnLockScreen: Boolean = false): Notification {
         val b = builder(CH_LISTENING).setContentTitle(ctx.getString(R.string.app_name)).setContentText(text).setOngoing(true).setAutoCancel(false)

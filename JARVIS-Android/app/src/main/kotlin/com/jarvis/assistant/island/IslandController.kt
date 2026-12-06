@@ -142,6 +142,9 @@ class IslandController(private val service: Context, private val c: AppContainer
         c.settings.int(Keys.ISLAND_SIZE, 100),
         followDevice = c.settings.flag(Keys.ISLAND_FOLLOW_ROTATION, true),
         shape = currentShape(),
+        ringGapDp = c.settings.int(Keys.ISLAND_RING_GAP, 3).toFloat(),
+        ringNudgeXdp = c.settings.int(Keys.ISLAND_RING_X, 0).toFloat(),
+        ringNudgeYdp = c.settings.int(Keys.ISLAND_RING_Y, 0).toFloat(),
     )
 
     /** The style the user picked; RING shows only at rest, any activity opens the full island (v1.1). */
@@ -152,7 +155,8 @@ class IslandController(private val service: Context, private val c: AppContainer
 
     private fun place(expanded: Boolean, cfg: IslandConfig = config()): IslandPlacement {
         val info = display ?: CutoutDetector.read(windowContext, view).also { display = it }
-        return IslandGeometry.place(IslandInputs(info.width, info.height, info.density, info.rotation, info.statusBar, info.insets, info.cutouts, cfg, expanded))
+        return IslandGeometry.place(IslandInputs(info.width, info.height, info.density, info.rotation, info.statusBar, info.insets, info.cutouts, cfg, expanded,
+            lenses = info.lenses))
     }
 
     private fun render(animate: Boolean, relayoutWindow: Boolean = true) {

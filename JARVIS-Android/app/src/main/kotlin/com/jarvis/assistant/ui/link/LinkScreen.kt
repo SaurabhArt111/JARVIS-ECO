@@ -275,8 +275,10 @@ class LinkScreen : SettingsPage() {
                 addView(ui.button(s(R.string.server_test), Ui.Kind.GHOST, "activity") {
                     result.text = "…"
                     viewScope.launch {
-                        val ok = withContext(Dispatchers.IO) { com.jarvis.assistant.data.ServerSync.hello(activity, app) }
-                        result.text = if (ok) s(R.string.server_ok) else s(R.string.server_fail, com.jarvis.assistant.data.ServerSync.lastError.ifBlank { "?" })
+                        // v1.3: every step in plain words (address, reachability, server version, token, check-in) instead of one yes/no
+                        val steps = withContext(Dispatchers.IO) { com.jarvis.assistant.data.ServerSync.test(activity, app) }
+                        result.text = steps.joinToString("\n") { (ok, t) -> (if (ok) "✓ " else "✗ ") + t } +
+                            (if (steps.all { it.first }) "\n" + s(R.string.server_ok) else "")
                     }
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(ui.button(s(R.string.server_send_now, com.jarvis.assistant.data.CrashReporter.pendingCount(activity)), Ui.Kind.GHOST, "upload") {
@@ -293,6 +295,7 @@ class LinkScreen : SettingsPage() {
             flag(s(R.string.server_use_pc), s(R.string.server_use_pc_sub), com.jarvis.assistant.data.ServerSync.USE_PC_SERVER, true)
             textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, "wss://relay.example.com/ws", s(R.string.link_relay_sub), { relayError(it) }) { app.link.kickNow(); host.rebuild() }
             secretRow(s(R.string.link_relay_token), Keys.LINK_RELAY_TOKEN, "RELAY_TOKEN") { app.link.kickNow() }
+            secretRow(s(R.string.server_report_token), "CrashReportToken", "REPORT_TOKEN") { com.jarvis.assistant.data.ServerSync.syncNow() }
         }
         // ---- crash reports
         c.group(s(R.string.crash_section), s(R.string.crash_section_sub)) {
@@ -308,7 +311,8 @@ class LinkScreen : SettingsPage() {
                         if (note.isEmpty()) return@button
                         com.jarvis.assistant.data.CrashReporter.queue(activity, "issue", note.lines().first().take(120), logs = com.jarvis.core.util.LogRedactor.redact(app.appLog.readTail(16 * 1024), 16_000), note = note)
                         viewScope.launch {
-                            val n = withContext(Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, settings.get(Keys.LINK_RELAY_URL), settings.get(Keys.LINK_RELAY_TOKEN).trim(), true) }
+                            val tok = settings.get("CrashReportToken").ifBlank { settings.get(Keys.LINK_RELAY_TOKEN) }.trim()
+                            val n = withContext(Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, settings.get(Keys.LINK_RELAY_URL), tok, true) }
                             Dialogs.message(activity, ui, s(R.string.crash_report_problem), if (n > 0) s(R.string.crash_sent) else s(R.string.crash_queued))
                         }
                     })
@@ -340,7 +344,8 @@ class LinkScreen : SettingsPage() {
     private fun relayError(v: String): String? {
         val t = v.trim()
         if (t.isEmpty()) return null
-        return if ((t.startsWith("wss://") || t.startsWith("ws://")) && t.length > 8) null else s(R.string.link_url_bad)
+        if (!((t.startsWith("wss://") || t.startsWith("ws://")) && t.length > 8)) return s(R.string.link_url_bad)
+        return com.jarvis.assistant.data.ServerSync.problemWith(t)          // ws:// to an internet address can't work (plain HTTP is LAN-only)
     }
 
     private fun presenceLine(st: LinkStatus): String {

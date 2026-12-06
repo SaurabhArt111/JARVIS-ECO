@@ -353,4 +353,31 @@ class IslandGeometryTest {
             }
         }
     }
+
+    // ---- v1.3: the camera ring hugs the LENS, not the padded bounding rect (Redmi Note 10S reported 94 x 85 px for a ~48 px hole)
+    @Test fun ringUsesTheCutoutPathWhenAndroidGivesIt() {
+        val bounding = RectPx(493, 0, 587, 85)
+        val lens = RectPx(516, 18, 564, 66)                       // 48 px hole
+        val p = IslandGeometry.place(phone(listOf(bounding), IslandConfig(shape = IslandShape.RING)).copy(lenses = listOf(lens)))
+        assertEquals(540f, p.x + p.width / 2f, 1.5f)
+        assertEquals(42f, p.y + p.height / 2f, 1.5f)
+        assertEquals(48 + 2 * (dp(3f) + dp(3f)), p.width)
+        assertTrue("ring is much tighter than the bounding rect", p.width < bounding.width + 2 * dp(8f))
+    }
+
+    @Test fun lensIsEstimatedFromATallBoundingRect() {
+        val l = IslandGeometry.lensOf(RectPx(500, 0, 580, 140))   // hangs from the top edge: the hole is at its bottom
+        assertEquals(80, l.width); assertEquals(80, l.height)
+        assertEquals(100f, l.centerY, 0.6f)
+        val notch = RectPx(300, 0, 780, 90)
+        assertEquals(notch, IslandGeometry.lensOf(notch))         // a wide notch is not shrunk
+    }
+
+    @Test fun ringCalibrationMovesAndTightensIt() {
+        val c = RectPx(516, 18, 564, 66)
+        val base = IslandGeometry.place(phone(listOf(c), IslandConfig(shape = IslandShape.RING)))
+        val moved = IslandGeometry.place(phone(listOf(c), IslandConfig(shape = IslandShape.RING, ringGapDp = 0f, ringNudgeXdp = 4f, ringNudgeYdp = -2f)))
+        assertEquals(base.width - 2 * dp(3f), moved.width)
+        assertEquals(base.x + base.width / 2f + dp(4f), moved.x + moved.width / 2f, 1.5f)
+    }
 }

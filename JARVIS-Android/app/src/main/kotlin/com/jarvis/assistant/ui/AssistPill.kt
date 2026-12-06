@@ -48,7 +48,17 @@ class AssistPill(private val activity: Activity, private val c: AppContainer, pr
         }
     }
 
-    fun start() { if (loop?.isActive != true) loop = scope.launch { converse() } }
+    fun start() {
+        if (loop?.isActive == true) return
+        loop = scope.launch {
+            // v1.3: a failure in one turn ends the conversation politely instead of closing the app
+            try { converse() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                c.appLog.w("Assist", "conversation stopped (${e.javaClass.simpleName})")
+                view.setLevel(0f)
+                view.setPhase(LiveBarView.Phase.IDLE, activity.getString(R.string.svc_failed))
+            }
+        }
+    }
 
     fun stop() { loop?.cancel(); loop = null; c.engine.setListening(false) }
 
@@ -82,7 +92,7 @@ class AssistPill(private val activity: Activity, private val c: AppContainer, pr
         view.setPhase(LiveBarView.Phase.LISTENING, null)
         c.engine.setListening(true)
         try {
-            withTimeoutOrNull(15_000) {
+            withTimeoutOrNull(20_000) {
                 c.voice.listenOnce().collect { e ->
                     when (e) {
                         is VoiceEvent.Level -> view.setLevel(e.value)

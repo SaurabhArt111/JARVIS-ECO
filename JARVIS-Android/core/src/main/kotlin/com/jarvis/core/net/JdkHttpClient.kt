@@ -59,8 +59,9 @@ class JdkHttpClient(
         val host = uri.host?.lowercase() ?: throw NetworkException(NetworkException.Kind.OTHER, "Invalid URL (no host).")
         when (scheme) {
             "https" -> {}
-            "http" -> if (host !in cleartextHosts) {
-                throw NetworkException(NetworkException.Kind.OTHER, "Only HTTPS connections are allowed (blocked http://$host).")
+            "http" -> if (host !in cleartextHosts && !NetPolicy.isPrivateHost(host)) {
+                throw NetworkException(NetworkException.Kind.OTHER, "Only HTTPS connections are allowed on the internet (blocked http://$host). " +
+                    "Plain http:// works only for addresses on your own network.")
             }
             else -> throw NetworkException(NetworkException.Kind.OTHER, "Unsupported URL scheme.")
         }

@@ -16,6 +16,21 @@ object MicArbiter {
 
     fun acquire() = main.post { holders++; if (holders == 1) try { wake?.pause(REASON) } catch (_: Exception) { } }
 
+    /**
+     * Like [acquire], but returns only once the wake-word listener has really let go of the microphone (or after 1.5 s). v1.3: the old fixed
+     * 180 ms wait was too short on some phones, so the second AudioRecord failed to start and the exception closed the assistant.
+     */
+    suspend fun acquireAwait() {
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        main.post {
+            holders++
+            if (holders == 1) try { wake?.pause(REASON) } catch (_: Exception) { }
+            done.complete(Unit)
+        }
+        kotlinx.coroutines.withTimeoutOrNull(1_500) { done.await() }
+        kotlinx.coroutines.delay(120)          // the audio HAL needs a moment after AudioRecord.release()
+    }
+
     fun release() = main.post { if (holders > 0) holders--; if (holders == 0) try { wake?.resume(REASON) } catch (_: Exception) { } }
 
     /** True while somebody other than the wake word is listening. */

@@ -21,7 +21,7 @@ from pathlib import Path
 from Backend.core import Config
 from Backend.core.Config import LOG_DIR, log
 
-VERSION = "5.7.0"
+VERSION = "5.8.0"
 APP = "desktop"
 KEEP = 50
 _sent_this_session = set()
@@ -120,6 +120,13 @@ def report(kind: str, title: str, message: str = "", stack: str = "", note: str 
         return path
     _sent_this_session.add(sig)
     if send:
+        try:                                    # the sync loop sends it (one sender at a time; none running in the watchdog process)
+            from Backend.core import ServerSync
+            if ServerSync._started:
+                ServerSync.sync_now()
+                return path
+        except Exception:
+            pass
         threading.Thread(target=upload_pending, daemon=True, name="crash-upload").start()
     return path
 
@@ -148,39 +155,106 @@ def pending() -> list:
     return [p for p in sorted(crash_dir().glob("*.json")) if not p.with_suffix(".sent").exists()]
 
 
+# v5.8: what happened the last time reports were sent (shown in Settings > Crashes & restarts, "Test server")
+last_upload = {"at": 0.0, "ok": None, "sent": 0, "left": 0, "error": ""}
+BATCH_BYTES = 600_000          # JSON per request before gzip (JARVIS Server 3 takes 4 MB; v2 servers only 96 KB, see _shrink)
+BATCH_MAX = 10
+
+
+def _headers() -> dict:
+    h = {"Content-Type": "application/json", "Content-Encoding": "gzip", "User-Agent": f"JARVIS-Desktop/{VERSION}"}
+    tok = Config.get("CrashReportToken", "")
+    if tok:
+        h["X-Jarvis-Token"] = tok
+    return h
+
+
+def _shrink(rec: dict, limit: int) -> dict:
+    """Make one report fit `limit` bytes of JSON: the log and the stack are trimmed from the top (their END is what matters)."""
+    r = dict(rec)
+    for key, keep in (("logs", 12000), ("stack", 12000), ("logs", 4000), ("stack", 4000), ("logs", 0), ("message", 1000)):
+        if len(json.dumps(r)) <= limit:
+            break
+        v = r.get(key) or ""
+        r[key] = ("…" + v[-keep:]) if keep and len(v) > keep else ("" if not keep else v)
+    return r
+
+
 def upload_pending() -> int:
-    """Send queued reports to the JARVIS Server. Returns how many were accepted (0 when no server is set / it is unreachable)."""
+    """Send queued reports to the JARVIS Server in small gzip batches. Returns how many were accepted.
+
+    v5.7 sent up to 20 reports with their logs in ONE request (~700 KB); JARVIS Server 2.x refused anything over 96 KB by cutting the
+    connection, so every upload failed with a ConnectionError and the queue only grew. Now: batches of <= 600 KB / 10 reports, gzip, and a
+    batch the server still finds too large (HTTP 413) is split, then shrunk, so one huge report can never block the queue again."""
     url = server_url()
     if not url:
         return 0
-    todo = pending()[-20:]
+    todo = pending()[-60:]
     if not todo:
+        last_upload.update(at=time.time(), ok=True, sent=0, left=0, error="")
         return 0
-    reports = []
+    items = []
     for p in todo:
         try:
-            reports.append(json.loads(p.read_text(encoding="utf-8")))
+            items.append((p, json.loads(p.read_text(encoding="utf-8"))))
         except Exception:
             p.with_suffix(".sent").write_text("bad", encoding="utf-8")
     try:
+        import gzip
         import requests
-        headers = {"Content-Type": "application/json"}
-        tok = Config.get("CrashReportToken", "")
-        if tok:
-            headers["X-Jarvis-Token"] = tok
-        r = requests.post(url, data=json.dumps({"reports": reports}), headers=headers, timeout=10)
-        if r.status_code != 200:
-            log.info("crash reports not accepted by %s (%s)", url, r.status_code)
-            return 0
-        for p in todo:
-            p.with_suffix(".sent").write_text(str(int(time.time())), encoding="utf-8")
-        for s in crash_dir().glob("*.sent"):
-            if not s.with_suffix(".json").exists():
-                s.unlink(missing_ok=True)
-        return len(todo)
-    except Exception as e:
-        log.info("crash reports could not be sent (%s); they stay queued", e.__class__.__name__)
+    except Exception:
         return 0
+    sent = 0
+    error = ""
+
+    def post(batch) -> int:
+        body = gzip.compress(json.dumps({"reports": [r for _, r in batch]}).encode("utf-8"))
+        r = requests.post(url, data=body, headers=_headers(), timeout=20)
+        return r.status_code
+
+    queue = []
+    cur, size = [], 0
+    for it in items:
+        n = len(json.dumps(it[1]))
+        if cur and (size + n > BATCH_BYTES or len(cur) >= BATCH_MAX):
+            queue.append(cur); cur, size = [], 0
+        cur.append(it); size += n
+    if cur:
+        queue.append(cur)
+    while queue:
+        batch = queue.pop(0)
+        try:
+            code = post(batch)
+        except Exception as e:
+            error = e.__class__.__name__
+            log.info("crash reports could not be sent to %s (%s); they stay queued", url, error)
+            break
+        if code == 200:
+            for p, _ in batch:
+                p.with_suffix(".sent").write_text(str(int(time.time())), encoding="utf-8")
+            sent += len(batch)
+            continue
+        if code == 413:
+            if len(batch) > 1:
+                half = len(batch) // 2
+                queue[:0] = [batch[:half], batch[half:]]
+                continue
+            p, rec = batch[0]
+            small = _shrink(rec, 80_000)              # also fits a JARVIS Server 2.x (96 KB)
+            if small != rec:
+                queue.insert(0, [(p, small)])
+                continue
+            p.with_suffix(".sent").write_text("too large", encoding="utf-8")
+            continue
+        error = {401: "the server wants a report token (Settings > Phone link)", 403: "this PC is blocked on the server",
+                 429: "the server asked to slow down", 503: "the server is not accepting reports right now"}.get(code, f"HTTP {code}")
+        log.info("crash reports not accepted by %s: %s", url, error)
+        break
+    for s in crash_dir().glob("*.sent"):
+        if not s.with_suffix(".json").exists():
+            s.unlink(missing_ok=True)
+    last_upload.update(at=time.time(), ok=not error, sent=sent, left=len(pending()), error=error)
+    return sent
 
 
 def install_hooks() -> None:

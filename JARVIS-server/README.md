@@ -1,93 +1,127 @@
-# JARVIS-Server (Node.js)
+# JARVIS-Server v3
 
-One server for everything the JARVIS apps need from the outside world. It replaces the old `JARVIS-Relay` (renamed, same protocol;
-the empty `JARVIS-server` folder is gone).
+One Node.js process (one dependency, `ws`) for everything JARVIS Desktop and JARVIS Android need from a server. It runs on your
+home PC for the Wi-Fi, or on a hosted server (VPS, Docker, behind nginx / Caddy / Cloudflare) so the phone and PC reach each other
+from anywhere.
 
 | Path | What it does |
 |---|---|
-| `/ws` | **Link relay.** Forwards end-to-end encrypted frames between a paired JARVIS Desktop and JARVIS Android when they are *not* on the same Wi-Fi. It never sees keys, commands, audio ("Walls with Ear") or files, only a random room id and ciphertext. |
-| `POST /api/report` | **Crash, error and issue reports** from JARVIS Desktop, JARVIS Android and the server itself. Identical crashes are folded into one entry with a counter. |
-| `/api/loc/<group>` | **Live location groups** (2–20 people, like WhatsApp live location). End-to-end encrypted with a key derived from the group's invite code. The server holds only opaque blobs, in memory, until they expire. |
-| `POST /api/hello` | **Device check-in** (v2.1): every JARVIS Desktop / Android says hello every 5 minutes with its version, safe mode, link state and queued reports, which feeds the Devices page. |
-| `/admin` | **Super-admin panel**: overview (health, relay rooms and clients, open issues, restarts, memory), every report with stack trace / logs / device and a resolve button, server events (starts, crashes, restarts, sign-ins), password change. |
-| `/health` | Liveness and counters for Docker, the supervisor and uptime monitors. |
+| `/ws` | **Link relay.** Forwards end-to-end encrypted frames between a paired PC and phone that are not on the same Wi-Fi. Same wire format as v2. |
+| `POST /api/report` | **Crash, error and issue reports.** Single or `{"reports":[…]}` (up to 50), gzip allowed, up to 4 MB. Same problem = one entry with a counter. |
+| `POST /api/hello` | **Device check-in** every 5 minutes. The answer carries remote commands, the announcement and update info. |
+| `GET /api/info` | What this server is: the apps' **Test server** button. |
+| `/api/loc/<gid>` | **Live location groups**, end-to-end encrypted (the server never sees names or positions). |
+| `/admin` | **Super-admin panel.** |
+| `/health`, `/ready`, `/metrics` | Monitoring (Docker health check, uptime monitors, Prometheus). |
+
+## What was wrong in v2 (and is fixed)
+
+* **Reports never arrived.** The apps send their queue in one request (20 reports with logs ≈ 700 KB); v2 accepted 96 KB and *cut the
+  connection*, so the apps saw a network error and kept everything queued forever (your PC showed `pending: 34`). v3 accepts 4 MB, reads
+  gzip, answers **413 with JSON** instead of dropping the socket, and the apps now send in small batches anyway.
+* **Android could not talk to a LAN server at all**: its network security config only allowed HTTPS. Fixed in the app (plain HTTP is
+  allowed for private addresses only; the internet still needs HTTPS).
+* One crash produced many entries (thread dumps differ every time). v3 folds on the line that names the problem.
 
 ## Run it
 
 ```bash
 cd JARVIS-Server
 npm install
-npm start          # supervised: restarts itself after a crash or a hang
-npm run lan        # same; since v2.1 the Wi-Fi announcement (UDP 47801) is on by default anyway (LAN_BEACON=0 turns it off)
+npm start                          # all interfaces, port 8787, restarted after a crash or hang
 ```
 
-On the first start the console prints an **admin password** (also written to `data/FIRST_ADMIN_PASSWORD.txt`). Sign in at
-`http://<this machine>:8787/admin`, change it under Settings, and delete that file. Or set `ADMIN_PASSWORD`.
+### Choosing the network interface
 
-In the apps: **Settings › Link › Server** = `ws://<this machine>:8787/ws` (or `wss://your.domain/ws` behind HTTPS).
-Crash reports then go to the same server automatically (users can switch that off in Settings › Privacy).
+```bash
+npm start -- --interface lan          # every LAN address of this PC (recommended at home)
+npm start -- --interface "Wi-Fi"      # one adapter by name (prefix match, case-insensitive): "Wi-Fi", "Ethernet", "eth0", "wlan0"
+npm start -- --interface 192.168.1.20 # one address
+npm start -- --interface local        # 127.0.0.1 only: put nginx / Caddy / a tunnel in front
+npm start -- --interface all          # 0.0.0.0 (hosted server, Docker)
+npm start -- --interface "Wi-Fi,local"  # several
+npm run pick                          # choose from a numbered list
+npm run interfaces                    # list the adapters
+```
 
-Windows firewall: allow Node.js on *private* networks when Windows asks, or
-`netsh advfirewall firewall add rule name="JARVIS Server" dir=in action=allow protocol=TCP localport=8787 profile=private`.
+Or put `INTERFACE=lan` (and any other setting) in a `.env` file next to `package.json` (see `.env.example`).
+On Windows, `deploy\start-windows.bat` installs the packages, opens port 8787 for private networks and starts on the LAN.
 
-## Settings (environment)
+On the first start the console prints the admin password (also in `data/FIRST_ADMIN_PASSWORD.txt`). Sign in at
+`http://<this machine>:8787/admin` as **admin**, change it under *My account*, and delete that file.
+
+### Connect the apps
+
+* On the same Wi-Fi both apps **find the server by themselves** (UDP 47801 announcement).
+* Otherwise set the address once on the PC: **Settings › Phone link › Server** = `ws://<pc>:8787/ws` at home, or `wss://your.domain/ws`
+  for a hosted server. The PC passes it (and the tokens) to the phone over the encrypted link.
+* Both apps have a **Test server** button that shows exactly what fails (address, token, TLS, firewall).
+
+## Hosting it on a server
+
+1. Point a domain at the server, e.g. `jarvis.example.com`.
+2. Start JARVIS Server on `127.0.0.1` with `TRUST_PROXY=1`, in front of it **Caddy** (`deploy/Caddyfile`, gets HTTPS by itself) or
+   **nginx** (`deploy/nginx.conf`, WebSocket upgrade + long timeouts + no buffering for live streams already set).
+3. In the panel, *Network & hosting* › **Public address** = `wss://jarvis.example.com/ws`. The apps adopt it.
+4. *Server settings* › **Access tokens** › New, for both tokens. Enter them on the PC (it hands them to the phone).
+5. Optional: two-step sign-in under *My account*, extra accounts under *Accounts*.
+
+Docker: `cd deploy && docker compose up -d` (data in the `jarvis-data` volume). systemd: `deploy/jarvis-server.service`.
+Cloudflare Tunnel works too: `cloudflared tunnel --url http://127.0.0.1:8787`.
+
+## The super-admin panel
+
+* **Overview** — devices online, open problems (and ones that *came back*), reports today, live phone⇄PC links, memory, CPU, 14-day chart,
+  most-hit versions. Live over Server-Sent Events.
+* **Devices** — every install with version, OS, link state, safe mode, crashes, queued reports. Label and notes, **block** a device,
+  **remote commands**: show a message, send queued reports now, upload the recent log, restart in safe mode, restart the app.
+  Commands are delivered with the next check-in and acknowledged.
+* **Reports** — filter / search, bulk resolve / ignore / reopen / tag / delete, **"fixed in" version** (a problem that comes back from that
+  version or newer reopens as a *regression*; old versions still crashing do not), tags, comments, similar reports, affected devices,
+  copy for a ticket, CSV / JSON export.
+* **Relay** — rooms with their members (kind, address, connected for), traffic; disconnect a room, ban an address.
+* **Live locations** — group counts and ages only.
+* **Broadcast & updates** — an announcement shown in the apps, latest version + download link per app ("update available"), oldest
+  supported version, a command for every device.
+* **Audit log**, **Server log** (live).
+* **Network & hosting** — where it listens, the addresses for apps, every adapter, the public address.
+* **Server settings** — rotate / clear tokens, maintenance mode, pause reports, limits, banned addresses, retention, backup, purge.
+* **Accounts** — several people with roles *owner* / *admin* / *viewer*, disable, reset password or 2-step; **My account** — password, 2-step sign-in (TOTP).
+
+## Settings (environment / `.env`)
 
 | Variable | Default | |
 |---|---|---|
-| `PORT` / `HOST` | `8787` / `0.0.0.0` | |
-| `DATA_DIR` | `./data` | Reports, events, admin password hash, session key. |
-| `ADMIN_PASSWORD` | – | Overrides the stored admin password. |
-| `RELAY_TOKEN` | – | Clients must send this to use the relay and location groups. |
-| `REPORT_TOKEN` | – | Clients must send this (`X-Jarvis-Token`) to file reports. |
-| `TRUST_PROXY` | – | `1` behind nginx / Caddy / Cloudflare, so rate limits use the real client IP. |
-| `LAN_BEACON` | on | `0` turns off the Wi-Fi announcement that lets the apps find this server by themselves. |
-| `MAX_FRAME_BYTES`, `MAX_CONN_PER_IP`, `MSG_PER_SEC` | 1 MB, 20, 60 | Relay limits. |
+| `INTERFACE` (`--interface`) / `HOST` | `all` | Where to listen, see above. |
+| `PORT` (`--port`) | `8787` | |
+| `PUBLIC_URL` (`--public-url`) | – | `wss://…/ws` the apps should use. Locks the panel field. |
+| `DATA_DIR` (`--data`) | `./data` | Reports, devices, settings, accounts. |
+| `TRUST_PROXY` | – | `1` behind a reverse proxy. |
+| `ADMIN_PASSWORD` | – | Sets the `admin` (owner) password at start. |
+| `RELAY_TOKEN`, `REPORT_TOKEN` | – | Lock the tokens (otherwise managed in the panel). |
+| `METRICS_TOKEN` | – | Bearer token for `/metrics`. |
+| `LAN_BEACON` (`--no-beacon`) | on | `0`: no Wi-Fi announcement. |
+| `REPORT_MAX_BYTES`, `MAX_FRAME_BYTES` | 4 MB, 1 MB | |
 
-## Crash safety and auto-restart
-
-* `src/app.js` catches `uncaughtException` / `unhandledRejection`, files the crash as a report (visible in the admin panel) and exits with an error.
-* `src/supervisor.js` (what `npm start` runs) restarts it with back-off (1 s → 60 s), and also kills and restarts it when its heartbeat stops
-  (event loop stuck). Restart counts show in the admin panel.
-* Docker: `docker build -t jarvis-server . && docker run -d --restart unless-stopped -p 8787:8787 -v jarvis-data:/data -e ADMIN_PASSWORD=... jarvis-server`
-  (includes a `HEALTHCHECK`).
-* pm2: `pm2 start src/app.js --name jarvis-server && pm2 save`.
-* systemd:
-
-```ini
-[Service]
-WorkingDirectory=/opt/JARVIS-Server
-ExecStart=/usr/bin/node src/app.js
-Restart=always
-RestartSec=2
-Environment=ADMIN_PASSWORD=change-me
-```
-
-## Report API
+## API for the apps
 
 ```http
-POST /api/report
-Content-Type: application/json
-X-Jarvis-Token: <REPORT_TOKEN, if set>
+POST /api/report            X-Jarvis-Token: <report token, if set>     Content-Encoding: gzip (optional)
+{"reports":[{"app":"android","kind":"crash","title":"…","message":"…","stack":"…","logs":"…","note":"…",
+             "version":"1.3.0","device":"Xiaomi M2101K7BI","os":"Android 13","install":"ph-…","at":1796500000000}]}
+→ 200 {"ok":true,"ids":[…],"accepted":1,"refused":0}     413 {"error":"too_large"} (send fewer at once)
 
-{"app":"android","kind":"crash","title":"NullPointerException in LinkService","message":"…","stack":"…",
- "version":"2.1.0","device":"Xiaomi 13 (Android 15)","os":"Android 15","logs":"last 200 log lines","note":"what the user wrote"}
+POST /api/hello
+{"app":"desktop","install":"…","name":"…","device":"…","os":"…","version":"5.8.0","safeMode":0,
+ "link":{"paired":true,"connected":true,"route":"lan","peer":"Redmi Note 10S"},"pending":0,"acks":[{"id":"…","ok":true,"text":"shown"}]}
+→ 200 {"ok":true,"commands":[{"id":"…","type":"message","args":{"title":"…","text":"…"}}],
+       "announcement":{"text":"…","level":"info"},"latest":{"version":"5.9.0","url":"https://…"},"updateRequired":{"min":"5.6.0"},
+       "server":"wss://…/ws","reportMaxBytes":4194304,"helloEverySec":300}
 ```
 
-`kind` is `crash`, `error`, `issue` (sent by the user from Settings › Report a problem), `restart` or `log`. Up to 20 reports can be sent at
-once as `{"reports":[…]}` (the apps queue them while offline). 30 requests per minute per IP, 96 KB per request.
+`kind`: `crash`, `error`, `issue` (Report a problem), `anr`, `restart`, `log`.
 
 ## Tests
 
-`npm test`: relay forwarding, limits, reports, admin login / CSRF guard / password change, location groups, and the supervisor bringing a
-killed server back.
-
-## What's new in 2.1
-
-* **Admin panel rebuilt**: sidebar layout; Overview with a 14-day reports chart (per app), latest open issues, devices online, relay, live locations, memory and load;
-  **Devices** (online dot, app, version, OS, link state and route, safe mode, last crash, queued reports, "Reports" filter, forget); **Reports** with multi-select
-  bulk resolve / reopen / delete, CSV and JSON export, a side drawer with stack, logs, user note and "copy for a bug ticket"; **Relay**; **Live locations**
-  (sizes and ages only, never positions); **Events** with a type filter; **Settings**.
-* **Live location groups** push every change over Server-Sent Events (`GET /api/loc/<gid>/stream`), stay alive for 10 minutes between updates, and the admin
-  panel sees counts. The old polling API is unchanged.
-* **The apps find the server by themselves** on the same Wi-Fi (beacon on by default), and JARVIS Desktop passes the address to the paired phone over the
-  encrypted link, so crash reports start arriving without anyone typing a URL on the phone.
+`npm test` — relay (forwarding, replace, room full, token, maintenance), large and gzip report batches, 413, regressions, blocked devices,
+remote commands, admin roles / CSRF / 2-step, interface resolution, metrics, location groups.
