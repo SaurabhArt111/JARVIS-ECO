@@ -697,8 +697,17 @@ def t_media(args, ctx) -> Outcome:
     return Outcome(ok, msg, Result(msg, ok=ok, icon="play-circle"))
 
 
+def _clean_query(q: str) -> str:
+    """v5.9: "(Python tutorial)' and 'youtube search (Python tutorial)" -> "Python tutorial". A query glued together from two steps, with
+    brackets and quotes around it, was searched as it was."""
+    q = re.split(r"['\"]?\s+and\s+['\"]?(?:youtube|google)\s+search\b", q, maxsplit=1, flags=re.I)[0]
+    q = re.sub(r"^(?:google|youtube|brave)?\s*search(?:\s+for)?\s+", "", q.strip(), flags=re.I)
+    q = re.sub(r"[()\[\]{}“”\"']", " ", q)
+    return re.sub(r"\s{2,}", " ", q).strip(" .,")
+
+
 def t_search_in_browser(args, ctx) -> Outcome:
-    q = _a(args, "query")
+    q = _clean_query(_a(args, "query"))
     if not q:
         return _fail("What should I search for?", "search")
     site = _a(args, "site", default="google").lower()
@@ -853,11 +862,12 @@ def t_system(args, ctx) -> Outcome:
         sfx = act.split("_", 1)[1] if "_" in act else ""
         if sfx in ("up", "down"):
             ok, msg = (SC.change_volume if kind == "volume" else SC.change_brightness)(10 if sfx == "up" else -10)
-        elif sfx in ("set", "to") or str(val).strip().isdigit():
-            try:
-                v = max(0, min(100, int(float(str(val).strip("% ")))))
-            except ValueError:
+        elif sfx in ("set", "to") or re.search(r"\d", str(val) + act):
+            # v5.9: "50%", "50 percent", "to 50", action "volume_50" - any number counts (it used to read the level instead of setting it)
+            m = re.search(r"(\d{1,3}(?:\.\d+)?)", str(val)) or re.search(r"(\d{1,3})", act)
+            if not m:
                 return _fail("Give me a number from 0 to 100.", icon_for[kind])
+            v = max(0, min(100, int(float(m.group(1)))))
             ok, msg = (SC.set_volume if kind == "volume" else SC.set_brightness)(v)
         else:
             cur = SC.get_volume() if kind == "volume" else SC.get_brightness()
@@ -874,6 +884,11 @@ def t_system(args, ctx) -> Outcome:
         return t_keyboard({"action": "type", "text": val}, ctx)
     fn = _SYS_CMDS.get(act)
     if not fn:
+        said = f"{act} {val} {getattr(ctx, '_utterance', '')}".lower()
+        for words, media_act in ((("pause", "stop", "turn off", "silence"), "pause"), (("resume", "play", "continue"), "resume"),
+                                 (("next", "skip"), "next"), (("previous", "back"), "previous")):
+            if any(w in said for w in words) and any(w in said for w in ("song", "music", "track", "media", "video", "audio", "playing", "pause", "resume")):
+                return t_media({"action": media_act}, ctx)        # "turn off the song" sent here by mistake
         return _fail(f"I can't do “{act}”. I can handle volume, brightness, screenshots, lock, sleep, battery, network, clipboard, specs and settings.", "settings")
     r = Skills.run_local(fn(val), ctx)
     if r is None:
@@ -1008,6 +1023,11 @@ def t_phone(args, ctx) -> Outcome:
         return _fail("No phone is paired yet. Open the Phone page and press Pair a phone.", "smartphone")
     res = m.run_on_phone(req, origin=getattr(ctx, "_source", "text"))
     text = (res.get("text") or "").strip() or ("Done on your phone." if res.get("ok") else "Your phone couldn't do that.")
+    if res.get("kind") == "ask":                            # the phone asks the user something: their next reply goes to the phone
+        from Backend import link as _L
+        _L.phone_asking = __import__("time").time() + 90
+        return Outcome(True, f"ASKED (nothing done yet; the user's next reply goes to the phone): {text}",
+                       Result(text, icon="smartphone", kind="chat", extra={"expect_reply": True}))
     if res.get("ok") and not text.lower().startswith(("on your phone", "your phone")):
         text = f"On your phone: {text}"
     return Outcome(bool(res.get("ok")), text, Result(text, ok=bool(res.get("ok")), icon="smartphone" if res.get("ok") else "alert-triangle"))

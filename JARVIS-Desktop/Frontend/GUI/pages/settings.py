@@ -214,17 +214,10 @@ class SettingsPage(QWidget):
 
     # ------------------------------------------------------------ builders
     def _report_problem(self):
-        from PyQt5.QtWidgets import QInputDialog
-        text, ok = QInputDialog.getMultiLineText(self, "Report a problem", "What happened? (what you did, what you expected, what you saw)")
-        if not ok or not text.strip():
-            return
-        try:
-            from Backend.core import Crash
-            p = Crash.report("issue", text.strip().splitlines()[0][:120], note=text.strip())
-            QMessageBox.information(self, "Thank you", f"Saved as {p.name}" + (" and sent to your JARVIS Server." if Crash.server_url() else
-                                    ". Set a server address under Phone link to send reports automatically."))
-        except Exception as e:
-            QMessageBox.warning(self, "Report a problem", f"Couldn't save the report: {e}")
+        """v5.9: a dialog that sends the report to the server at once and shows whether it arrived (Frontend/GUI/report_dialog.py)."""
+        from Frontend.GUI.report_dialog import ReportDialog
+        ReportDialog(self).exec_()
+        QTimer.singleShot(500, self._refresh_server_status)
 
     def _card(self, key, title, icon):
         c = Card(title, icon); c.body.setSpacing(0)
@@ -591,7 +584,7 @@ class SettingsPage(QWidget):
         self._pin_ui()
 
         bc = self._card("safety_bandoor", "Bhandoor protocol", "shield")
-        txt = QLabel("Your phone can seal this PC behind a full-screen lock that stays on top of every app (say \"activate Bhandoor protocol\" to Jarvis on "
+        txt = QLabel("Your phone can put this PC in Bhandoor mode: behind a full-screen lock that stays on top of every app (say \"activate Bhandoor protocol\" to Jarvis on "
                      "the phone, or use PC link > Bhandoor). It opens again from the phone, or here with Ctrl+Shift+Alt+D and this PIN. Without its own PIN "
                      "the Security PIN above is used. Five wrong tries pause PIN entry (30 s, then longer)."); txt.setWordWrap(True); txt.setProperty("role", "muted")
         bc.body.addWidget(txt)
@@ -600,7 +593,7 @@ class SettingsPage(QWidget):
         self.band_btn = QPushButton(""); self.band_btn.setProperty("kind", "primary"); self.band_btn.setCursor(Qt.PointingHandCursor)
         self.band_btn.clicked.connect(self._set_bandoor_pin); brow.addWidget(self.band_btn)
         test = QPushButton("Lock now"); test.setProperty("kind", "ghost"); test.setCursor(Qt.PointingHandCursor)
-        test.setToolTip("Lock now\nSeal the PC right away (open it with Ctrl+Shift+Alt+D and the PIN).")
+        test.setToolTip("Lock now\nStart Bhandoor mode right away (open it with Bhandoor options > Unlock, or Ctrl+Shift+Alt+D, and the PIN).")
         test.clicked.connect(self._bandoor_now); brow.addWidget(test)
         brow.addStretch(); w = QWidget(); w.setLayout(brow); bc.body.addWidget(w)
         self._bandoor_ui()

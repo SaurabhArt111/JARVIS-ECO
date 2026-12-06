@@ -423,13 +423,13 @@ class AudioHub:
         if since < 0.35:                                   # the first moments: learn how loud Jarvis' own voice is here
             self._echo = max(self._echo, rms) if since > 0.1 else self._echo
             return False
-        thr = max(self.floor * 5.0, self._echo * 2.2, 0.018)
+        thr = max(self.floor * 6.0, self._echo * 3.0, 0.022)        # v5.9: clearly above Jarvis' own voice in the speakers
         if rms > thr:
             self._loud += 1
         else:
             self._loud = max(0, self._loud - 1)
             self._echo = self._echo * 0.97 + rms * 0.03 if rms > self._echo * 0.5 else self._echo   # follows the voice's level slowly
-        return self._loud >= 8
+        return self._loud >= 12                                        # ~0.4 s of it
 
     def _capture(self, src, use_porc, eng):
         pre = collections.deque(maxlen=10)
@@ -455,11 +455,9 @@ class AudioHub:
                 recent.append(frame)
                 if self.barge_enabled() and self._barge_check(frame, rms, use_porc):
                     self._barged = True
-                    log.info("barge-in: the user spoke while Jarvis was talking")
-                    try:
-                        self.on_barge()
-                    except Exception:
-                        log.exception("on_barge failed")
+                    # v5.9: Jarvis keeps talking until the words are recognised. It used to stop at once and then find out the "voice" was its
+                    # own echo (laptop speakers) - so answers were cut off mid-sentence and it went back to listening for nothing.
+                    log.info("barge-in: possible interruption - checking what was said before stopping")
                     self._drop_before = self.clock - len(recent) * FRAME_S - 0.05
                     self._prefix, self._quiet = "", False
                     self._cmd_deadline = self.clock + 8.0
@@ -554,10 +552,18 @@ class AudioHub:
         log.info("heard (%s, %.1fs): %r", "command" if is_cmd else "wake", seg["dur"], "(PIN)" if self.redact and is_cmd else text)
         if is_cmd:
             self.redact = False
-        if seg.get("echo_of") and is_echo(text, seg["echo_of"]):
-            log.info("barge-in capture was Jarvis' own voice - ignored")
-            self._finish_cmd()
-            return
+        if seg.get("echo_of"):
+            if not (text or "").strip() or is_echo(text, seg["echo_of"]):
+                log.info("barge-in capture was Jarvis' own voice - ignored, Jarvis carries on")
+                self._barged = False
+                self._loud = 0
+                self._finish_cmd()
+                return
+            log.info("barge-in confirmed: %r", text)
+            try:
+                self.on_barge()                          # only now: stop Jarvis and take the command
+            except Exception:
+                log.exception("on_barge failed")
         if is_cmd:
             full = (self._prefix + " " + text).strip()
             hit, rest = extract_command(full)           # "jarvis open chrome" while already listening

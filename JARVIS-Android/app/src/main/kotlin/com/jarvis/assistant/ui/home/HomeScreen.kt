@@ -118,6 +118,24 @@ class HomeScreen : Screen() {
                 flow.addView(ui.button(s(R.string.link_act_clip), Ui.Kind.GHOST, "clipboard") {
                     activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
                 })
+                // v1.4: the things people do most, one tap from Home (no Home > Your PC > tab > feature)
+                flow.addView(ui.button(s(R.string.link_act_file), Ui.Kind.GHOST, "upload") {
+                    val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    activity.launchForResult(pick) { _, data ->
+                        val uris = ArrayList<android.net.Uri>()
+                        data?.data?.let { uris += it }
+                        data?.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris += cd.getItemAt(i).uri }
+                        if (uris.isEmpty()) return@launchForResult
+                        val send = android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java)
+                            .setAction(if (uris.size == 1) android.content.Intent.ACTION_SEND else android.content.Intent.ACTION_SEND_MULTIPLE)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (uris.size == 1) send.putExtra(android.content.Intent.EXTRA_STREAM, uris[0]) else send.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+                        activity.startActivity(send)
+                    }
+                })
+                flow.addView(ui.button(s(R.string.win_section), Ui.Kind.GHOST, "monitor") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") })
+                flow.addView(ui.button(s(R.string.band_section), Ui.Kind.GHOST, "shield") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") })
                 pcCard.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
             }
         }

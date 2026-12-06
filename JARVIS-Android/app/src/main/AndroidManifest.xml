@@ -5,6 +5,7 @@
     <!-- ===== PERMISSIONS (each one is requested at the moment it is needed; see docs/PERMISSIONS.md) ===== -->
     <!-- PERMISSIONS-BEGIN -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- runtime permissions: asked one at a time, right before the feature that needs them -->

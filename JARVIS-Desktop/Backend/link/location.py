@@ -34,7 +34,29 @@ def here(timeout: float = 6.0) -> dict:
     pos = _windows_location(timeout)
     if pos:
         return pos
-    return _ip_location(timeout) or {}
+    _ask_location_on()
+    pos = _ip_location(timeout) or {}
+    if pos:
+        pos["hint"] = "Windows location is off, so this is a rough estimate from the internet address. I opened Settings > Privacy > Location on the PC."
+    return pos
+
+
+_asked_at = 0.0
+
+
+def _ask_location_on():
+    """v5.9: Windows has no way for an app to switch Location on by itself (that is the user's privacy switch), so open the exact page with the
+    switch on the PC - at most once every 10 minutes, so a phone that keeps asking does not keep throwing Settings in the user's face."""
+    global _asked_at
+    import sys
+    if sys.platform != "win32" or time.time() - _asked_at < 600:
+        return
+    _asked_at = time.time()
+    try:
+        import os
+        os.startfile("ms-settings:privacy-location")
+    except Exception as e:
+        log.info("could not open the location settings: %s", e)
 
 
 def _windows_location(timeout):

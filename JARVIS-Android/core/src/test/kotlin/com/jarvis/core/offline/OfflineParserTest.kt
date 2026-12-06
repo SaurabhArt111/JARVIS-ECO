@@ -46,6 +46,9 @@ class OfflineParserTest {
     @Test fun flashlightAndDnd() {
         assertEquals("flashlight_on", args("turn on the flashlight")["action"])
         assertEquals("flashlight_off", args("torch off")["action"])
+        assertEquals("flashlight_on", args("open flashlight")["action"])
+        assertEquals("flashlight_off", args("close the torch")["action"])
+        assertEquals("flashlight_off", args("turn the flashlight off")["action"])
         assertEquals("dnd_on", args("do not disturb on")["action"])
     }
 

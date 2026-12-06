@@ -21,9 +21,9 @@ import math
 import sys
 import time
 
-from PyQt5.QtCore import QPoint, QPropertyAnimation, QRect, QRectF, Qt, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QRadialGradient, QLinearGradient
-from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from Backend.core import Bandoor
 from Backend.core.Config import log
@@ -124,7 +124,7 @@ class _PinPanel(QWidget):
     def open_on(self, screen_widget):
         self.setParent(screen_widget)
         h = screen_widget.height()
-        self.move((screen_widget.width() - self.width()) // 2, max(16, min(int(h * 0.52), h - self.height() - 24)))
+        self.move((screen_widget.width() - self.width()) // 2, max(16, (h - self.height()) // 2))      # the empty centre
         self.pin.clear()
         self._dots("")
         self._status()
@@ -172,8 +172,10 @@ class _PinPanel(QWidget):
 
 
 class _Screen(QWidget):
-    """One display's cover."""
+    """One display's cover (v5.9 design): a quiet horizon glow at the top, the clock top-right, BHANDOOR PROTOCOL bottom-left, and an Options
+    button bottom-right. The middle stays empty. Nothing opens by "any key" any more: Options > Unlock with PIN (or Enter) shows the PIN pad."""
     wantsPin = pyqtSignal(object)
+    wantsMenu = pyqtSignal(object, QPoint)
 
     def __init__(self, screen, index: int, total: int, owner):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.X11BypassWindowManagerHint)
@@ -182,8 +184,10 @@ class _Screen(QWidget):
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.setCursor(Qt.ArrowCursor)
         self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
         self.setGeometry(screen.geometry())
         self.t0 = time.time()
+        self._hover = False
 
     def place(self):
         g = self.qscreen.geometry()
@@ -193,9 +197,27 @@ class _Screen(QWidget):
             self.windowHandle().setScreen(self.qscreen)
         self.showFullScreen()
 
-    # ---- the way in
+    # ---- geometry of the Options pill (bottom-right)
+    def pill_rect(self) -> QRectF:
+        w, h = self.width(), self.height()
+        pw, ph = 300, 52
+        return QRectF(w - pw - max(40, w * 0.035), h - ph - max(40, h * 0.07), pw, ph)
+
+    def emblem_rect(self) -> QRect:          # the animated part: the horizon glow (kept for the 30 fps repaint)
+        return QRect(0, 0, self.width(), int(self.height() * 0.42))
+
+    # ---- input
     def mousePressEvent(self, e):
-        self.wantsPin.emit(self)
+        if self.pill_rect().contains(e.pos()):
+            r = self.pill_rect()
+            self.wantsMenu.emit(self, QPoint(int(r.right()), int(r.top()) - 8))
+
+    def mouseMoveEvent(self, e):
+        hov = self.pill_rect().contains(e.pos())
+        if hov != self._hover:
+            self._hover = hov
+            self.setCursor(Qt.PointingHandCursor if hov else Qt.ArrowCursor)
+            self.update(self.pill_rect().toRect().adjusted(-4, -4, 4, 4))
 
     def keyPressEvent(self, e):
         k = e.key()
@@ -210,9 +232,11 @@ class _Screen(QWidget):
                 p.pin.setFocus()
                 QApplication.sendEvent(p.pin, e)
             return
-        self.wantsPin.emit(self)
-        if Qt.Key_0 <= k <= Qt.Key_9:
-            p.pin.insert(e.text())
+        if k in (Qt.Key_Return, Qt.Key_Enter):          # the shortcut shown on the pill
+            self.wantsPin.emit(self)
+        elif k in (Qt.Key_Menu, Qt.Key_Space):
+            r = self.pill_rect()
+            self.wantsMenu.emit(self, QPoint(int(r.right()), int(r.top()) - 8))
 
     def closeEvent(self, e):
         e.ignore() if Bandoor.locked() else e.accept()
@@ -223,92 +247,107 @@ class _Screen(QWidget):
             QTimer.singleShot(0, self.showFullScreen)
 
     # ---- drawing
-    def emblem_rect(self) -> QRect:
-        w, h = self.width(), self.height()
-        r = min(w, h) * 0.10
-        cx, cy = w / 2, h * 0.33
-        return QRect(int(cx - r * 1.8), int(cy - r * 1.8), int(r * 3.6), int(r * 3.6))
-
     def paintEvent(self, ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        bg = QLinearGradient(0, 0, 0, h)
-        bg.setColorAt(0, QColor("#050A16")); bg.setColorAt(1, QColor("#02040A"))
-        p.fillRect(self.rect(), bg)
-        g = QRadialGradient(w / 2, h * 0.33, max(w, h) * 0.55)
-        g.setColorAt(0, QColor(34, 211, 238, 34)); g.setColorAt(0.5, QColor(91, 140, 255, 12)); g.setColorAt(1, QColor(0, 0, 0, 0))
-        p.fillRect(self.rect(), g)
-        locked_ui = Bandoor.locked()
-        st = Bandoor.state()
         t = time.time() - self.t0
-        # clock (top)
-        p.setPen(TEXT)
-        p.setFont(QFont("Segoe UI Light", max(28, int(h * 0.075))))
-        p.drawText(QRectF(0, h * 0.025, w, h * 0.11), Qt.AlignHCenter | Qt.AlignVCenter, time.strftime("%H:%M"))
-        p.setPen(MUTED)
-        p.setFont(QFont("Segoe UI", max(11, int(h * 0.016))))
-        p.drawText(QRectF(0, h * 0.14, w, 30), Qt.AlignHCenter, time.strftime("%A, %d %B"))
-        # emblem: three counter-rotating arc rings + a shield with a pulsing core
-        cx, cy, r = w / 2, h * 0.33, min(w, h) * 0.10
-        for rad, width, alpha, speed in ((r * 1.62, 2, 60, 0.18), (r * 1.32, 3, 140, -0.32), (r * 1.05, 5, 220, 0.55)):
-            pen = QPen(QColor(34, 211, 238, alpha), width)
-            pen.setCapStyle(Qt.RoundCap)
-            p.setPen(pen)
-            start = int((t * speed * 360) % 360 * 16)
-            for k in range(3):
-                p.drawArc(QRectF(cx - rad, cy - rad, rad * 2, rad * 2), start + k * 120 * 16, 78 * 16)
-        s = r * 0.62
-        shield = QPainterPath()
-        shield.moveTo(cx, cy - s)
-        shield.cubicTo(cx + s * 0.55, cy - s * 0.78, cx + s * 0.85, cy - s * 0.80, cx + s * 0.85, cy - s * 0.80)
-        shield.lineTo(cx + s * 0.85, cy + s * 0.05)
-        shield.cubicTo(cx + s * 0.85, cy + s * 0.55, cx + s * 0.35, cy + s * 0.88, cx, cy + s)
-        shield.cubicTo(cx - s * 0.35, cy + s * 0.88, cx - s * 0.85, cy + s * 0.55, cx - s * 0.85, cy + s * 0.05)
-        shield.lineTo(cx - s * 0.85, cy - s * 0.80)
-        shield.cubicTo(cx - s * 0.85, cy - s * 0.80, cx - s * 0.55, cy - s * 0.78, cx, cy - s)
-        sg = QLinearGradient(cx, cy - s, cx, cy + s)
-        sg.setColorAt(0, QColor(34, 211, 238, 55)); sg.setColorAt(1, QColor(91, 140, 255, 25))
-        p.setBrush(sg)
-        p.setPen(QPen(QColor(34, 211, 238, 200), 2))
-        p.drawPath(shield)
-        pulse = 0.5 + 0.5 * math.sin(t * 2.4)
-        core = DANGER if locked_ui else ACCENT
-        glow = QRadialGradient(cx, cy, s * 0.6)
-        glow.setColorAt(0, QColor(core.red(), core.green(), core.blue(), int(150 + 90 * pulse))); glow.setColorAt(1, QColor(0, 0, 0, 0))
-        p.setBrush(glow); p.setPen(Qt.NoPen)
-        p.drawEllipse(QRectF(cx - s * 0.6, cy - s * 0.6, s * 1.2, s * 1.2))
-        p.setBrush(QColor(core.red(), core.green(), core.blue(), 235))
-        p.drawEllipse(QRectF(cx - s * 0.16, cy - s * 0.16, s * 0.32, s * 0.32))
-        # titles
-        panel_here = self.owner.panel.isVisible() and self.owner.panel.parent() is self
-        ty = cy + r * 1.95
-        if panel_here:            # the PIN panel takes this space
-            p.end()
-            return
-        p.setPen(TEXT)
-        f = QFont("Segoe UI", max(18, int(h * 0.030)), QFont.Bold)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 6)
-        p.setFont(f)
-        p.drawText(QRectF(0, ty, w, 54), Qt.AlignCenter, "BHANDOOR PROTOCOL")
-        p.setFont(QFont("Segoe UI", max(11, int(h * 0.0155))))
-        p.setPen(MUTED)
+        st = Bandoor.state()
+        bg = QLinearGradient(0, 0, 0, h)
+        bg.setColorAt(0, QColor("#04111F")); bg.setColorAt(0.55, QColor("#020B16")); bg.setColorAt(1, QColor("#01050C"))
+        p.fillRect(self.rect(), bg)
+        # horizon: a huge circle whose top edge glows, breathing slowly
+        breathe = 0.82 + 0.18 * math.sin(t * 0.9)
+        R = w * 0.62
+        cx, top = w / 2, h * 0.095
+        halo = QRadialGradient(cx, top + R, R * 1.12)
+        halo.setColorAt(0.86, QColor(0, 0, 0, 0)); halo.setColorAt(0.895, QColor(34, 211, 238, int(26 * breathe)))
+        halo.setColorAt(0.905, QColor(0, 0, 0, 0))
+        p.fillRect(self.rect(), halo)
+        inner = QRadialGradient(cx, top + R * 0.5, R * 0.9)
+        inner.setColorAt(0, QColor(8, 60, 92, 70)); inner.setColorAt(1, QColor(0, 0, 0, 0))
+        p.fillRect(self.rect(), inner)
+        seg = 4                                          # degrees per piece: bright at the top, fading out towards the sides
+        for width, alpha in ((10, 18), (5, 40), (2.2, 150), (1.2, 255)):
+            for a0 in range(28, 152, seg):
+                fall = max(0.0, math.cos(math.radians((a0 + seg / 2 - 90) * 1.45))) ** 1.6
+                pen = QPen(QColor(110, 232, 250, int(alpha * breathe * fall)), width)
+                pen.setCapStyle(Qt.FlatCap)
+                p.setPen(pen)
+                p.drawArc(QRectF(cx - R, top, R * 2, R * 2), int(a0 * 16), int(seg * 16))
+        # top-right: clock, date, accent bar
+        m = max(40, w * 0.035)
+        p.setPen(QColor("#EAF6FF"))
+        fc = QFont("Segoe UI Light", max(30, int(h * 0.062)))
+        p.setFont(fc)
+        clock_r = QRectF(w - m - 520, m * 0.75, 500, h * 0.09)
+        p.drawText(clock_r, Qt.AlignRight | Qt.AlignVCenter, time.strftime("%H:%M"))
+        fd = QFont("Segoe UI", max(9, int(h * 0.012)))
+        fd.setLetterSpacing(QFont.AbsoluteSpacing, 4)
+        p.setFont(fd)
+        p.setPen(QColor(170, 196, 214))
+        p.drawText(QRectF(w - m - 520, clock_r.bottom() + 2, 500, 24), Qt.AlignRight | Qt.AlignVCenter, time.strftime("%a, %d %B").upper())
+        p.setPen(Qt.NoPen); p.setBrush(QColor(34, 211, 238))
+        p.drawRoundedRect(QRectF(w - m + 8, clock_r.top() + 6, 3, clock_r.height() + 22), 1.5, 1.5)
+        # bottom-left: title + who / since
+        by = h - max(40, h * 0.07) - 52
+        p.setBrush(QColor(34, 211, 238))
+        p.drawRoundedRect(QRectF(m, by, 3, 58), 1.5, 1.5)
+        ft = QFont("Segoe UI Semilight", max(14, int(h * 0.024)))
+        ft.setLetterSpacing(QFont.AbsoluteSpacing, 7)
+        p.setFont(ft); p.setPen(QColor("#F2FAFF"))
+        p.drawText(QRectF(m + 22, by - 4, w * 0.6, 34), Qt.AlignLeft | Qt.AlignVCenter, "BHANDOOR PROTOCOL")
         since = time.strftime("%H:%M", time.localtime(st["since"] / 1000)) if st["since"] else ""
-        who = f"Sealed by {st['by'] or 'JARVIS'}" + (f" at {since}" if since else "") + (f" · {_fmt_for(st['since'])}" if st["since"] else "")
-        p.drawText(QRectF(0, ty + 52, w, 28), Qt.AlignCenter, who)
-        if True:
-            hint = "Click or press any key to unlock  ·  or open it from your phone"
-            if st.get("wait"):
-                hint = f"Too many wrong PINs - try again in {st['wait']} s"
-            p.setPen(QColor(34, 211, 238, int(150 + 80 * pulse)))
-            p.setFont(QFont("Segoe UI", max(11, int(h * 0.015)), QFont.DemiBold))
-            p.drawText(QRectF(0, h * 0.62, w, 30), Qt.AlignCenter, hint)
-        # footer: which display
+        line = "Bhandoor mode on" + (f"  ·  by {st['by']}" if st.get("by") else "") + (f"  ·  since {since}" if since else "") + \
+               (f"  ·  {_fmt_for(st['since'])}" if st["since"] else "")
+        if st.get("wait"):
+            line = f"Too many wrong PINs  ·  try again in {st['wait']} s"
+        p.setFont(QFont("Segoe UI", max(10, int(h * 0.0125))))
+        p.setPen(QColor(120, 150, 172) if not st.get("wait") else QColor("#FF7A8C"))
+        p.drawText(QRectF(m + 22, by + 34, w * 0.6, 26), Qt.AlignLeft | Qt.AlignVCenter, line)
         if self.total > 1:
-            p.setPen(QColor(138, 151, 180, 150))
+            p.setPen(QColor(90, 118, 140))
+            p.setFont(QFont("Segoe UI", 9))
+            p.drawText(QRectF(m, m * 0.75, 300, 20), Qt.AlignLeft | Qt.AlignVCenter, f"DISPLAY {self.index} / {self.total}")
+        if getattr(self, "_num_until", 0) > time.time():
+            p.setPen(QColor(34, 211, 238, 200))
+            p.setFont(QFont("Segoe UI Light", int(h * 0.22)))
+            p.drawText(QRectF(0, 0, w, h), Qt.AlignCenter, str(self.index))
+        # bottom-right: the Options pill (Enter chip | gear + label)
+        panel_here = self.owner.panel.isVisible() and self.owner.panel.parent() is self
+        if not panel_here:
+            r = self.pill_rect()
+            p.setPen(QPen(QColor(34, 211, 238, 200 if self._hover else 120), 1.2))
+            p.setBrush(QColor(34, 211, 238, 28 if self._hover else 10))
+            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+            chip = QRectF(r.left() + 22, r.center().y() - 12, 62, 24)
+            p.setPen(QPen(QColor(220, 240, 250, 210), 1)); p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(chip, 4, 4)
+            p.setFont(QFont("Segoe UI", 9))
+            p.drawText(chip, Qt.AlignCenter, "Enter ↵")
+            p.setPen(QPen(QColor(34, 211, 238, 160), 1.2))
+            p.drawLine(int(chip.right() + 16), int(r.top() + 14), int(chip.right() + 16), int(r.bottom() - 14))
+            gear_c = QPointF(chip.right() + 40, r.center().y())
+            _draw_gear(p, gear_c, 8.5, QColor(220, 240, 250))
+            p.setPen(QColor(220, 240, 250))
             p.setFont(QFont("Segoe UI", 10))
-            p.drawText(QRectF(0, h - 44, w, 24), Qt.AlignCenter, f"Display {self.index} of {self.total}")
+            p.drawText(QRectF(gear_c.x() + 16, r.top(), r.right() - gear_c.x() - 30, r.height()), Qt.AlignLeft | Qt.AlignVCenter, "Bhandoor options")
         p.end()
+
+
+def _draw_gear(p, c, r, col):
+    """A small settings gear (no icon font needed)."""
+    path = QPainterPath()
+    teeth = 8
+    for i in range(teeth * 2):
+        ang = math.pi * i / teeth
+        rad = r if i % 2 == 0 else r * 0.74
+        pt = QPointF(c.x() + rad * math.cos(ang), c.y() + rad * math.sin(ang))
+        (path.moveTo if i == 0 else path.lineTo)(pt)
+    path.closeSubpath()
+    p.setPen(QPen(col, 1.4)); p.setBrush(Qt.NoBrush)
+    p.drawPath(path)
+    p.drawEllipse(c, r * 0.32, r * 0.32)
 
 
 class BandoorLock(QWidget):
@@ -354,6 +393,37 @@ class BandoorLock(QWidget):
             s.update()
         self.panel.open_on(screen_widget)
 
+    def _open_menu(self, screen_widget, at: QPoint):
+        """Bhandoor options: unlock with the PIN first; also turn the displays off or show which display this is."""
+        m = QMenu(screen_widget)
+        m.setStyleSheet("QMenu{background:#0B1A2A;color:#EAF6FF;border:1px solid #1F4A63;border-radius:10px;padding:6px}"
+                        "QMenu::item{padding:9px 26px 9px 18px;border-radius:6px}QMenu::item:selected{background:#123B55}"
+                        "QMenu::item:disabled{color:#5F7C92}QMenu::separator{height:1px;background:#1F4A63;margin:6px 10px}")
+        st = Bandoor.state()
+        a_unlock = m.addAction("Unlock with PIN…")
+        a_unlock.setEnabled(not st.get("wait"))
+        m.addSeparator()
+        a_off = m.addAction("Turn the displays off")
+        a_which = m.addAction("Which display is this?")
+        info = m.addAction(f"Bhandoor mode on · {st.get('wrong', 0)} wrong PIN(s)")
+        info.setEnabled(False)
+        m.adjustSize()
+        pos = screen_widget.mapToGlobal(at) - QPoint(m.sizeHint().width(), m.sizeHint().height())
+        chosen = m.exec_(pos)
+        if chosen is a_unlock:
+            self._open_pin(screen_widget)
+        elif chosen is a_off:
+            try:
+                from Backend.system import WindowControl as WC
+                QTimer.singleShot(400, WC.screen_off)
+            except Exception:
+                pass
+        elif chosen is a_which:
+            for sc in self.screens:                     # a big number on every display for 3 s
+                sc._num_until = time.time() + 3
+                sc.update()
+            QTimer.singleShot(3100, lambda: [sc.update() for sc in self.screens])
+
     def _screens_signature(self):
         return tuple((s.name(), s.geometry().getRect(), round(s.devicePixelRatio(), 2)) for s in QGuiApplication.screens())
 
@@ -389,6 +459,7 @@ class BandoorLock(QWidget):
         for i, scr in enumerate(screens, 1):
             s = _Screen(scr, i, len(screens), self)
             s.wantsPin.connect(self._open_pin)
+            s.wantsMenu.connect(self._open_menu)
             s.place()
             self.screens.append(s)
         self._sig = self._screens_signature()
@@ -435,6 +506,8 @@ class BandoorLock(QWidget):
                     topmost.SetWindowPos(int(s.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200 | 0x0400)
                 except Exception:
                     pass
+        if IS_WIN:
+            _close_shell_overlays()
         if not QApplication.activeWindow():
             target = self.panel.parent() if self.panel.isVisible() and self.panel.parent() in self.screens else (self.screens[0] if self.screens else None)
             if target is not None:
@@ -448,6 +521,10 @@ class BandoorLock(QWidget):
                     self.panel.pin.setFocus()
 
     def _block_keys(self, on: bool):
+        _touchpad_gestures(not on)
+        self._block_keys_only(on)
+
+    def _block_keys_only(self, on: bool):
         """Swallow the keys that switch away (needs the `keyboard` package; without it the 250 ms re-take still wins)."""
         try:
             import keyboard
@@ -465,6 +542,7 @@ class BandoorLock(QWidget):
         if not on:
             return
         for combo in ("alt+tab", "alt+shift+tab", "alt+f4", "alt+esc", "ctrl+esc", "ctrl+shift+esc", "windows+d", "windows+tab", "windows+r",
+                      "ctrl+windows+left", "ctrl+windows+right", "ctrl+windows+d", "windows+a", "windows+n", "windows+s", "windows+x", "windows+i",
                       "windows+e", "windows+p", "windows+shift+left", "windows+shift+right"):
             try:
                 self._hooks.append(keyboard.add_hotkey(combo, lambda: None, suppress=True))
@@ -476,3 +554,66 @@ class BandoorLock(QWidget):
                 self._hooks.append(key)
             except Exception:
                 pass
+
+
+# ------------------------------------------------------------------------------------------------ escaping through the shell (v5.9)
+# Task View (Win+Tab or the touchpad's 3-finger swipe up), the Start menu, search, Action Center and the virtual-desktop switcher are drawn by
+# Explorer ABOVE every top-most window, so the cover alone can't hide them. Two defences:
+#   * while sealed, the precision-touchpad 3- and 4-finger gestures are switched off (per-user setting, restored afterwards);
+#   * every 250 ms, if one of those shell surfaces has the foreground it is dismissed with Esc and the cover takes the focus back.
+_SHELL_CLASSES = {"MultitaskingViewFrame", "XamlExplorerHostIslandWindow", "TaskSwitcherWnd", "Windows.UI.Core.CoreWindow",
+                  "ForegroundStaging", "Shell_TrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"}
+_TP_KEY = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad"
+_TP_VALUES = ("ThreeFingerSlideEnabled", "FourFingerSlideEnabled", "ThreeFingerTapEnabled", "FourFingerTapEnabled", "ThreeFingerGestureSettings",
+              "FourFingerGestureSettings")
+_tp_saved = {}
+
+
+def _close_shell_overlays():
+    try:
+        import ctypes
+        from Backend.core.Win32 import user32
+        fg = user32.GetForegroundWindow()
+        if not fg:
+            return
+        buf = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(fg, buf, 128)
+        if buf.value in _SHELL_CLASSES:
+            user32.keybd_event(0x1B, 0, 0, 0)            # Esc down / up: closes Task View, Start, search
+            user32.keybd_event(0x1B, 0, 2, 0)
+    except Exception:
+        pass
+
+
+def _touchpad_gestures(enable: bool):
+    """Switch the 3- and 4-finger touchpad gestures off while sealed (enable=False) and put the user's settings back (enable=True)."""
+    if not IS_WIN:
+        return
+    try:
+        import winreg
+        if not enable:
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _TP_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+                for v in _TP_VALUES:
+                    try:
+                        _tp_saved[v] = winreg.QueryValueEx(k, v)
+                    except OSError:
+                        _tp_saved[v] = None
+                    winreg.SetValueEx(k, v, 0, winreg.REG_DWORD, 0 if "Enabled" in v else 0xFFFF)
+            _tp_saved["_on"] = True
+            log.info("Bhandoor: touchpad 3/4-finger gestures off while sealed")
+        elif _tp_saved.pop("_on", False):
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _TP_KEY, 0, winreg.KEY_SET_VALUE) as k:
+                for v in _TP_VALUES:
+                    old = _tp_saved.pop(v, None)
+                    if old is None:
+                        try:
+                            winreg.DeleteValue(k, v)
+                        except OSError:
+                            pass
+                    else:
+                        winreg.SetValueEx(k, v, 0, old[1], old[0])
+        # tell Explorer the touchpad settings changed (WM_SETTINGCHANGE, broadcast, non-blocking)
+        import ctypes
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, ctypes.c_wchar_p("PrecisionTouchPad"), 0x0002, 200, None)
+    except Exception:
+        log.debug("touchpad gesture switch failed", exc_info=True)

@@ -23,7 +23,7 @@ class BrainSettingsPage : SettingsPage() {
             flag(s(R.string.brain_enabled), s(R.string.brain_enabled_sub), Keys.BRAIN_ENABLED, true)
             flag(s(R.string.brain_daily_log), s(R.string.brain_daily_log_sub), Keys.BRAIN_DAILY_LOG, true)
             flag(s(R.string.brain_learn), s(R.string.brain_learn_sub), Keys.BRAIN_AUTO_LEARN, false)
-            choice(s(R.string.brain_chars), Keys.BRAIN_PROMPT_CHARS, listOf("600", "900", "1500", "2500").map { it to it }, "900", s(R.string.brain_chars_sub))
+            steps(s(R.string.brain_chars), Keys.BRAIN_PROMPT_CHARS, listOf("600", "900", "1500", "2500").map { it to it }, "900", s(R.string.brain_chars_sub))
         }
         c.group {
             link(s(R.string.brain_open), null, "database") { (activity as? com.jarvis.assistant.ui.kit.PageOpener)?.openPage("brain") }

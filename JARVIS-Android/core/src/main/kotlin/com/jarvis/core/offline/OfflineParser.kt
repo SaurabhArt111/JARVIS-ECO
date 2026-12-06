@@ -134,7 +134,7 @@ class OfflineParser(
             return inv("system", "action" to "${if (bright) "brightness" else "volume"}_${if (up) "up" else "down"}")
         }
         // ---- torch / DND
-        R_TORCH.matchEntire(t)?.let { m -> val on = (m.groupValues[1].ifEmpty { m.groupValues[2] }).ifEmpty { "on" } != "off"; return inv("system", "action" to if (on) "flashlight_on" else "flashlight_off") }
+        R_TORCH.matchEntire(t)?.let { m -> val w = m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: "on"; val on = w !in setOf("off", "close", "stop", "disable"); return inv("system", "action" to if (on) "flashlight_on" else "flashlight_off") }
         R_DND.matchEntire(t)?.let { m -> val on = (m.groupValues[1].ifEmpty { m.groupValues[2] }) != "off"; return inv("system", "action" to if (on) "dnd_on" else "dnd_off") }
         // ---- media
         if (R_NOW_PLAYING.containsMatchIn(t)) return inv("media", "action" to "now_playing")
@@ -276,7 +276,7 @@ class OfflineParser(
         private val R_SET_LEVEL = r("""^(?:set )?(?:the )?(volume|brightness|sound)(?: to| at)?\s+(\d{1,3})\s*(?:%|percent)?$""")
         private val R_SET_LEVEL2 = r("""^(?:set|change|turn)\s+(?:the\s+)?(volume|brightness|sound)\s+(?:to|at)\s+(\d{1,3})""")
         private val R_LEVEL_STEP = r("""^(?:turn |make it |bring )?(?:the )?(?:volume|sound|brightness)\s+(up|down)$|^(increase|decrease|raise|lower|reduce)\s+(?:the )?(?:volume|sound|brightness)$|^(louder|quieter|brighter|dimmer)$""")
-        private val R_TORCH = r("""^(?:turn |switch )?(on|off)(?: the)? (?:flash ?light|torch)$|^(?:flash ?light|torch)(?: (on|off))?$""")
+        private val R_TORCH = r("""^(?:please )?(?:turn |switch |put )?(on|off|open|start|close|stop|enable|disable)(?: the| my)? (?:flash ?light|torch)$|^(?:flash ?light|torch)(?: (on|off))?$|^(?:please )?(?:turn|switch|put) (?:the |my )?(?:flash ?light|torch) (on|off)$""")
         private val R_DND = r("""^(?:turn |switch )?(on|off)(?: the)? (?:do not disturb|dnd|silent mode)$|^(?:do not disturb|dnd) (on|off)$""")
         private val R_NOW_PLAYING = r("""^(?:what(?:'s| is) playing|which song is (?:this|playing)|what song is (?:this|playing)|what(?:'s| is) this song)""")
         private val R_MEDIA = r("""^(play|pause|resume)(?: the)?(?: music| media| song| video)?$|^play pause$|^(pause|resume) (?:music|media|song|video)$""")

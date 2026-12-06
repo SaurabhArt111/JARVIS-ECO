@@ -417,9 +417,15 @@ class DynamicIsland(QWidget):
             pass
 
     # ------------------------------------------------------------------ shapes
+    def _now_bar(self):
+        """v5.9: music playing while the island rests -> the same slim bar as "Creating image…" (tiny equaliser + title) instead of the wave
+        hanging out of the notch. Notch / Taskbar shapes, idle style not "Dot", setting IslandNowPlayingBar (on)."""
+        return (self.mode == "idle" and self._shape in ("Notch", "Taskbar") and self._idle_style != "Dot" and self._playing()
+                and Config.flag("IslandNowPlayingBar", True) and bool(getattr(self._track, "title", "")))
+
     def _idle_size(self):
         kind = self._shape.lower()
-        if self._gen_active():
+        if self._gen_active() or self._now_bar():
             return islandshapes.gen_size(kind, self._scale)
         return islandshapes.idle_size(kind, self._wave_on(), self._scale)
 
@@ -523,6 +529,9 @@ class DynamicIsland(QWidget):
         k = self._scale
         if self._gen_active():
             self._paint_gen(p, r, path, c)
+        elif self._now_bar():
+            t = self._track
+            self._paint_bar(p, r, path, c, " · ".join(x for x in (t.title, t.artist) if x), live=True)
         elif self._wave_on():
             self._paint_wave(p, r, path, c, shape)
         else:
@@ -558,6 +567,36 @@ class DynamicIsland(QWidget):
         p.drawText(box, Qt.AlignVCenter | Qt.AlignLeft, p.fontMetrics().elidedText("Creating image…", Qt.ElideRight, int(box.width())))
         p.restore()
 
+    def _paint_bar(self, p, r, path, c, text, live=True):
+        """The slim bar look ("Creating image…" style) for music and video: a small 4-bar equaliser that follows the sound, then the title in
+        the island's quiet text colour; a title longer than the bar slides past."""
+        k = self._scale
+        h = r.height()
+        cy = r.top() + h * 0.5
+        p.save()
+        p.setClipPath(path)
+        n, bw, gap = 4, 2.2 * k, 2.6 * k
+        x = r.left() + r.width() * 0.07 + 8 * k
+        for i in range(n):
+            amp = max(0.22, self._beat.v[(i * 5 + 3) % self._beat.n] * 2.2) if live else 0.22
+            hh = min(h * 0.46, h * 0.46 * amp)
+            p.setPen(QPen(c, bw, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x + i * (bw + gap), cy + hh / 2), QPointF(x + i * (bw + gap), cy - hh / 2))
+        tx0 = x + n * (bw + gap) + 9 * k
+        tx1 = r.right() - r.width() * 0.07 - 6 * k
+        p.setFont(theme.font(8.5))
+        tw = p.fontMetrics().horizontalAdvance(text)
+        p.setPen(QColor(self._pal()["muted"]))
+        box = QRectF(tx0, r.top(), max(10.0, tx1 - tx0), h)
+        if tw <= box.width():
+            p.drawText(box, Qt.AlignVCenter | Qt.AlignLeft, text)
+        else:
+            p.setClipRect(box)
+            off = (self._marq % (tw + 40))
+            p.drawText(QRectF(box.left() - off, box.top(), tw + 4, h), Qt.AlignVCenter | Qt.AlignLeft, text)
+            p.drawText(QRectF(box.left() - off + tw + 40, box.top(), tw + 4, h), Qt.AlignVCenter | Qt.AlignLeft, text)
+        p.restore()
+
     def _paint_wave(self, p, r, path, c, shape):
         """Thin separated bars, tallest in the middle and tapering to the sides (the design's waveform) - not a solid block. In the Notch they
         hang from the top edge, in the Pill and on the Taskbar they stand on the bottom edge."""
@@ -584,6 +623,23 @@ class DynamicIsland(QWidget):
 
     # -------------------------------------------------------------------------- StreamSync bar
     def _paint_stream(self, p, r, c):
+        if Config.get("IslandStreamStyle", "Bar") != "Classic":
+            v = getattr(self._track, "video", None)
+            path = island_shape_path(r, self._eff_shape(), r.height(), 0.0, 1.0 if self._shape in ("Notch", "Taskbar") else 0.0)
+            pal = self._pal()
+            fill = QColor(pal["bg"])
+            tb = self._tb_on()
+            if tb is not None:
+                fill.setAlpha(tb["alpha"])
+            if self._hover:                               # a touch lighter under the mouse: it opens the video controls
+                fill = fill.lighter(135)
+            p.setPen(Qt.NoPen); p.setBrush(fill)
+            p.drawPath(path)
+            p.setPen(QPen(QColor(c.red(), c.green(), c.blue(), 44), 1.0)); p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
+            if v is not None:
+                self._paint_bar(p, r, path, c, v.title or v.app, live=self._video_live())
+            return
         fill, rim = islandshapes.stream_paths(r)
         g = QLinearGradient(r.left(), 0, r.right(), 0)
         hot = 1.28 if self._hover else 1.0
@@ -651,7 +707,7 @@ class DynamicIsland(QWidget):
                 and (self._playing() or max(self._beat.v) > 0.02))
 
     def _gen_goal(self):
-        return 1.0 if (self.mode == "idle" and self._shape in ("Notch", "Taskbar") and self._gen_active()) else 0.0
+        return 1.0 if (self.mode == "idle" and self._shape in ("Notch", "Taskbar") and (self._gen_active() or self._now_bar())) else 0.0
 
     def _anim_wanted(self):
         """Everything that needs the 30 fps timer: the meter, the 'Creating image' dots and the aurora rim around the listening bar."""

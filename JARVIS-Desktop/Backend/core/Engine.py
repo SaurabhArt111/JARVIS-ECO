@@ -503,6 +503,11 @@ class Engine(QObject):
         m = Link.manager()
         if m is not None and not remote and m.store.peers():
             r = Link.route(clean)
+            pend = getattr(Link, "phone_asking", 0.0)
+            if pend and time.time() < pend:                 # the phone asked a question ("Say yes to confirm"): this reply is the answer
+                Link.phone_asking = 0.0
+                from Backend.link.handoff import Route as _Route
+                r = _Route("phone", clean, "answer", "")
             if r.target == "phone":
                 if r.tool:
                     res = m.tool_on_phone(r.tool)
@@ -511,6 +516,9 @@ class Engine(QObject):
                     res = m.run_on_phone(r.text, origin=getattr(self, "_source", "text"))
                 ok = bool(res.get("ok"))
                 text = (res.get("text") or "").strip() or ("Done on your phone." if ok else "Your phone couldn't do that.")
+                if res.get("kind") == "ask":                # the phone wants an answer: send the next reply there, listen for it
+                    Link.phone_asking = time.time() + 90
+                    return Result(text, ok=True, icon="smartphone", kind="chat", extra={"expect_reply": True}), clean
                 if ok and not text.lower().startswith(("on your phone", "your phone")):
                     text = f"On your phone: {text}"
                 return Result(text, ok=ok, icon="smartphone" if ok else "alert-triangle", kind="action" if ok else "error"), clean

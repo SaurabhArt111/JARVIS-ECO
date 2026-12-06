@@ -12,6 +12,7 @@ LinkAutoAcceptFiles (On), LinkFilesDir (Downloads\\JARVIS).
 from Backend.link.handoff import Route, route as _route
 
 _manager = None
+phone_asking = 0.0          # v5.9: until when the phone waits for the answer to its question (Engine sends the next reply there)
 _host = None
 
 

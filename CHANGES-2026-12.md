@@ -1,4 +1,41 @@
-# December 2026 rework: JARVIS Desktop 5.8 · JARVIS Android 1.3 · JARVIS Server 3.0
+# December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
+
+## Update 5.9.0 / 1.4.0
+
+**How the apps talk (E2EE, local first).** Both apps use the one server URL as an API only for accounts, reports, updates and as a meeting
+point. Everything between your PC and phone (chat commands, results, files, clipboard, Walls-with-Ear audio, Bhandoor state, location) travels
+inside one JARVIS Link session sealed with keys only the two devices have (`Backend/link/crypto.py`, `session.py`; Android `core/link`).
+When both are on the same network the phone connects straight to the PC (`ws://<pc>:47800/link`), so files and media go over Wi-Fi with no
+internet. The server relay is used only when they can't reach each other, and it only ever sees sealed frames. When the direct route
+appears, the relay session is closed.
+
+**Desktop 5.9.0**
+* Talking over Jarvis: he no longer stops at his own echo. A real interruption is confirmed by what you said before speech is cut.
+* Bhandoor protocol redesign (reference image): an empty centre, a thin horizon arc, the clock top-right, and the title bottom-left. An **Options** button
+  in the corner holds *Unlock with PIN…*, *Turn the displays off* and *Which display is this?* "Seal" wording is gone ("Bhandoor mode").
+  Touchpad 3/4-finger gestures are switched off while it is on (restored after), and Task View / Win+Tab / shell overlays are closed at once.
+  After 3 wrong PINs the phone gets a notification.
+* **Report a problem**: a proper dialog with a *Send to server* button and live status. Chat errors have a *Report* button next to *Try again*.
+* Dynamic Island: video/streaming now uses the slim "Creating image…" bar (equaliser + title). Music while idle shows the same slim bar instead
+  of the wave blob. (`IslandStreamStyle = Classic` and `IslandNowPlayingBar = 0` bring the old looks back.)
+* Phone commands now run on the right device: a follow-up answer ("yes") goes to the phone that asked, with no loop. "turn off the song on PC"
+  pauses the PC. "make volume 50%" sets 50. Brave search queries are no longer garbled. Jarvis knows about Link, Bhandoor and window control.
+* Windows location off: the phone gets a rough IP estimate with a note, and the PC opens Settings > Privacy > Location (at most once per 10 min).
+  Windows does not let an app switch location on by itself.
+
+**Android 1.4.0**
+* **Windows on your PC** (Your PC > Control): every open window per display. Focus, minimise, maximise/restore, snap left/right, move to the
+  next display, close. Closing asks for your fingerprint/face/PIN first, and is a normal close: if the app has unsaved work, it asks to save on the
+  PC and nothing is force-closed.
+* Quick buttons on the Home PC card: *Send file*, *Windows*, *Bhandoor*. There is no need to go through Your PC first.
+* Settings: sliders for speech rate, text size, agent steps, image count, prompt size, keep-history, wake sensitivity and island timeout.
+  Side-by-side choices for theme, AI mode, image quality, lock privacy and storage.
+* "open flashlight" / "close the torch" / "turn the flashlight off" work. They used to be treated as opening an app.
+* A question the PC asks back while the phone is locked now waits for your answer instead of repeating.
+
+**Not in this update:** iPhone-Mirroring-style phone-to-PC screen casting, a WhatsApp-style live-location *map* between the two apps
+(sharing works; the map view doesn't exist yet), and the speed-up of calling/opening apps on Android. See the summary in chat.
+
 
 ## Update 5.8.2 / 1.3.2 - the real crash causes (from your new reports)
 

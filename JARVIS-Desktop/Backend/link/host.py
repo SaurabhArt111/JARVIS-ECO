@@ -39,13 +39,73 @@ class DesktopHost(QObject):
             pos = L.here()
             if pos.get("lat") is None:
                 return {"ok": False, "text": "The PC couldn't find its location (Windows location is off and the internet lookup failed)."}
-            return {"ok": True, "text": L.describe(pos, "The PC"), **pos}
+            text = L.describe(pos, "The PC") + ((" " + pos["hint"]) if pos.get("hint") else "")
+            return {"ok": True, "text": text, **pos}
+        if tool == "pc_windows":                         # v5.9: the phone's "Windows on your PC" page
+            return self._pc_windows(dict(args or {}), peer)
         if tool not in Tools.HANDLERS:
             return {"ok": False, "text": f"The PC has no tool called {tool}."}
         o = Tools.execute(tool, dict(args or {}), self.engine)
         text = o.result.text if (o.result and o.result.text) else o.text
         self.engine.activity.emit("smartphone" if o.ok else "alert-triangle", f"From {peer.get('name', 'phone')}: {text}"[:90], o.ok)
         return {"ok": bool(o.ok), "text": text}
+
+    # ------------------------------------------------------------------ windows, from the phone
+    def _pc_windows(self, a, peer) -> dict:
+        """list | focus | minimize | maximize | restore | snap (where) | move (display) | close.
+        close posts WM_CLOSE (exactly like the window's X button), so an app with unsaved work asks to save on the PC - never a forced kill.
+        Protected windows (terminals, Jarvis, Windows system) are refused. The phone asks for the fingerprint before it sends "close"."""
+        from Backend.system import WindowControl as WC
+        act = str(a.get("action") or "list").lower()
+        if act == "list":
+            mons = WC.list_monitors()
+            wins = WC.list_windows()
+            return {"ok": True, "text": f"{len(wins)} window(s) on {len(mons)} display(s).",
+                    "displays": [{"index": m.index, "label": m.label(), "w": m.w, "h": m.h, "primary": m.primary} for m in mons],
+                    "windows": [{"id": int(w.hwnd), "title": w.title[:120], "app": w.process.replace(".exe", "")[:40], "display": w.monitor,
+                                 "minimized": w.minimized, "maximized": w.maximized, "active": w.active,
+                                 "protected": bool(WC.close_block_reason(w.hwnd))} for w in wins[:60]]}
+        try:
+            hwnd = int(a.get("id") or 0)
+        except (TypeError, ValueError):
+            hwnd = 0
+        if not hwnd or not any(int(w.hwnd) == hwnd for w in WC.list_windows()):
+            return {"ok": False, "text": "That window isn't open any more."}
+        title = next((w.title for w in WC.list_windows() if int(w.hwnd) == hwnd), "the window")[:60]
+        who = peer.get("name", "your phone")
+        ok, text = True, ""
+        if act == "focus":
+            WC.focus(hwnd); text = f"Brought {title} to the front."
+        elif act == "minimize":
+            WC.minimize(hwnd); text = f"Minimised {title}."
+        elif act == "maximize":
+            WC.maximize(hwnd); text = f"Maximised {title}."
+        elif act == "restore":
+            WC.restore(hwnd); text = f"Restored {title}."
+        elif act == "snap":
+            where = str(a.get("where") or "left")
+            r = WC.snap(hwnd, where)
+            ok = r[0] if isinstance(r, tuple) else bool(r)
+            text = f"Snapped {title} {where}." if ok else f"Couldn't snap {title}."
+        elif act == "move":
+            r = WC.move_to_monitor(hwnd, int(a.get("display") or 1))
+            ok = r[0] if isinstance(r, tuple) else bool(r)
+            text = f"Moved {title} to display {a.get('display')}." if ok else f"Couldn't move {title}."
+        elif act == "close":
+            if WC.close_block_reason(hwnd):
+                return {"ok": False, "text": f"{title} is protected and is never closed remotely."}
+            WC.close_window(hwnd)
+            import time as _t
+            _t.sleep(1.5)
+            from Backend.core.Win32 import user32
+            if user32.IsWindow(hwnd) and user32.IsWindowVisible(hwnd):
+                text = f"{title} is asking to save first - it's waiting on the PC. Nothing was forced closed."
+            else:
+                text = f"Closed {title}."
+        else:
+            return {"ok": False, "text": f"Unknown window action {act}."}
+        self.engine.activity.emit("monitor", f"From {who}: {text}"[:90], ok)
+        return {"ok": ok, "text": text}
 
     # ------------------------------------------------------------------ clipboard
     def set_clipboard(self, text, peer):

@@ -39,8 +39,8 @@ class AppearancePage : SettingsPage() {
 
     override fun fill(c: LinearLayout) {
         c.group(s(R.string.ui_app_theme)) {
-            choice(s(R.string.ui_app_mode), Keys.THEME_MODE, listOf("System" to s(R.string.ui_app_mode_system), "Light" to s(R.string.ui_app_mode_light), "Dark" to s(R.string.ui_app_mode_dark)), "System") { apply() }
-            choice(s(R.string.ui_app_size), Keys.FONT_SIZE, listOf("Small" to s(R.string.ui_app_size_small), "Medium" to s(R.string.ui_app_size_medium), "Large" to s(R.string.ui_app_size_large)), "Medium", s(R.string.ui_app_size_sub)) { apply() }
+            segmented(s(R.string.ui_app_mode), Keys.THEME_MODE, listOf("System" to s(R.string.ui_app_mode_system), "Light" to s(R.string.ui_app_mode_light), "Dark" to s(R.string.ui_app_mode_dark)), "System") { apply() }
+            steps(s(R.string.ui_app_size), Keys.FONT_SIZE, listOf("Small" to s(R.string.ui_app_size_small), "Medium" to s(R.string.ui_app_size_medium), "Large" to s(R.string.ui_app_size_large)), "Medium", s(R.string.ui_app_size_sub)) { apply() }
         }
         // accent swatches
         c.addView(ui.sectionHeader(s(R.string.ui_app_accent)))
@@ -72,7 +72,7 @@ class VoicePage : SettingsPage() {
             flag(s(R.string.ui_voice_speak_reminders), s(R.string.ui_voice_speak_reminders_sub), Keys.SPEAK_REMINDERS, true)
             flag(s(R.string.ui_voice_speak_greeting), s(R.string.ui_voice_speak_greeting_sub), Keys.SPEAK_GREETING, false)
             flag(s(R.string.ui_voice_duck), s(R.string.ui_voice_duck_sub), Keys.DUCK_ENABLED, true)
-            choice(s(R.string.ui_voice_rate), Keys.SPEECH_RATE, listOf("0.75" to "0.75×", "0.9" to "0.9×", "1.0" to "1×", "1.15" to "1.15×", "1.3" to "1.3×", "1.5" to "1.5×"), "1.0")
+            steps(s(R.string.ui_voice_rate), Keys.SPEECH_RATE, listOf("0.75" to "0.75×", "0.9" to "0.9×", "1.0" to "1×", "1.15" to "1.15×", "1.3" to "1.3×", "1.5" to "1.5×"), "1.0")
             link(s(R.string.ui_voice_engine), s(R.string.ui_voice_engine_sub), "volume-2") { openTtsSettings() }
             link(s(R.string.ui_voice_test), null, "play") { testVoice() }
         }

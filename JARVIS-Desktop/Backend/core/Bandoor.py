@@ -26,7 +26,7 @@ ITER = 120_000
 MAX_TRIES = 5
 
 _lock = threading.RLock()
-_state = {"locked": False, "since": 0.0, "by": "", "fails": 0, "until": 0.0, "pause": 30.0}
+_state = {"locked": False, "since": 0.0, "by": "", "fails": 0, "until": 0.0, "pause": 30.0, "wrong": 0}   # wrong: all wrong PINs this lock
 listeners = []          # callbacks(state_dict) - called on every change, from any thread
 
 
@@ -54,7 +54,7 @@ _load()
 def state() -> dict:
     with _lock:
         return {"locked": _state["locked"], "since": int(_state["since"] * 1000), "by": _state["by"], "wait": wait_s(), "has_pin": has_pin(),
-                "left": max(0, MAX_TRIES - _state["fails"]), "max_tries": MAX_TRIES}
+                "left": max(0, MAX_TRIES - _state["fails"]), "max_tries": MAX_TRIES, "wrong": _state.get("wrong", 0)}
 
 
 def _notify():
@@ -122,11 +122,11 @@ def lock(by: str = "this PC", allow_without_pin: bool = False) -> tuple:
             return True, "Bhandoor protocol is already active."
         if not has_pin() and not allow_without_pin:
             return False, "Set a Bhandoor PIN on the PC first (Settings > Security), so the PC can be opened again."
-        _state.update(locked=True, since=time.time(), by=by, fails=0, until=0.0, pause=30.0)
+        _state.update(locked=True, since=time.time(), by=by, fails=0, until=0.0, pause=30.0, wrong=0)
         _save()
     log.warning("BHANDOOR PROTOCOL ACTIVE (by %s)", by)
     _notify()
-    return True, "Bhandoor protocol active. The PC is sealed."
+    return True, "Bhandoor protocol active. Bhandoor mode is on: every display is covered."
 
 
 def unlock_with_pin(answer: str) -> tuple:
@@ -143,6 +143,7 @@ def unlock_with_pin(answer: str) -> tuple:
             ok = True
         else:
             _state["fails"] += 1
+            _state["wrong"] = _state.get("wrong", 0) + 1       # the phone is told from the 3rd wrong PIN on (see Android AndroidLinkHost)
             left = MAX_TRIES - _state["fails"]
             if left <= 0:
                 _state.update(fails=0, until=time.time() + _state["pause"], pause=min(900.0, _state["pause"] * 2))

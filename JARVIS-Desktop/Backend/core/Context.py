@@ -21,6 +21,13 @@ CAPABILITIES = """What this assistant (Jarvis) can really do - all of it is done
 - Timers, volume, brightness, mute, media keys, screenshots, lock/sleep, weather, calculator, jokes.
 - Open apps, files and websites (also "open youtube on brave", "open report.pdf in notepad"); close apps; window and multi-display control.
 - Play music/video (pauses whatever is already playing), web search, YouTube search, write content, generate images, WhatsApp/Telegram messages.
+- JARVIS Link with the paired phone (end-to-end encrypted; direct on the same Wi-Fi, through the user's JARVIS Server otherwise): run anything on
+  the phone (calls, SMS, WhatsApp, alarms, flashlight, phone apps), send files and photos both ways, shared clipboard, ring / find the phone,
+  the phone's live location and a shared live-location map, "Walls with Ear" (listen through the other device's microphone).
+- Bhandoor protocol ("activate Bhandoor protocol"): a full-screen lock on every display, opened only with its PIN (Options button > Unlock) or
+  from the phone. The phone can start or end it and is told about wrong PINs.
+- The phone can see this PC's open windows and minimise, maximise, snap or close them (closing asks the app, so unsaved work is offered for saving).
+- Wi-Fi, Bluetooth, hotspot and airplane mode switches (after the Security PIN), Dynamic Island, crash reports to the user's JARVIS Server.
 - It can NOT delete anything (files, notes, reminders, history) - that is switched off on purpose."""
 
 RULES = """Rules for answering:

@@ -59,11 +59,11 @@ class StoragePage : SettingsPage() {
 
     override fun fill(c: LinearLayout) {
         c.group(s(R.string.ui_sto_files), s(R.string.ui_sto_files_note)) {
-            choice(s(R.string.ui_sto_location), Keys.STORAGE_LOCATION, listOf("documents" to s(R.string.ui_sto_documents), "private" to s(R.string.ui_sto_private)), "documents", s(R.string.ui_sto_location_sub))
+            segmented(s(R.string.ui_sto_location), Keys.STORAGE_LOCATION, listOf("documents" to s(R.string.ui_sto_documents), "private" to s(R.string.ui_sto_private)), "documents", s(R.string.ui_sto_location_sub))
             link(s(R.string.ui_sto_library), s(R.string.ui_sto_library_sub), "folder") { (activity as? PageOpener)?.openPage("library") }
         }
         c.group(s(R.string.ui_sto_chats), s(R.string.ui_sto_chats_note)) {
-            choice(s(R.string.ui_sto_keep), Keys.KEEP_CONVERSATION_DAYS, listOf("0" to s(R.string.ui_sto_forever), "30" to s(R.string.ui_sto_30), "90" to s(R.string.ui_sto_90), "365" to s(R.string.ui_sto_365)), "0", s(R.string.ui_sto_keep_sub)) { app.pruneConversations() }
+            steps(s(R.string.ui_sto_keep), Keys.KEEP_CONVERSATION_DAYS, listOf("0" to s(R.string.ui_sto_forever), "30" to s(R.string.ui_sto_30), "90" to s(R.string.ui_sto_90), "365" to s(R.string.ui_sto_365)), "0", s(R.string.ui_sto_keep_sub)) { app.pruneConversations() }
             link(s(R.string.ui_sto_clear), s(R.string.ui_sto_clear_sub), "trash-2") { confirmClear() }
         }
         c.group(s(R.string.ui_sto_backup), s(R.string.ui_sto_backup_note)) {

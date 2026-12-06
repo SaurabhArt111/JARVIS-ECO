@@ -41,7 +41,10 @@ class AndroidLinkHost(private val ctx: Context, private val c: AppContainer) : L
 
     override suspend fun runCommand(text: String, peer: LinkPeer, speak: Boolean): CmdResult {
         val reply = c.engine.submit(text, Origin.REMOTE, c.lockState.read(), echo = true)
-        return CmdResult(reply.ok, reply.text, reply.kind.name.lowercase())
+        // v1.4: the phone is waiting for an answer ("Your phone is locked. Do you want me to call …? Say yes") - kind "ask" tells the PC to
+        // send the user's next reply here instead of starting the request again (that was the endless "say yes" loop).
+        val asks = reply.extras["expect_reply"] == true || reply.extras["pending"] != null
+        return CmdResult(reply.ok, reply.text, if (asks) "ask" else reply.kind.name.lowercase())
     }
 
     override suspend fun runTool(tool: String, args: Map<String, Any?>, peer: LinkPeer): CmdResult {
@@ -149,9 +152,22 @@ class AndroidLinkHost(private val ctx: Context, private val c: AppContainer) : L
             type.startsWith("ear_") -> Ear.onMessage(ctx, type, m)
             type == "loc" -> {}                       // the PC doesn't send live positions (it has no GPS)
             type == "cfg" -> com.jarvis.assistant.data.ServerSync.adoptFromPc(c, m)
-            type == "bandoor_state" -> LinkService.refresh(ctx)
+            type == "bandoor_state" -> {
+                LinkService.refresh(ctx)
+                // v1.4: someone is guessing the Bhandoor PIN on the PC - from the 3rd wrong try the phone says so, with what to do
+                val wrong = (m["wrong"] as? Number)?.toInt() ?: 0
+                if (m["locked"] == true && wrong >= 3 && wrong != lastWrongTold) {
+                    lastWrongTold = wrong
+                    val wait = (m["wait"] as? Number)?.toInt() ?: 0
+                    c.notificationHelper.postServerMessage(ctx.getString(R.string.band_wrong_title, wrong),
+                        ctx.getString(R.string.band_wrong_text) + (if (wait > 0) " " + ctx.getString(R.string.band_wrong_wait, wait) else ""))
+                }
+                if (m["locked"] != true) lastWrongTold = 0
+            }
         }
     }
+
+    @Volatile private var lastWrongTold = 0
 
     override fun onEvent(event: String, data: Map<String, Any?>) {
         when (event) {

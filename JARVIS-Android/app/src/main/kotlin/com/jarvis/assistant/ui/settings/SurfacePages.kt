@@ -39,7 +39,7 @@ class WakePage : SettingsPage() {
         }
         c.group(s(R.string.ui_wake_detect), s(R.string.ui_wake_detect_note)) {
             choice(s(R.string.ui_wake_engine), Keys.WAKE_ENGINE, listOf("auto" to s(R.string.ui_ai_auto), "openwakeword" to s(R.string.voice_wake_jarvis), "speech" to s(R.string.ui_wake_engine_speech), "off" to s(R.string.ui_off)), "auto", s(R.string.ui_wake_engine_sub))
-            choice(s(R.string.ui_wake_sens), Keys.WAKE_SENSITIVITY, listOf("low" to s(R.string.ui_wake_sens_low), "medium" to s(R.string.ui_wake_sens_medium), "high" to s(R.string.ui_wake_sens_high), "max" to s(R.string.ui_wake_sens_max)), "medium", s(R.string.ui_wake_sens_sub))
+            steps(s(R.string.ui_wake_sens), Keys.WAKE_SENSITIVITY, listOf("low" to s(R.string.ui_wake_sens_low), "medium" to s(R.string.ui_wake_sens_medium), "high" to s(R.string.ui_wake_sens_high), "max" to s(R.string.ui_wake_sens_max)), "medium", s(R.string.ui_wake_sens_sub))
             textRow(s(R.string.ui_wake_words), Keys.WAKE_WORDS, "jarvis", s(R.string.ui_wake_words_sub), { v -> if (v.split(',').any { it.trim().length in 1..1 }) s(R.string.ui_wake_words_bad) else null })
         }
     }
@@ -124,7 +124,7 @@ class IslandPage : SettingsPage() {
             textRow(s(R.string.ui_island_offx), Keys.ISLAND_OFFSET_X, "0", s(R.string.ui_island_off_sub), range(-600, 600)) { sync() }
             textRow(s(R.string.ui_island_offy), Keys.ISLAND_OFFSET_Y, "0", s(R.string.ui_island_off_sub), range(-100, 400)) { sync() }
             textRow(s(R.string.ui_island_size), Keys.ISLAND_SIZE, "100", s(R.string.ui_island_size_sub), range(60, 160)) { sync() }
-            textRow(s(R.string.ui_island_collapse), Keys.ISLAND_COLLAPSE_SECONDS, "4", s(R.string.ui_island_collapse_sub), range(2, 20))
+            steps(s(R.string.ui_island_collapse), Keys.ISLAND_COLLAPSE_SECONDS, (2..20).map { "$it" to "$it s" }, "4", s(R.string.ui_island_collapse_sub))
             flag(s(R.string.ui_island_follow), s(R.string.ui_island_follow_sub), Keys.ISLAND_FOLLOW_ROTATION, true) { sync() }
             link(s(R.string.ui_island_reset), null, "refresh-cw") { settings.set(Keys.ISLAND_OFFSET_X, null); settings.set(Keys.ISLAND_OFFSET_Y, null); settings.set(Keys.ISLAND_SIZE, null); sync(); host.rebuild() }
         }
@@ -184,7 +184,7 @@ class LockPage : SettingsPage() {
         c.addView(ui.banner(s(R.string.ui_lock_honest), ui.pal.accent, "shield"))
         c.group(s(R.string.ui_lock_mode)) {
             flag(s(R.string.ui_lock_enable), s(R.string.ui_lock_enable_sub), Keys.LOCK_MODE_ENABLED, false)
-            choice(s(R.string.ui_lock_privacy), Keys.LOCK_PRIVACY, listOf("strict" to s(R.string.ui_lock_strict), "balanced" to s(R.string.ui_lock_balanced), "open" to s(R.string.ui_lock_open)), "strict", s(R.string.ui_lock_privacy_sub)) { host.rebuild() }
+            segmented(s(R.string.ui_lock_privacy), Keys.LOCK_PRIVACY, listOf("strict" to s(R.string.ui_lock_strict), "balanced" to s(R.string.ui_lock_balanced), "open" to s(R.string.ui_lock_open)), "strict", s(R.string.ui_lock_privacy_sub)) { host.rebuild() }
         }
         c.paragraph(when (settings.get(Keys.LOCK_PRIVACY, "strict").lowercase()) {
             "open" -> s(R.string.ui_lock_open_desc)

@@ -9,13 +9,13 @@
     <string name="link_control_offline">Your PC isn\'t connected right now. Quick actions appear here as soon as it is.</string>
 
     <string name="band_section">Bhandoor protocol</string>
-    <string name="band_lock">Seal PC</string>
+    <string name="band_lock">Start Bhandoor</string>
     <string name="band_unlock">Open PC</string>
-    <string name="band_state_on">Your PC is sealed</string>
+    <string name="band_state_on">Bhandoor mode is on</string>
     <string name="band_state_off">Your PC is open</string>
-    <string name="band_since">Sealed at %1$s by %2$s</string>
-    <string name="band_about">Seal covers every screen of the PC with a lock that stays on top of all apps. It opens from here, or on the PC with Ctrl+Shift+Alt+D and the Bhandoor PIN. You can also say \"activate Bhandoor protocol\".</string>
-    <string name="band_lock_confirm">Seal %1$s now? Anyone at the PC will need the Bhandoor PIN, or this phone, to use it again.</string>
+    <string name="band_since">On since %1$s · by %2$s</string>
+    <string name="band_about">Bhandoor mode covers every screen of the PC with a lock that stays on top of all apps. It opens from here, or on the PC with Ctrl+Shift+Alt+D and the Bhandoor PIN. You can also say \"activate Bhandoor protocol\".</string>
+    <string name="band_lock_confirm">Start Bhandoor mode on %1$s now? Anyone at the PC will need the Bhandoor PIN, or this phone, to use it again.</string>
 
     <string name="server_section">JARVIS Server</string>
     <string name="server_title">Server</string>
@@ -63,4 +63,25 @@
     <string name="cap_prev">Back</string>
     <string name="cap_next">More</string>
     <string name="cap_page">Page %1$d of %2$d</string>
+    <string name="win_section">Windows on your PC</string>
+    <string name="win_loading">Asking your PC…</string>
+    <string name="win_failed">Your PC didn\'t answer.</string>
+    <string name="win_display">Display %1$d</string>
+    <string name="win_minimized">minimised</string>
+    <string name="win_maximized">maximised</string>
+    <string name="win_active">in front</string>
+    <string name="win_focus">Bring to front</string>
+    <string name="win_min">Minimise</string>
+    <string name="win_max">Maximise or restore</string>
+    <string name="win_snap_left">Snap left</string>
+    <string name="win_snap_right">Snap right</string>
+    <string name="win_move">Move to the next display</string>
+    <string name="win_close">Close (asks to save)</string>
+    <string name="win_close_title">Close this window on your PC?</string>
+    <string name="win_untitled">(untitled window)</string>
+    <string name="win_none">No windows are open.</string>
+    <string name="win_refresh">Refresh</string>
+    <string name="band_wrong_title">%1$d wrong Bhandoor PINs on your PC</string>
+    <string name="band_wrong_text">If that wasn\'t you, keep Bhandoor mode on and check who is at it. If it was you: the PIN is the Bhandoor PIN (or the Security PIN if no Bhandoor PIN is set) - or open it from here: JARVIS › Your PC › Control › Open.</string>
+    <string name="band_wrong_wait">PIN entry on the PC is paused for %1$d s.</string>
 </resources>

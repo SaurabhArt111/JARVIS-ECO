@@ -33,7 +33,7 @@ class AiPage : SettingsPage() {
         if (!app.permissions.hasAnyProvider()) c.addView(ui.banner(s(R.string.ui_ai_none), ui.pal.accent, "info"))
 
         c.group(s(R.string.ui_ai_which)) {
-            choice(s(R.string.ui_ai_mode), Keys.AI_MODE, listOf("auto" to s(R.string.ui_ai_mode_auto), "cloud" to s(R.string.ui_ai_mode_cloud), "local" to s(R.string.ui_ai_mode_local)), "auto", s(R.string.ui_ai_mode_sub))
+            segmented(s(R.string.ui_ai_mode), Keys.AI_MODE, listOf("auto" to s(R.string.ui_ai_mode_auto), "cloud" to s(R.string.ui_ai_mode_cloud), "local" to s(R.string.ui_ai_mode_local)), "auto", s(R.string.ui_ai_mode_sub))
             val providers = listOf("auto" to s(R.string.ui_ai_auto), "groq" to "Groq", "gemini" to "Google Gemini", "cohere" to "Cohere", "openrouter" to "OpenRouter",
                 "mistral" to "Mistral", "deepseek" to "DeepSeek", "cerebras" to "Cerebras", "together" to "Together AI", "openai" to "OpenAI", "ollama" to "Ollama (local)")
             choice(s(R.string.ui_ai_chat_provider), Keys.CHAT_PROVIDER, providers, "auto", s(R.string.ui_ai_chat_provider_sub))
@@ -68,15 +68,15 @@ class AiPage : SettingsPage() {
             flag(s(R.string.ui_ai_agent_on), s(R.string.ui_ai_agent_on_sub), Keys.AGENT_MODE, true)
             flag(s(R.string.ui_ai_agent_fallback), s(R.string.ui_ai_agent_fallback_sub), Keys.AGENT_FALLBACK, true)
             flag(s(R.string.ui_contact_ai), s(R.string.ui_contact_ai_sub), Keys.CONTACT_AI_CHECK, true)
-            choice(s(R.string.ui_ai_agent_steps), Keys.AGENT_MAX_STEPS, listOf("3", "4", "6", "8", "10").map { it to it }, "6", s(R.string.ui_ai_agent_steps_sub))
+            steps(s(R.string.ui_ai_agent_steps), Keys.AGENT_MAX_STEPS, listOf("3", "4", "6", "8", "10").map { it to it }, "6", s(R.string.ui_ai_agent_steps_sub))
         }
         c.group(s(R.string.ui_ai_services), s(R.string.ui_ai_services_note)) {
             secretRow(s(R.string.ui_ai_serp), Keys.SERP_API_KEY, "serpapi.com")
             choice(s(R.string.ui_ai_image_provider), Keys.IMAGE_PROVIDER, listOf("auto" to s(R.string.ui_ai_auto), "pollinations" to "Pollinations", "huggingface" to "Hugging Face"), "auto")
             secretRow("Hugging Face", Keys.HUGGINGFACE_API_KEY, "huggingface.co/settings/tokens")
             secretRow("Pollinations", Keys.POLLINATIONS_API_KEY, "pollinations.ai")
-            choice(s(R.string.ui_ai_image_quality), Keys.IMAGE_QUALITY, listOf("best" to s(R.string.ui_ai_quality_best), "fast" to s(R.string.ui_ai_quality_fast)), "best")
-            choice(s(R.string.ui_ai_image_count), Keys.IMAGE_COUNT, listOf("1", "2", "3", "4").map { it to it }, "1")
+            segmented(s(R.string.ui_ai_image_quality), Keys.IMAGE_QUALITY, listOf("best" to s(R.string.ui_ai_quality_best), "fast" to s(R.string.ui_ai_quality_fast)), "best")
+            steps(s(R.string.ui_ai_image_count), Keys.IMAGE_COUNT, listOf("1", "2", "3", "4").map { it to it }, "1")
         }
         c.group(s(R.string.ui_ai_privacy), s(R.string.ui_ai_privacy_note)) {
             flag(s(R.string.ui_ai_share), s(R.string.ui_ai_share_sub), Keys.AI_SHARE_PERSONAL, true)

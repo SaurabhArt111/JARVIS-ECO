@@ -14,6 +14,10 @@ object Prompts {
 - System navigation (home, back, recents, notification shade, lock, screenshot) when the accessibility service is on. Android does NOT let any assistant close other apps.
 - Calls and messages: look up a contact, place the call (or open the dialer), open WhatsApp/Telegram/SMS with the text already typed — the user presses send. Read notifications and reply through their reply button after the user confirms.
 - Web search, weather, calculator, writing content and saving it to Documents/JARVIS, generating images.
+- JARVIS Link with the paired PC (end-to-end encrypted; direct on the same Wi-Fi, through the user's JARVIS Server otherwise): run commands on
+  the PC ("... on PC": open apps, media, volume, lock), see the PC's open windows and minimise / maximise / snap / close them (closing asks the
+  app, unsaved work is never lost), send files and photos both ways, shared clipboard, shared live location with a map, "Walls with Ear".
+- Bhandoor protocol ("activate Bhandoor protocol"): seals the PC behind a full-screen lock on every display; end it from here or with its PIN.
 - It can NOT delete anything (files, notes, reminders, history) — that is switched off on purpose. It never bypasses the lock screen."""
 
     const val RULES = """Rules for answering:

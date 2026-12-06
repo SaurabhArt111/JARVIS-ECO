@@ -33,7 +33,12 @@ class LinkScreen : SettingsPage() {
     private var busy = false
     private var pairAddress = ""
     /** The page is split into tabs (v1.1): one long scroll of every link tool was hard to use. */
-    private var tab = "status"
+    private var tab = startTab?.also { startTab = null } ?: "status"
+
+    companion object {
+        /** Open on this tab ("control", "share", …) - set by Home's one-tap buttons. */
+        @JvmStatic var startTab: String? = null
+    }
 
     override fun onShown() { app.link.kickNow(); if (app.linkStore.peers().isEmpty()) discover() }
 
@@ -165,8 +170,70 @@ class LinkScreen : SettingsPage() {
     // ================================================================================================ tabs
     private fun controlTab(c: LinearLayout, st: LinkStatus) {
         if (app.linkStore.peers().isEmpty()) { c.addView(ui.emptyState("link", s(R.string.link_state_unpaired), s(R.string.link_pair_how))); return }
-        bandoorCard(c)
         if (st.connected) quickActions(c) else c.addView(ui.card { addView(ui.muted(s(R.string.link_control_offline), 13.5f)) })
+        if (st.connected) windowsCard(c)
+        bandoorCard(c)
+    }
+
+    /**
+     * v1.4 "Windows on your PC": every open window with its display; bring to front, minimise, maximise, snap left / right, move to the next
+     * display, close. Closing needs the fingerprint (or the phone's PIN) and asks the app to close - like its X button - so an app with unsaved
+     * work asks to save on the PC instead of losing it. Protected windows (terminals, JARVIS, Windows system) have no close button.
+     */
+    private fun windowsCard(c: LinearLayout) {
+        c.addView(ui.sectionHeader(s(R.string.win_section)))
+        val list = ui.column(gap = 8)
+        val status = ui.muted(s(R.string.win_loading), 13f)
+        var displays = 1
+        fun load() {
+            status.text = s(R.string.win_loading)
+            viewScope.launch {
+                val r = app.link.toolOnPc("pc_windows", mapOf("action" to "list"))
+                list.removeAllViews()
+                if (!r.ok) { status.text = r.text.ifBlank { s(R.string.win_failed) }; return@launch }
+                @Suppress("UNCHECKED_CAST")
+                val wins = (r.data["windows"] as? List<Map<String, Any?>>).orEmpty()
+                displays = (r.data["displays"] as? List<*>)?.size ?: 1
+                status.text = r.text
+                for (w in wins) {
+                    val id = (w["id"] as? Number)?.toLong() ?: continue
+                    val title = w["title"]?.toString().orEmpty()
+                    val disp = (w["display"] as? Number)?.toInt() ?: 1
+                    val line = ui.muted(listOfNotNull(w["app"]?.toString(), if (displays > 1) s(R.string.win_display, disp) else null,
+                        if (w["minimized"] == true) s(R.string.win_minimized) else if (w["maximized"] == true) s(R.string.win_maximized) else null,
+                        if (w["active"] == true) s(R.string.win_active) else null).joinToString(" · "), 12f)
+                    fun act(action: String, extra: Map<String, Any?> = emptyMap()) {
+                        line.text = "…"
+                        viewScope.launch { val res = app.link.toolOnPc("pc_windows", mapOf("action" to action, "id" to id) + extra); line.text = res.text; if (res.ok && action != "focus") load() }
+                    }
+                    val buttons = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(6))
+                    fun b(icon: String, label: String, go: () -> Unit) = buttons.addView(ui.iconButton(icon, label, ui.pal.text, 20) { go() })
+                    b("monitor", s(R.string.win_focus)) { act("focus") }
+                    b("minus", s(R.string.win_min)) { act("minimize") }
+                    b(if (w["maximized"] == true) "minimize_2" else "maximize_2", s(R.string.win_max)) { act(if (w["maximized"] == true) "restore" else "maximize") }
+                    b("arrow_left", s(R.string.win_snap_left)) { act("snap", mapOf("where" to "left")) }
+                    b("arrow_right", s(R.string.win_snap_right)) { act("snap", mapOf("where" to "right")) }
+                    if (displays > 1) b("columns", s(R.string.win_move)) { act("move", mapOf("display" to (disp % displays) + 1)) }
+                    if (w["protected"] != true) b("x", s(R.string.win_close)) {
+                        com.jarvis.assistant.platform.Biometric.confirm(activity, s(R.string.win_close_title), title.take(60)) { ok, why ->
+                            if (ok) act("close") else line.text = why
+                        }
+                    }
+                    list.addView(ui.card(padV = 12, gap = 4) {
+                        addView(ui.text(title.ifBlank { s(R.string.win_untitled) }, 14.5f, bold = w["active"] == true, maxLines = 2))
+                        addView(line)
+                        addView(buttons, LinearLayout.LayoutParams(MATCH, WRAP))
+                    })
+                }
+                if (wins.isEmpty()) list.addView(ui.muted(s(R.string.win_none), 13f))
+            }
+        }
+        c.addView(ui.row(8) {
+            addView(status, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(ui.iconButton("refresh_cw", s(R.string.win_refresh)) { load() })
+        })
+        c.addView(list)
+        load()
     }
 
     /** Bhandoor protocol: seal the PC behind its full-screen lock, or open it again. */

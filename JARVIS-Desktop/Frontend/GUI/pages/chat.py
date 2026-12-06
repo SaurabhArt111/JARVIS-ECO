@@ -86,7 +86,16 @@ class Bubble(QFrame):
             b = QPushButton("  Try again"); b.setProperty("kind", "ghost"); b.setCursor(Qt.PointingHandCursor)
             b.setIcon(icons.icon("refresh-cw", theme.C["accent"], 14)); b.clicked.connect(self.retry.emit); b.setFixedWidth(120)
             b.setToolTip("Try again\nSend your last message again.")
-            body.addWidget(b)
+            rb = QPushButton("  Report"); rb.setProperty("kind", "ghost"); rb.setCursor(Qt.PointingHandCursor)
+            rb.setIcon(icons.icon("upload-cloud", theme.C["muted"], 14)); rb.setFixedWidth(110)
+            rb.setToolTip("Report\nSend this error, with the recent log, to your JARVIS Server.")
+
+            def _report(_=False, t=text):
+                from Frontend.GUI.report_dialog import ReportDialog
+                ReportDialog(self.window(), f"Jarvis answered with an error: {t[:300]}\n\nWhat I asked: ").exec_()
+            rb.clicked.connect(_report)
+            br = QHBoxLayout(); br.setContentsMargins(0, 0, 0, 0); br.setSpacing(6); br.addWidget(b); br.addWidget(rb); br.addStretch(1)
+            body.addLayout(br)
         wrap = QWidget(); wl = QVBoxLayout(wrap); wl.setContentsMargins(0, 0, 0, 0); wl.addLayout(body)
         self.copy_btn = IconButton("copy", "Copy\nCopy this message to the clipboard.", 14, box=26)
         self.copy_btn.clicked.connect(lambda: QGuiApplication.clipboard().setText(text))

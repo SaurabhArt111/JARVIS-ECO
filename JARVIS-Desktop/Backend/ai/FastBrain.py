@@ -41,11 +41,13 @@ _RULES = [
     ("agenda", re.compile(_P + r"(?:do\s+i\s+have\s+)?(?:anything|something)\s+(?:on|planned|scheduled)\s+(?:for\s+)?" + _DAY + r"\W*$", re.I)),
     ("tasks", re.compile(_P + r"(?:what(?:'s|\s+is|\s+are)|show(?: me)?|list|read)\s+(?:my\s+|the\s+)?(?:tasks?|to-?dos?|to do list)\W*$", re.I)),
     # media
-    ("media", re.compile(_P + r"(?P<act>pause|resume|stop)(?:\s+(?:the\s+)?(?:music|song|video|playback|it))?\W*$", re.I)),
+    ("media", re.compile(_P + r"(?P<act>pause|resume|stop)(?:\s+(?:the\s+)?(?:music|song|video|playback|it))?(?:\s+on\s+(?:the\s+|my\s+)?(?:pc|computer|laptop))?\W*$", re.I)),
+    # v5.9: "turn off the song (on PC)", "switch on the music"
+    ("media_onoff", re.compile(_P + r"(?:turn|switch|shut)\s+(?P<dir>off|on)\s+(?:the\s+|this\s+)?(?:music|song|video|track|playback)(?:\s+on\s+(?:the\s+|my\s+)?(?:pc|computer|laptop))?\W*$", re.I)),
     ("media", re.compile(_P + r"(?P<act>next|skip|previous)(?:\s+(?:song|track|video|one))?\W*$", re.I)),
     ("now_playing", re.compile(_P + r"(?:what|which)(?:'s|\s+is)?\s+(?:song|music|track)?\s*(?:is\s+)?(?:this|playing|on)\W*$", re.I)),
     # volume / brightness
-    ("volume_set", re.compile(_P + r"(?:set\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(?P<n>\d{1,3})\s*%?\W*$", re.I)),
+    ("volume_set", re.compile(_P + r"(?:(?:set|make|put|change|turn)\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(?P<n>\d{1,3})\s*(?:%|percent)?\W*$", re.I)),
     ("volume", re.compile(_P + r"(?:turn\s+(?:the\s+)?volume\s+|volume\s+)(?P<dir>up|down)\W*$", re.I)),
     ("volume", re.compile(_P + r"(?P<dir>increase|raise|decrease|lower|reduce)\s+(?:the\s+)?volume\W*$", re.I)),
     ("mute", re.compile(_P + r"(?P<act>mute|unmute)(?:\s+(?:the\s+)?(?:pc|computer|sound|volume|audio))?\W*$", re.I)),
@@ -126,6 +128,8 @@ def instant(text: str, ctx):
             if kind == "media":
                 a = g["act"].lower()
                 return _out(Tools.execute("media", {"action": {"skip": "next", "stop": "pause"}.get(a, a)}, ctx))
+            if kind == "media_onoff":
+                return _out(Tools.execute("media", {"action": "pause" if g["dir"].lower() == "off" else "resume"}, ctx))
             if kind == "now_playing":
                 return _out(Tools.execute("media", {"action": "now_playing"}, ctx))
             if kind == "volume_set":

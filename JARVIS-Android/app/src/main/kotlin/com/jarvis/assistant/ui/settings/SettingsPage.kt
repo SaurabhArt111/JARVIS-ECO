@@ -80,6 +80,64 @@ abstract class SettingsPage : Screen() {
         addView(row)
     }
 
+    /** v1.4: an ordered choice shown as a slider that snaps to each option (speech rate, text size, steps…). Same arguments as [choice]. */
+    protected fun LinearLayout.steps(title: String, key: String, options: List<Pair<String, String>>, default: String, subtitle: String? = null, onChange: ((String) -> Unit)? = null) {
+        val cur0 = options.indexOfFirst { it.first.equals(settings.get(key, default), true) }.let { if (it < 0) options.indexOfFirst { o -> o.first == default }.coerceAtLeast(0) else it }
+        val box = ui.column(gap = 2).apply { setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(6)); minimumHeight = ui.dp(64) }
+        val top = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val value = ui.text(options[cur0].second, 14f, ui.pal.accent)
+        top.addView(ui.text(title, 15f, ui.pal.text), LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(value)
+        box.addView(top)
+        if (!subtitle.isNullOrBlank()) box.addView(ui.muted(subtitle, 12.5f))
+        val bar = android.widget.SeekBar(activity).apply {
+            max = (options.size - 1).coerceAtLeast(1); progress = cur0; contentDescription = title
+            progressTintList = ColorStateList.valueOf(ui.pal.accent); thumbTintList = ColorStateList.valueOf(ui.pal.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(Themes.withAlpha(ui.pal.muted, 90))
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: android.widget.SeekBar?, i: Int, fromUser: Boolean) { value.text = options[i.coerceIn(0, options.size - 1)].second }
+                override fun onStartTrackingTouch(b: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(b: android.widget.SeekBar?) {
+                    val v = options[(b?.progress ?: 0).coerceIn(0, options.size - 1)].first
+                    if (v != settings.get(key, default)) { settings.set(key, v); onChange?.invoke(v) }
+                }
+            })
+        }
+        box.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(box)
+    }
+
+    /** v1.4: two to four short options side by side (a segmented control) instead of a row that opens a list. Same arguments as [choice]. */
+    protected fun LinearLayout.segmented(title: String, key: String, options: List<Pair<String, String>>, default: String, subtitle: String? = null, onChange: ((String) -> Unit)? = null) {
+        val box = ui.column(gap = 6).apply { setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10)) }
+        box.addView(ui.text(title, 15f, ui.pal.text))
+        if (!subtitle.isNullOrBlank()) box.addView(ui.muted(subtitle, 12.5f))
+        val strip = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.dp(12).toFloat(); setColor(Themes.withAlpha(ui.pal.muted, 40)) }
+        }
+        val cells = ArrayList<TextView>()
+        fun paint() {
+            val cur = settings.get(key, default)
+            options.forEachIndexed { i, o ->
+                val on = o.first.equals(cur, true)
+                cells[i].setTextColor(if (on) ui.pal.text else ui.pal.muted)
+                cells[i].background = if (on) android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.dp(10).toFloat(); setColor(Themes.withAlpha(ui.pal.accent, 70)) } else null
+            }
+        }
+        options.forEach { o ->
+            val t = ui.text(o.second, 13.5f, ui.pal.muted).apply {
+                gravity = Gravity.CENTER; setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8)); isClickable = true; isFocusable = true; contentDescription = "$title: ${o.second}"
+                setOnClickListener { if (!o.first.equals(settings.get(key, default), true)) { settings.set(key, o.first); paint(); onChange?.invoke(o.first) } }
+            }
+            cells += t
+            strip.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        paint()
+        box.addView(strip, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(box)
+    }
+
     /** Free text or a number. [validate] returns an error message, or null when the value is fine. Blank resets to the default. */
     protected fun LinearLayout.textRow(title: String, key: String, hint: String, subtitle: String? = null, validate: ((String) -> String?)? = null, onChange: ((String) -> Unit)? = null) {
         fun shown(): String = settings.get(key).let { if (it.isBlank()) s(com.jarvis.assistant.R.string.ui_not_set) else Formats.oneLine(it, 28) }
