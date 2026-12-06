@@ -19,7 +19,8 @@ import java.util.UUID
 /**
  * Keeps the phone in touch with JARVIS Server (v1.3): crash / bug reports, the admin panel, remote commands and live location work without typing a URL.
  *
- * - The PC hands its server address (and tokens) to the phone over the encrypted link ("cfg"); a server on the same Wi-Fi announces itself (UDP 47801).
+ * - ONE server URL, used like an API (core ServerUrl): Settings › PC link › Server, filled in by the PC over the encrypted link ("cfg"), else the
+ *   build's JARVIS_SERVER_URL (JARVIS-Android/.env). No discovery on the network unless "ServerAutoDiscover" is switched on.
  * - Every 5 minutes: hello (POST /api/hello) and queued reports, in small batches (see [CrashReporter.upload]).
  * - The hello answer (JARVIS Server 3) can carry remote commands (message, sync_now, upload_logs, restart), an announcement and "update available".
  * - Plain http:// is used only for addresses on your own network ([NetPolicy]); the internet needs https / wss.
@@ -54,27 +55,26 @@ object ServerSync {
         try { val p = c.app.getSharedPreferences("jarvis_install", Context.MODE_PRIVATE); if (p.getString("id", "") != id) p.edit().putString("id", id).apply() } catch (_: Exception) { }
     }
 
-    fun serverBase(c: AppContainer): String = LocationGroups.serverBase(c.settings.get(Keys.LINK_RELAY_URL).trim())
+    fun serverBase(c: AppContainer): String = com.jarvis.core.net.ServerUrl.httpBase(c.serverUrl())
 
     /** Why this address can't be used, or null when it can. */
     fun problemWith(url: String): String? {
         val u = url.trim()
-        if (u.isEmpty()) return "No server address yet."
-        val uri = try { URI(u) } catch (e: Exception) { return "That doesn't look like an address. Example: ws://192.168.1.20:8787/ws" }
-        val scheme = uri.scheme?.lowercase()
-        if (scheme !in setOf("ws", "wss", "http", "https") || uri.host.isNullOrBlank()) return "Use ws://<pc>:8787/ws at home or wss://your.domain/ws on the internet."
-        if ((scheme == "ws" || scheme == "http") && !NetPolicy.isPrivateHost(uri.host))
-            return "${uri.host} is on the internet: use wss:// (HTTPS). Plain ws:// works only for addresses on your own Wi-Fi."
+        if (u.isEmpty()) return "No server URL yet. Your PC fills it in, or enter https://jarvis.example.com / http://<server-pc>:8787."
+        val p = com.jarvis.core.net.ServerUrl.parse(u) ?: return "That doesn't look like an address. Example: http://192.168.1.50:8787 or https://jarvis.example.com"
+        if (com.jarvis.core.net.ServerUrl.isLoopback(u)) return "localhost on the phone is the phone itself. Use the server PC's address on your Wi-Fi (http://192.168.x.x:8787) or your domain."
+        if (!p.secure && !NetPolicy.isPrivateHost(p.host))
+            return "${p.host} is on the internet: use https://. Plain http:// works only for addresses on your own Wi-Fi."
         return null
     }
 
     /** The PC's server settings arrived over the link. */
     fun adoptFromPc(c: AppContainer, m: Map<String, Any?>) {
-        val url = Json.str(m["server"])?.trim().orEmpty()
-        if (!(url.startsWith("ws://") || url.startsWith("wss://"))) return
+        val url = com.jarvis.core.net.ServerUrl.httpBase(Json.str(m["api"]) ?: Json.str(m["server"]))
+        if (url.isEmpty() || com.jarvis.core.net.ServerUrl.isLoopback(url)) return     // the PC's "localhost" is not reachable from the phone
         val mine = c.settings.get(Keys.LINK_RELAY_URL).trim()
         if (mine.isNotEmpty() && !c.settings.flag(USE_PC_SERVER, true)) return
-        if (mine != url) {
+        if (com.jarvis.core.net.ServerUrl.httpBase(mine) != url) {
             c.settings.set(Keys.LINK_RELAY_URL, url.take(200))
             c.appLog.i("Server", "using the PC's JARVIS Server")
         }
@@ -84,19 +84,20 @@ object ServerSync {
     }
 
     /** A server heard on this Wi-Fi, used when none is set. */
+    /** Only with "ServerAutoDiscover" switched on by hand (v1.3: the app uses the configured URL, like an API, and does not look around). */
     private fun adoptFromLan(c: AppContainer) {
-        if (c.settings.get(Keys.LINK_RELAY_URL).isNotBlank()) return
+        if (!c.settings.flag("ServerAutoDiscover", false) || c.serverUrl().isNotBlank()) return
         val url = c.link.status.value.relays.firstOrNull() ?: return
         c.settings.set(Keys.LINK_RELAY_URL, url)
         c.appLog.i("Server", "found a JARVIS Server on this Wi-Fi")
     }
 
-    private fun token(c: AppContainer) = c.settings.get("CrashReportToken").ifBlank { c.settings.get(Keys.LINK_RELAY_TOKEN) }.trim()
+    private fun token(c: AppContainer) = c.reportToken()
 
     suspend fun hello(ctx: Context, c: AppContainer): Boolean {
         val base = serverBase(c)
         if (base.isEmpty() || !c.settings.flag(Keys.CRASH_REPORTS, true)) return false
-        problemWith(c.settings.get(Keys.LINK_RELAY_URL))?.let { lastHelloOk = false; lastError = it; return false }
+        problemWith(c.serverUrl())?.let { lastHelloOk = false; lastError = it; return false }
         val st = c.link.status.value
         val pkg = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         val sending = synchronized(acks) { ArrayList(acks).also { acks.clear() } }
@@ -157,11 +158,11 @@ object ServerSync {
         val (ok, text) = try {
             when (cmd["type"]?.toString()) {
                 "message" -> { c.notificationHelper.postServerMessage(args["title"]?.toString()?.ifBlank { null } ?: "JARVIS Server", args["text"]?.toString().orEmpty()); true to "shown" }
-                "sync_now" -> { val n = CrashReporter.upload(ctx, c.http, c.settings.get(Keys.LINK_RELAY_URL).trim(), token(c), true); true to "sent $n report(s)" }
+                "sync_now" -> { val n = CrashReporter.upload(ctx, c.http, c.serverUrl(), token(c), true); true to "sent $n report(s)" }
                 "upload_logs" -> {
                     CrashReporter.queue(ctx, "issue", "Log requested by the server admin", logs = com.jarvis.core.util.LogRedactor.redact(c.appLog.readTail(24 * 1024), 20_000),
                         note = "Sent by a remote command from the JARVIS Server panel.")
-                    val n = CrashReporter.upload(ctx, c.http, c.settings.get(Keys.LINK_RELAY_URL).trim(), token(c), true); true to "log sent ($n)"
+                    val n = CrashReporter.upload(ctx, c.http, c.serverUrl(), token(c), true); true to "log sent ($n)"
                 }
                 "restart", "safe_mode" -> {
                     // services come back through the same path as after a crash; the app process itself is left alone
@@ -179,7 +180,7 @@ object ServerSync {
     suspend fun tick(ctx: Context, c: AppContainer) {
         adoptFromLan(c)
         hello(ctx, c)
-        val n = CrashReporter.upload(ctx, c.http, c.settings.get(Keys.LINK_RELAY_URL).trim(), token(c), c.settings.flag(Keys.CRASH_REPORTS, true))
+        val n = CrashReporter.upload(ctx, c.http, c.serverUrl(), token(c), c.settings.flag(Keys.CRASH_REPORTS, true))
         if (n > 0) c.appLog.i("Server", "sent $n report(s) to the JARVIS Server")
         if (synchronized(acks) { acks.isNotEmpty() }) hello(ctx, c)
     }
@@ -190,7 +191,7 @@ object ServerSync {
     /** The "Test server" button: each step in plain words, stopping at the first failure. */
     suspend fun test(ctx: Context, c: AppContainer): List<Pair<Boolean, String>> {
         val out = ArrayList<Pair<Boolean, String>>()
-        val url = c.settings.get(Keys.LINK_RELAY_URL).trim()
+        val url = c.serverUrl().ifBlank { c.settings.get(Keys.LINK_RELAY_URL).trim() }
         problemWith(url)?.let { return listOf(false to it) }
         val base = serverBase(c)
         try {
@@ -216,7 +217,7 @@ object ServerSync {
             withTimeoutOrNull(20_000) { wake.receive() }
             while (true) {
                 try { tick(ctx, c) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
-                withTimeoutOrNull(if (c.settings.get(Keys.LINK_RELAY_URL).isBlank()) 60_000L else 5 * 60_000L) { wake.receive() }
+                withTimeoutOrNull(if (c.serverUrl().isBlank()) 60_000L else 5 * 60_000L) { wake.receive() }
             }
         }
     }

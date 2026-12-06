@@ -50,11 +50,21 @@ On Windows, `deploy\start-windows.bat` installs the packages, opens port 8787 fo
 On the first start the console prints the admin password (also in `data/FIRST_ADMIN_PASSWORD.txt`). Sign in at
 `http://<this machine>:8787/admin` as **admin**, change it under *My account*, and delete that file.
 
-### Connect the apps
+### Connect the apps: one server URL, like an API
 
-* On the same Wi-Fi both apps **find the server by themselves** (UDP 47801 announcement).
-* Otherwise set the address once on the PC: **Settings › Phone link › Server** = `ws://<pc>:8787/ws` at home, or `wss://your.domain/ws`
-  for a hosted server. The PC passes it (and the tokens) to the phone over the encrypted link.
+Both apps talk to exactly one address. They no longer look for a server on the Wi-Fi (start the server with `--beacon` if you want that back).
+
+| Where the server runs | Start it with | Server URL in the apps |
+|---|---|---|
+| this PC, for development | `npm run local` (or `.env.development`: `INTERFACE=local`) | `http://localhost:8787` |
+| another PC on your network | `npm run lan` | `http://192.168.1.50:8787` (that PC's address, printed at start) |
+| a hosted server with a domain | `INTERFACE=local` behind Caddy / nginx | `https://jarvis.example.com` |
+
+* **Desktop:** `JARVIS_SERVER_URL=http://localhost:8787` in `JARVIS-Desktop/.env` (or `.env.development`) for development - it wins over
+  Settings - or **Settings › Phone & server › Server URL**. The PC passes the URL and tokens to the phone over the encrypted link.
+* **Android:** `JARVIS_SERVER_URL=…` in `JARVIS-Android/.env` is baked into the build as the default; Settings › PC link › Server URL or the
+  PC's URL win. A phone's `localhost` is the phone itself (the emulator maps it to `10.0.2.2`).
+* Any spelling works in both apps: `host:8787`, `http(s)://…`, `ws(s)://…/ws`. The relay is always `<URL>/ws`, the API `<URL>/api/…`.
 * Both apps have a **Test server** button that shows exactly what fails (address, token, TLS, firewall).
 
 ## Hosting it on a server
@@ -100,7 +110,7 @@ Cloudflare Tunnel works too: `cloudflared tunnel --url http://127.0.0.1:8787`.
 | `ADMIN_PASSWORD` | – | Sets the `admin` (owner) password at start. |
 | `RELAY_TOKEN`, `REPORT_TOKEN` | – | Lock the tokens (otherwise managed in the panel). |
 | `METRICS_TOKEN` | – | Bearer token for `/metrics`. |
-| `LAN_BEACON` (`--no-beacon`) | on | `0`: no Wi-Fi announcement. |
+| `LAN_BEACON` (`--beacon`) | off | `1`: also announce on the Wi-Fi (UDP 47801). |
 | `REPORT_MAX_BYTES`, `MAX_FRAME_BYTES` | 4 MB, 1 MB | |
 
 ## API for the apps

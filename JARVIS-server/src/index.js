@@ -14,7 +14,7 @@
  * Every flag has an environment twin (a .env file next to package.json is read too):
  *   --port / PORT (8787)              --interface / INTERFACE (all)        --host / HOST (alias of --interface for a raw address)
  *   --public-url / PUBLIC_URL         wss://jarvis.example.com/ws: what the apps should use (announced on the LAN, shown in the panel)
- *   --data / DATA_DIR (./data)        --no-beacon / LAN_BEACON=0 (Wi-Fi announcement off)       TRUST_PROXY=1 (behind a reverse proxy)
+ *   --data / DATA_DIR (./data)        --beacon / LAN_BEACON=1 (announce on the Wi-Fi; off by default) TRUST_PROXY=1 (behind a reverse proxy)
  *   ADMIN_PASSWORD  RELAY_TOKEN  REPORT_TOKEN  METRICS_TOKEN  REPORT_MAX_BYTES (4 MB)  MAX_FRAME_BYTES (1 MB)
  * Run it under src/supervisor.js (npm start) to have it restarted after a crash or a hang.
  */
@@ -64,7 +64,8 @@ async function pickInterface() {
 }
 
 async function main() {
-  loadDotEnv(path.join(__dirname, '..', '.env'));
+  loadDotEnv(path.join(__dirname, '..', '.env'));                 // your own settings win
+  loadDotEnv(path.join(__dirname, '..', '.env.development'));     // then the development defaults (INTERFACE=local, PORT=8787)
   const args = parseArgs(process.argv.slice(2));
   if (args.help || args.h) { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^[\s\S]*?\/\*\*/, '').replace(/^ \* ?/gm, '')); return; }
   if (args['list-interfaces']) { console.log(net.describe()); return; }
@@ -78,7 +79,8 @@ async function main() {
 
   const port = Number(args.port || process.env.PORT || 8787);
   const dataDir = path.resolve(args.data || process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
-  const beaconOn = !args['no-beacon'] && process.env.LAN_BEACON !== '0';
+  // v3.0.1: the apps use ONE configured server URL (like an API), so the Wi-Fi announcement is off unless asked for
+  const beaconOn = !!args.beacon || process.env.LAN_BEACON === '1';
   const { createServer } = require('./server');
   const app = createServer({
     dataDir,
@@ -118,7 +120,8 @@ async function main() {
 
   const st = app.settings.get();
   log('info', `JARVIS Server v${app.version} on port ${app.port}: ${binds.map((b) => `${b.host} (${b.label})`).join(', ')}`);
-  for (const u of net.reachableUrls(binds, app.port, false)) log('info', `  apps on the network: ${u.url}   (${u.name})`);
+  for (const u of net.reachableUrls(binds, app.port, false)) log('info', `  server URL for the apps: ${u.url.replace(/^ws/, 'http').replace(/\/ws$/, '')}   (${u.name})  ->  JARVIS_SERVER_URL in .env / Settings`);
+  if (binds.some((b) => b.host === '127.0.0.1')) log('info', `  this PC: http://localhost:${app.port}`);
   if (st.publicUrl) log('info', `  public address: ${st.publicUrl}`);
   log('info', `  admin panel: http://${binds[0].host === '0.0.0.0' || binds[0].host === '::' ? 'localhost' : binds[0].host}:${app.port}/admin`);
   if (app.auth.createdPassword) {

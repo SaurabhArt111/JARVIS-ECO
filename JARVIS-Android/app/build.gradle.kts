@@ -5,6 +5,24 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+// v1.3 development server: JARVIS_SERVER_URL from JARVIS-Android/.env (or local.properties, or the environment) becomes the app's DEFAULT
+// server URL (BuildConfig.JARVIS_SERVER_URL). Settings › PC link › Server and the PC's address still win when set.
+//   JARVIS_SERVER_URL=http://192.168.1.50:8787   the PC running JARVIS Server on your Wi-Fi (a phone's "localhost" is the phone itself!)
+//   JARVIS_SERVER_URL=http://localhost:8787      only for the emulator (mapped to 10.0.2.2 automatically)
+//   JARVIS_SERVER_URL=https://jarvis.example.com hosted
+fun devValue(key: String): String {
+    System.getenv(key)?.takeIf { it.isNotBlank() }?.let { return it.trim() }
+    for (name in listOf(".env", ".env.local", ".env.development", "local.properties")) {
+        val f = rootProject.file(name)
+        if (!f.isFile) continue
+        f.readLines().map { it.trim() }.filter { !it.startsWith("#") && it.contains("=") }.forEach { line ->
+            val k = line.substringBefore("=").trim(); val v = line.substringAfter("=").trim().trim('"', '\'')
+            if (k == key || k == key.lowercase().replace('_', '.')) return v
+        }
+    }
+    return ""
+}
+
 android {
     namespace = "com.jarvis.assistant"
     compileSdk = 36
@@ -16,9 +34,11 @@ android {
         minSdk = 29
         // Android 16 (API 36): current Google Play target requirement. Edge-to-edge and predictive back are handled in BaseActivity.
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 8
+        versionName = "1.3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "JARVIS_SERVER_URL", "\"" + devValue("JARVIS_SERVER_URL").replace("\"", "") + "\"")
+        buildConfigField("String", "JARVIS_REPORT_TOKEN", "\"" + devValue("JARVIS_REPORT_TOKEN").replace("\"", "") + "\"")
     }
 
     buildTypes {

@@ -161,7 +161,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
 
     // ============================================================ live location groups
     override suspend fun shareLocation(minutes: Int, code: String): ActionResult {
-        val base = LocationGroups.serverBase(c.settings.get(Keys.LINK_RELAY_URL))
+        val base = LocationGroups.serverBase(c.serverUrl())
         if (base.isEmpty()) return ActionResult.fail("Set your JARVIS Server address first (Settings › PC link › Server) - live location travels through it, end-to-end encrypted.")
         val (f, why) = location(fresh = true)
         if (f == null) return ActionResult.fail(why)
@@ -184,7 +184,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         val ttl = ((until - System.currentTimeMillis()) / 1000).coerceIn(60, 86_400)
         c.link.post(mapOf("t" to "loc", "lat" to f.lat, "lon" to f.lon, "acc" to f.accM, "at" to f.atMs, "until" to until))   // the paired PC sees it too
         return try {
-            val r = c.http.execute(HttpRequest("${LocationGroups.serverBase(c.settings.get(Keys.LINK_RELAY_URL))}/api/loc/$gid", "POST", headers(),
+            val r = c.http.execute(HttpRequest("${LocationGroups.serverBase(c.serverUrl())}/api/loc/$gid", "POST", headers(),
                 Json.stringify(mapOf("member" to me, "blob" to LocationGroups.seal(key, gid, payload), "ttl" to ttl)), 15_000))
             if (r.ok) Json.int(Json.parseObjectOrNull(r.text)?.get("members")) ?: 1 else -1
         } catch (e: Exception) { -1 }
@@ -202,7 +202,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         val group = c.settings.get(Keys.LOCATION_GROUP)
         if (group.isNotBlank()) try {
             val (gid, _) = LocationGroups.derive(group)
-            c.http.execute(HttpRequest("${LocationGroups.serverBase(c.settings.get(Keys.LINK_RELAY_URL))}/api/loc/$gid/${LocationGroups.memberId(c.linkStore.identity.id, gid)}", "DELETE", headers(), byteArrayOf(), 10_000))
+            c.http.execute(HttpRequest("${LocationGroups.serverBase(c.serverUrl())}/api/loc/$gid/${LocationGroups.memberId(c.linkStore.identity.id, gid)}", "DELETE", headers(), byteArrayOf(), 10_000))
         } catch (_: Exception) { }
         return ActionResult.ok("Stopped sharing your location.", verified = true)
     }
@@ -210,7 +210,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
     override suspend fun groupMembers(code: String): Pair<List<Map<String, Any?>>, String> {
         val group = code.ifBlank { c.settings.get(Keys.LOCATION_GROUP) }
         if (group.isBlank()) return emptyList<Map<String, Any?>>() to "You're not in a live location group yet. Say 'share my location' to start one, or enter a code under PC link › Live location."
-        val base = LocationGroups.serverBase(c.settings.get(Keys.LINK_RELAY_URL))
+        val base = LocationGroups.serverBase(c.serverUrl())
         if (base.isEmpty()) return emptyList<Map<String, Any?>>() to "Set your JARVIS Server address first (Settings › PC link)."
         val (gid, key) = try { LocationGroups.derive(group) } catch (e: Exception) { return emptyList<Map<String, Any?>>() to "That group code isn't valid." }
         val me = LocationGroups.memberId(c.linkStore.identity.id, gid)

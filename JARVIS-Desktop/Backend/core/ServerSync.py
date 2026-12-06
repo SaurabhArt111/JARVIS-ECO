@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Keeps Jarvis in touch with JARVIS Server: crash reports, the admin panel, remote commands and the relay work without anyone typing a URL.
 
-* Finds the server by itself: a JARVIS Server on the same Wi-Fi announces itself on UDP 47801. When no server is set yet, the first one heard
-  is saved as LinkRelayURL (crash reports and live location use the same address). A server that knows its public address announces THAT.
+* Uses ONE configured server URL like an API base (Backend/core/Server.py): JARVIS_SERVER_URL in the development .env, or Settings >
+  Phone & server > Server URL. No discovery on the network (only if ServerAutoDiscover is switched on by hand).
 * Says hello every 5 minutes (POST /api/hello): version, safe mode, phone link state, queued reports, results of earlier commands.
   The answer (JARVIS Server 3) can carry:
     commands      message / sync_now / upload_logs / safe_mode / restart, queued by the super-admin; acknowledged in the next hello
@@ -35,9 +35,11 @@ _restart = None
 
 
 def base_url() -> str:
-    from Backend.core import Crash
-    u = Crash.server_url()
-    return u[: -len("/api/report")] if u.endswith("/api/report") else u
+    """THE server address as an API base (http(s)://host:port), see Backend/core/Server.py. '' when reports are switched off or none is set."""
+    from Backend.core import Server
+    if Config.get("CrashReports", "On").lower() in ("off", "false", "0", "no"):
+        return ""
+    return Server.http_base()
 
 
 def status() -> dict:
@@ -62,7 +64,8 @@ def _link_info() -> dict:
 def _headers() -> dict:
     from Backend.core import Crash
     h = {"Content-Type": "application/json", "User-Agent": f"JARVIS-Desktop/{Crash.VERSION}"}
-    tok = Config.get("CrashReportToken", "")
+    from Backend.core import Server
+    tok = Server.report_token()
     if tok:
         h["X-Jarvis-Token"] = tok
     return h
@@ -131,9 +134,9 @@ def _handle_answer(a: dict):
     if req.get("min"):
         _state["update_required"] = req["min"]
     pub = (a.get("server") or "").strip()
-    if pub.startswith(("ws://", "wss://")) and Config.flag("UseServerPublicUrl", True) and pub != Config.get("LinkRelayURL", "").strip() \
-            and not Config.get("LinkRelayURLManual", ""):
-        Config.save({"LinkRelayURL": pub})
+    from Backend.core import Server
+    if pub and Config.flag("UseServerPublicUrl", False) and not Server.locked() and Server.http_base(pub) != Server.http_base():
+        Config.save({"ServerURL": Server.http_base(pub)})
         log.info("JARVIS Server says its public address is %s - using it", pub)
         try:
             from Backend import link
@@ -197,9 +200,21 @@ def _run_command(c: dict):
     _acks.append({"id": cid, "ok": ok, "text": text})
 
 
+def migrate_url():
+    """v5.9: the old ws://…/ws relay setting becomes the one ServerURL (an API base)."""
+    from Backend.core import Server
+    if not Config.get("ServerURL", "").strip() and Config.get("LinkRelayURL", "").strip():
+        b = Server.http_base(Config.get("LinkRelayURL", ""))
+        if b:
+            Config.save({"ServerURL": b})
+            log.info("server address moved to ServerURL: %s", b)
+
+
 def adopt_from_lan(notify=None) -> str:
-    """Save a JARVIS Server heard on the Wi-Fi when none is set. Returns the adopted URL or ''."""
-    if Config.get("LinkRelayURL", "").strip() or not Config.flag("ServerAutoDiscover", True):
+    """Only when ServerAutoDiscover is switched ON (off by default since 5.9: the apps use the configured URL, like an API).
+    Saves a JARVIS Server heard on the Wi-Fi when none is set. Returns the adopted URL or ''."""
+    from Backend.core import Server
+    if Server.raw() or not Config.flag("ServerAutoDiscover", False):
         return ""
     try:
         from Backend import link
@@ -209,8 +224,8 @@ def adopt_from_lan(notify=None) -> str:
         found = []
     if not found:
         return ""
-    url = found[0]
-    Config.save({"LinkRelayURL": url})
+    url = Server.http_base(found[0])
+    Config.save({"ServerURL": url})
     _state["adopted"] = url
     log.info("found JARVIS Server on this Wi-Fi: %s (saved as the server address)", url)
     try:
@@ -233,15 +248,18 @@ def sync_now():
 def test(url: str = "") -> list:
     """The "Test server" button. Returns [(ok, text)] for each step, stopping at the first failure."""
     out = []
-    raw = (url or Config.get("LinkRelayURL", "") or "").strip()
-    if not raw:
-        return [(False, "No server address yet. Enter one (ws://<pc>:8787/ws at home, wss://your.domain/ws on the internet), or start JARVIS Server on this Wi-Fi.")]
-    u = urlparse(raw if "://" in raw else "ws://" + raw)
-    if u.scheme not in ("ws", "wss", "http", "https") or not u.hostname:
-        return [(False, f"'{raw}' doesn't look like a server address. Example: ws://192.168.1.20:8787/ws")]
-    secure = u.scheme in ("wss", "https")
+    from Backend.core import Server
+    raw = (url or Server.raw() or "").strip()
+    bad = Server.problem(raw)
+    if bad:
+        return [(False, bad)]
+    u = urlparse(Server.http_base(raw))
+    secure = u.scheme == "https"
     port = u.port or (443 if secure else 80)
-    http_base = f"{'https' if secure else 'http'}://{u.hostname}{':' + str(u.port) if u.port else ''}"
+    http_base = Server.http_base(raw)
+    out.append((True, f"Server URL: {http_base}" + ("  (from .env)" if Server.locked() and not url else "")))
+    if u.hostname in ("localhost", "127.0.0.1"):
+        out.append((True, "localhost = this PC. The phone can't use it: set this PC's LAN address or your domain if the phone should use the server too (a phone ignores localhost)."))
     try:
         ip = socket.getaddrinfo(u.hostname, port, proto=socket.IPPROTO_TCP)[0][4][0]
         out.append((True, f"{u.hostname} is {ip}"))
@@ -295,6 +313,10 @@ def start(notify=None, restart=None):
     _started = True
 
     def loop():
+        try:
+            migrate_url()
+        except Exception:
+            pass
         _wake.wait(15)
         while True:
             _wake.clear()
@@ -307,6 +329,7 @@ def start(notify=None, restart=None):
                     hello()                             # report command results right away
             except Exception:
                 log.debug("server sync failed", exc_info=True)
-            # look for a server every 20 s while none is set, otherwise the normal interval (or right away when woken)
-            _wake.wait(20 if not Config.get("LinkRelayURL", "").strip() else INTERVAL)
+            # the normal interval (or right away when woken: new report, Settings saved, Test passed)
+            from Backend.core import Server
+            _wake.wait(INTERVAL if Server.raw() else 60)
     threading.Thread(target=loop, daemon=True, name="server-sync").start()

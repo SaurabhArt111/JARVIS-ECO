@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (the same bar as JARVIS Live) with what you say and the last few answers above it. It listens straight away, answers out loud, listens once
  * more for a follow-up, and closes by itself when the conversation is over. Tap outside, ✕ or swipe down to close; "+" opens the full chat.
  */
-class AssistPill(private val activity: Activity, private val c: AppContainer, private val scope: CoroutineScope, private val onClose: () -> Unit,
+class AssistPill(private val activity: Activity, private val c: AppContainer, private val scope: CoroutineScope, private val onDismiss: () -> Unit,
                  private val onFullChat: () -> Unit) : LiveBarView.Listener {
     private val pal = Themes.palette(activity, c.settings)
     val view = LiveBarView(activity, pal.accent, pal.accent2).also { it.listener = this; it.setChipLabel(activity.getString(R.string.assist_full_chat)) }
@@ -113,5 +113,12 @@ class AssistPill(private val activity: Activity, private val c: AppContainer, pr
     override fun onOpenChat() = onFullChat()
     override fun onClose() = close()
 
-    private fun close() { stop(); c.engine.cancel(); c.speaker.stop(); onClose() }
+    // v1.3.2: the constructor callback used to be called `onClose` too, so `onClose()` here called the Listener override, which called
+    // close() again - an endless loop and a StackOverflowError the moment the pill closed. Renamed, and closing happens once.
+    private var closed = false
+    private fun close() {
+        if (closed) return
+        closed = true
+        stop(); c.engine.cancel(); c.speaker.stop(); onDismiss()
+    }
 }

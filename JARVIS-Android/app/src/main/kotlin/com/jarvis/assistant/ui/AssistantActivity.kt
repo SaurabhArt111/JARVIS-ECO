@@ -37,7 +37,7 @@ class AssistantActivity : BaseActivity(), SheetHooks, PageOpener {
         // v1.1: long press on Power / Home opens only the listening pill (no sheet, no dimmed background). Settings › Assistant › "Style" brings the sheet back.
         if (!intent.getBooleanExtra(EXTRA_SHEET, false) && container.settings.get(ASSIST_STYLE, "pill") == "pill") {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val p = AssistPill(this, container, pillScope, onClose = { finish() }, onFullChat = { openSheet() })
+            val p = AssistPill(this, container, pillScope, onDismiss = { finish() }, onFullChat = { openSheet() })
             pill = p
             setContentView(p.root())
             setBackEnabled(true)

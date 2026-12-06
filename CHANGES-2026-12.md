@@ -1,6 +1,20 @@
 # December 2026 rework: JARVIS Desktop 5.8 · JARVIS Android 1.3 · JARVIS Server 3.0
 
-## Why it crashed
+## Update 5.8.2 / 1.3.2 - the real crash causes (from your new reports)
+
+**Desktop:** the user32 change in 5.8.0 was NOT the cause - 5.8.1 still crashed. Decoding the Python bytecode stored in the three minidumps
+showed every crash happens in the same function: the clipboard-sync closure `changed()` in `Backend/link/host.py`, connected to
+`QClipboard.dataChanged`. Qt called it after the function object had already been freed (closure and globals NULL), so the first copy after
+a while killed the process - safe mode never switched it off. Fixed: a `@pyqtSlot` method on the long-lived QObject, the clipboard wrapper
+kept; the island's clipboard hook and Bhandoor's screen signals use decorated slots too. Regression test: `tests/test_clipboard_slot.py`.
+
+**Android:** `StackOverflowError` when the assistant pill closed - the constructor callback was named `onClose`, the same as the Listener
+method, so `close()` called itself forever. Renamed (`onDismiss`), and closing runs once. A crash is no longer reported twice.
+
+**Admin panel:** GitHub-style dark and light themes (Light / Dark / Auto in the sidebar and on the sign-in page), copy buttons in the report
+drawer (Copy report as Markdown, Copy JSON, and one per stack / log / message block), Copy device info, Copy log.
+
+## Why it crashed (first analysis, 5.8.0)
 
 **Desktop (every dump: `0xC0000005` in `python313.dll+0x89b14`).** All three minidumps crash on the Qt GUI thread, inside Python code that Qt
 ran *while the same thread was inside a `ctypes` call into user32* (the island's "stay on top" timer calling `SetWindowPos`, Bhandoor's 250 ms

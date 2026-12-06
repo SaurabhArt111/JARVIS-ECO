@@ -21,7 +21,7 @@ from pathlib import Path
 from Backend.core import Config
 from Backend.core.Config import LOG_DIR, log
 
-VERSION = "5.8.0"
+VERSION = "5.8.2"
 APP = "desktop"
 KEEP = 50
 _sent_this_session = set()
@@ -140,15 +140,17 @@ def report_exception(exc_type, exc, tb, where: str = "") -> None:
 
 
 def server_url() -> str:
-    """http(s)://host:port/api/report from the Link server address (ws://host:port/ws), or ''."""
+    """<server>/api/report from THE server URL (Backend/core/Server.py: JARVIS_SERVER_URL in .env, or Settings), or ''."""
     if Config.get("CrashReports", "On").lower() in ("off", "false", "0", "no"):
         return ""
-    url = (Config.get("CrashReportURL", "") or Config.get("LinkRelayURL", "")).strip()
-    if not url:
-        return ""
-    url = re.sub(r"^ws", "http", url)
-    url = re.sub(r"/ws/?$", "", url).rstrip("/")
-    return url + "/api/report" if not url.endswith("/api/report") else url
+    custom = Config.get("CrashReportURL", "").strip()
+    if custom:
+        url = re.sub(r"^ws", "http", custom)
+        url = re.sub(r"/ws/?$", "", url).rstrip("/")
+        return url if url.endswith("/api/report") else url + "/api/report"
+    from Backend.core import Server
+    base = Server.http_base()
+    return base + "/api/report" if base else ""
 
 
 def pending() -> list:
@@ -163,7 +165,8 @@ BATCH_MAX = 10
 
 def _headers() -> dict:
     h = {"Content-Type": "application/json", "Content-Encoding": "gzip", "User-Agent": f"JARVIS-Desktop/{VERSION}"}
-    tok = Config.get("CrashReportToken", "")
+    from Backend.core import Server
+    tok = Server.report_token()
     if tok:
         h["X-Jarvis-Token"] = tok
     return h

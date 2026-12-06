@@ -21,7 +21,7 @@ import math
 import sys
 import time
 
-from PyQt5.QtCore import QPoint, QPropertyAnimation, QRect, QRectF, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QPoint, QPropertyAnimation, QRect, QRectF, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QRadialGradient, QLinearGradient
 from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -332,9 +332,10 @@ class BandoorLock(QWidget):
         self.changed.connect(self._apply)
         Bandoor.listeners.append(lambda s: self.changed.emit(s))
         app = QGuiApplication.instance()
-        app.screenAdded.connect(lambda *_: self._recover_later())
-        app.screenRemoved.connect(lambda *_: self._recover_later())
-        app.primaryScreenChanged.connect(lambda *_: self._recover_later())
+        # decorated slots, not lambdas: Qt-singleton signals connected to Python closures were the 5.8.1 crash (see Backend/link/host.py)
+        app.screenAdded.connect(self._on_screens_changed)
+        app.screenRemoved.connect(self._on_screens_changed)
+        app.primaryScreenChanged.connect(self._on_screens_changed)
         self._sig = None
         QTimer.singleShot(1500, lambda: self._apply(Bandoor.state()))     # sealed before a restart: seal again
 
@@ -355,6 +356,10 @@ class BandoorLock(QWidget):
 
     def _screens_signature(self):
         return tuple((s.name(), s.geometry().getRect(), round(s.devicePixelRatio(), 2)) for s in QGuiApplication.screens())
+
+    @pyqtSlot("QScreen*")
+    def _on_screens_changed(self, _screen=None):
+        self._recover_later()
 
     def _recover_later(self):
         if Bandoor.locked():

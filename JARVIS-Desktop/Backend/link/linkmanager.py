@@ -189,7 +189,7 @@ class LinkManager:
         return {"running": self._server is not None, "error": self.server_error, "port": self.port, "ips": lan_ips(),
                 "me": self.store.identity, "peers": peers,
                 "pairing": ({"pin": self.window.pin, "left": self.window.seconds_left()} if self.window and self.window.open else None),
-                "relay": self.settings("LinkRelayURL", ""), "found_relays": self.discovery.found_relays()}
+                "relay": self._server_ws(), "found_relays": self.discovery.found_relays()}
 
     def phone(self):
         """The connected phone (the most recently connected Android device), else None."""
@@ -332,12 +332,29 @@ class LinkManager:
         except Exception:
             pass
 
+    # ---- THE server URL (Backend/core/Server.py): JARVIS_SERVER_URL in .env > ServerURL > the old LinkRelayURL
+    def _server_raw(self) -> str:
+        from Backend.core import Server
+        return Server.env("JARVIS_SERVER_URL") or (self.settings("ServerURL", "") or "").strip() or (self.settings("LinkRelayURL", "") or "").strip()
+
+    def _server_ws(self) -> str:
+        from Backend.core import Server
+        return Server.ws_url(self._server_raw())
+
+    def _relay_token(self) -> str:
+        from Backend.core import Server
+        return Server.env("JARVIS_RELAY_TOKEN") or self.settings("LinkRelayToken", "") or ""
+
     def _cfg(self):
-        """The server settings the phone should use too (sent over the encrypted link, so the token never travels in the clear)."""
-        url = (self.settings("LinkRelayURL", "") or "").strip()
+        """The server settings the phone should use too (sent over the encrypted link, so the token never travels in the clear).
+        The phone ignores a localhost address (on the phone that would mean the phone itself)."""
+        from Backend.core import Server
+        raw = self._server_raw()
+        url = Server.ws_url(raw)
         if not url:
             return None
-        return {"t": "cfg", "server": url, "token": self.settings("LinkRelayToken", "") or "", "report_token": self.settings("CrashReportToken", "") or ""}
+        return {"t": "cfg", "server": url, "api": Server.http_base(raw), "token": self._relay_token(),
+                "report_token": Server.env("JARVIS_REPORT_TOKEN") or self.settings("CrashReportToken", "") or ""}
 
     def push_cfg(self):
         cfg = self._cfg()
@@ -376,7 +393,7 @@ class LinkManager:
             return
 
         def go():
-            url = self.settings("LinkRelayURL", "").strip()
+            url = self._server_ws()
             wanted = {p["id"] for p in self.store.peers()} if url else set()
             for pid, t in list(self._relay_tasks.items()):
                 if pid not in wanted or t.done():
@@ -394,7 +411,7 @@ class LinkManager:
             return
         backoff = 2
         while self._running:
-            url = self.settings("LinkRelayURL", "").strip()
+            url = self._server_ws()
             key = self.store.key_for(peer_id)
             if not url or key is None:
                 return
@@ -406,7 +423,7 @@ class LinkManager:
                 async with connect(url, open_timeout=10, max_size=MAX_FRAME, ping_interval=20, ping_timeout=30) as ws:
                     me = self.store.identity
                     await self._send_raw(ws, {"r": "join", "room": C.room_id(key), "dev": C.dev_hash(me["id"]), "kind": me["kind"],
-                                              "token": self.settings("LinkRelayToken", "")})
+                                              "token": self._relay_token()})
                     backoff = 2
                     await self._relay_room(ws, peer_id)
             except asyncio.CancelledError:

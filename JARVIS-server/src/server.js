@@ -180,14 +180,15 @@ function createServer(opts = {}) {
     const r = relay.stats();
     const st = S();
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const urls = (st.publicUrl ? [{ url: st.publicUrl, name: 'public' }] : []).concat(net.reachableUrls(binds, port, false));
+    const urls = (st.publicUrl ? [{ url: st.publicUrl, name: 'public' }] : []).concat(net.reachableUrls(binds, port, false))
+      .map((u) => ({ ...u, url: u.url.replace(/^ws/, 'http').replace(/\/ws$/, '') }));
     return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS Server</title>
 <style>body{margin:0;background:#070b14;color:#e8eefc;font:15px/1.55 "Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
 .c{max-width:620px;padding:32px;border:1px solid #1d2840;border-radius:20px;background:#0d1424}h1{margin:0 0 6px;font-size:22px;letter-spacing:.12em}
 .m{color:#8b98b6}code{background:#111b30;border:1px solid #1d2840;padding:2px 7px;border-radius:7px}a{color:#38d5f0}li{margin:4px 0}</style>
 <div class="c"><h1>J.A.R.V.I.S. SERVER</h1><div class="m">v${esc(VERSION)} · ${r.clients} connected · ${r.rooms} rooms · up ${Math.round((Date.now() - started) / 60000)} min</div>
 <p>Relays end-to-end encrypted frames between a paired JARVIS Desktop and JARVIS Android, collects crash reports and hosts encrypted live-location groups.</p>
-<p class="m">Server address for the apps:</p><ul>${urls.map((u) => `<li><code>${esc(u.url)}</code> <span class="m">${esc(u.name)}</span></li>`).join('') || '<li class="m">listening on this machine only</li>'}</ul>
+<p class="m">Server URL for the apps (JARVIS_SERVER_URL / Settings › Server URL):</p><ul>${urls.map((u) => `<li><code>${esc(u.url)}</code> <span class="m">${esc(u.name)}</span></li>`).join('') || '<li class="m">listening on this machine only</li>'}</ul>
 <p><a href="/admin">Open the admin panel →</a></p></div>`;
   }
 

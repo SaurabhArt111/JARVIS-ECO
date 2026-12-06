@@ -196,12 +196,8 @@ def open_blob(key: bytes, gid: str, blob: str) -> dict:
 
 
 def server_base() -> str:
-    url = (Config.get("LinkRelayURL", "") or "").strip()
-    if not url:
-        return ""
-    import re
-    url = re.sub(r"^ws", "http", url)
-    return re.sub(r"/ws/?$", "", url).rstrip("/")
+    from Backend.core import Server
+    return Server.http_base()
 
 
 class Group:
@@ -226,9 +222,10 @@ class Group:
         import requests
         base = server_base()
         if not base:
-            raise RuntimeError("Set your JARVIS Server address first (Settings > Phone link > Server address) - live location travels through it.")
+            raise RuntimeError("Set your JARVIS Server URL first (JARVIS_SERVER_URL in .env, or Settings > Phone & server) - live location travels through it.")
         h = {"Content-Type": "application/json"}
-        tok = Config.get("LinkRelayToken", "")
+        from Backend.core import Server
+        tok = Server.relay_token()
         if tok:
             h["X-Jarvis-Token"] = tok
         r = requests.request(method, base + path, data=json.dumps(body) if body is not None else None, headers=h, timeout=10)

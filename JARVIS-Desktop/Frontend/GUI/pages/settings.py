@@ -612,12 +612,20 @@ class SettingsPage(QWidget):
 
     def _build_server_card(self):
         c = self._card("link_server", "JARVIS Server", "server")
-        self._add(c, self._text("LinkRelayURL", "Server address", "Your JARVIS Server: ws://<pc>:8787/ws at home, wss://your.domain/ws when it is hosted. "
-                                "Found by itself on the same Wi-Fi. The phone gets it from this PC over the encrypted link.", ph="(found automatically)", width=300), divider=False)
+        from Backend.core import Server as _Srv
+        surl = self._text("ServerURL", "Server URL", "The one address Jarvis uses for your JARVIS Server, like an API: http://localhost:8787 (this PC), "
+                          "http://192.168.1.50:8787 (another PC on your network) or https://jarvis.example.com (hosted). The phone gets it from this PC.",
+                          ph="http://localhost:8787", width=300)
+        if _Srv.locked():
+            e = self.f["ServerURL"][0]; e.blockSignals(True); e.setText(_Srv.raw()); e.blockSignals(False); e.setReadOnly(True)
+            e.setToolTip("Set by JARVIS_SERVER_URL in the .env next to main.py (development). Remove it there to edit it here.")
+        elif not Config.get("ServerURL", "") and Config.get("LinkRelayURL", ""):
+            e = self.f["ServerURL"][0]; e.blockSignals(True); e.setText(_Srv.http_base(Config.get("LinkRelayURL", ""))); e.blockSignals(False)
+        self._add(c, surl, divider=False)
         self._add(c, self._text("LinkRelayToken", "Relay token", "Only if the server asks for one (admin panel › Server settings). Passed to the phone.", True))
         self._add(c, self._text("CrashReportToken", "Report token", "Only if the server asks for one for reports and check-ins. Passed to the phone.", True))
-        self._add(c, self._switch("UseServerPublicUrl", "Use the server's public address", "When the server knows its internet address (wss://…), switch to it "
-                                  "so the phone link and reports work at home and away.", True))
+        self._add(c, self._switch("UseServerPublicUrl", "Follow the server's public address", "Off: Jarvis uses exactly the URL above. On: when the "
+                                  "server announces a public address (admin panel > Network & hosting), switch to it.", False))
         tw = QWidget(); tl = QVBoxLayout(tw); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(6)
         br = QHBoxLayout()
         tb = QPushButton("Test server"); tb.setProperty("kind", "primary"); tb.setCursor(Qt.PointingHandCursor)
@@ -634,7 +642,7 @@ class SettingsPage(QWidget):
         self.serverTested.connect(self._show_server_test)
 
     def _test_server(self):
-        url = self._val("LinkRelayURL") if "LinkRelayURL" in self.f else ""
+        url = self._val("ServerURL") if "ServerURL" in self.f else ""
         self.server_spin.start() if hasattr(self.server_spin, "start") else None
         self.server_result.setText("Testing…")
 
@@ -913,6 +921,11 @@ class SettingsPage(QWidget):
                     data[k] = LLM.clean_secret(data[k]) if k.endswith(("Key", "KEY")) or k.endswith("Model") or k == "ModelName" else data[k]
             if data.get("WakeWords") and not [w for w in data["WakeWords"].split(",") if w.strip()]:
                 data["WakeWords"] = "jarvis,null"
+            from Backend.core import Server as _Srv
+            if _Srv.locked():
+                data.pop("ServerURL", None)                  # comes from the development .env: never copied into the settings
+            elif data.get("ServerURL"):
+                data["ServerURL"] = _Srv.http_base(data["ServerURL"]) or data["ServerURL"]
             before = dict(Config.load())
             Config.save(data)
             try:
@@ -929,6 +942,9 @@ class SettingsPage(QWidget):
                     brain.reset()
                 if link.manager() is not None:
                     link.manager().refresh_relays()
+                    link.manager().push_cfg()                    # the phone follows the new server URL
+                from Backend.core import ServerSync
+                ServerSync.sync_now()
             except Exception:
                 log.debug("applying brain/link settings failed", exc_info=True)
             theme.apply(data.get("ThemeMode", "System"), data.get("Accent", "Blue"), data.get("FontSize", "Medium"))

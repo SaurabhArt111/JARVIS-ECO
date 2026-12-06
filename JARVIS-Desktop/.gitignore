@@ -24,6 +24,7 @@ xref-*.html
 .env-1
 .env.*
 !.env.example
+!.env.development
 
 # Editor and operating system files
 .vscode/

@@ -97,11 +97,7 @@ object LocationGroups {
         else "https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(label, "UTF-8") + "%%20%.6f,%.6f".format(java.util.Locale.ROOT, lat, lon)
 
     /** http(s)://host:port from the Link server address (ws(s)://host:port/ws). */
-    fun serverBase(linkUrl: String): String {
-        val u = linkUrl.trim()
-        if (u.isEmpty()) return ""
-        return u.replaceFirst(Regex("^ws"), "http").replace(Regex("/ws/?$"), "").trimEnd('/')
-    }
+    fun serverBase(linkUrl: String): String = com.jarvis.core.net.ServerUrl.httpBase(linkUrl)   // any spelling: host:port, http(s)://, ws(s)://…/ws
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 }

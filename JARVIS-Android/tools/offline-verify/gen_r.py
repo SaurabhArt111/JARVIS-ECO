@@ -54,5 +54,6 @@ lines.append("}")
 open(os.path.join(out, *pkg.split("."), "R.java"), "w").write("\n".join(lines))
 open(os.path.join(out, *pkg.split("."), "BuildConfig.java"), "w").write(
     f'package {pkg};\npublic final class BuildConfig {{\n  public static final boolean DEBUG = true;\n  public static final String APPLICATION_ID = "{pkg}";\n'
-    f'  public static final String BUILD_TYPE = "debug";\n  public static final int VERSION_CODE = 1;\n  public static final String VERSION_NAME = "{vname}";\n}}\n')
+    f'  public static final String BUILD_TYPE = "debug";\n  public static final int VERSION_CODE = 1;\n  public static final String VERSION_NAME = "{vname}";\n'
+    f'  public static final String JARVIS_SERVER_URL = "";\n  public static final String JARVIS_REPORT_TOKEN = "";\n}}\n')
 print("R stub:", sum(len(v) for v in ids.values()), "resources")

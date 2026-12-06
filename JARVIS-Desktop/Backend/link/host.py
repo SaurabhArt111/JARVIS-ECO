@@ -8,7 +8,7 @@ import shutil
 import time
 from pathlib import Path
 
-from PyQt5.QtCore import QObject, pyqtSignal
+from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from Backend.core import Config
 from Backend.core.Config import log
@@ -61,6 +61,11 @@ class DesktopHost(QObject):
             log.debug("setting the clipboard failed", exc_info=True)
 
     def _watch_clipboard(self):
+        """v5.8.2 - THE desktop crash (0xC0000005 in python313.dll+0x89b14, every dump since 5.5):
+        this used to connect QClipboard.dataChanged to a nested closure. On Python 3.13 + PyQt5 that closure was freed while Qt still
+        called it, so the next time anything was copied the interpreter ran a dead function (COPY_FREE_VARS on a NULL closure) and the
+        process died - "after a while", in safe mode too. Decoding the bytecode in the three minidumps pointed at exactly this function.
+        Now the slot is a decorated method of this QObject (Qt calls it directly, no Python proxy) and the clipboard wrapper is kept."""
         try:
             from PyQt5.QtWidgets import QApplication
             cb = QApplication.clipboard()
@@ -68,18 +73,20 @@ class DesktopHost(QObject):
             return
         if cb is None:
             return
+        self._cb = cb
+        cb.dataChanged.connect(self._on_clipboard_changed)
 
-        def changed():
+    @pyqtSlot()
+    def _on_clipboard_changed(self):
+        try:
             if not Config.flag("LinkClipboardSync", True) or self.manager is None:
                 return
-            try:
-                text = cb.text()
-            except Exception:
-                return
+            text = self._cb.text()
             if text and text != self._last_remote_clip and text != self._last_sent_clip and len(text) <= 100_000:
                 self._last_sent_clip = text
                 self.manager.send_clipboard(text)
-        cb.dataChanged.connect(changed)
+        except Exception:
+            log.debug("clipboard sync failed", exc_info=True)
 
     # ------------------------------------------------------------------ contacts, notifications, files
     def on_contact(self, c, peer):

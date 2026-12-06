@@ -33,7 +33,7 @@ class AppLog(context: Context, private val debug: Boolean = false) : JarvisLog {
         write('E', tag, msg, t)
         // v1.1: errors go to the JARVIS Server too (once per kind per run, at most 20 per run), not only crashes.
         val key = tag + "|" + msg.take(60) + "|" + (t?.javaClass?.name ?: "")
-        if (reported.size < 20 && reported.add(key)) {
+        if (tag != "Crash" && reported.size < 20 && reported.add(key)) {           // a crash is queued once, by CrashHandler, as kind "crash"
             val stack = t?.let { e -> (listOf(e.javaClass.name) + e.stackTrace.take(25).map { "    at $it" }).joinToString("\n") }.orEmpty()
             CrashReporter.queue(appCtx, "error", "$tag: ${LogRedactor.redact(msg).take(150)}", stack, LogRedactor.redact(readTail(8 * 1024), 8_000))
         }

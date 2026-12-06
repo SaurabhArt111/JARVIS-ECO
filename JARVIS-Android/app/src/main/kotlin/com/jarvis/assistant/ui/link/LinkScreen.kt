@@ -293,7 +293,9 @@ class LinkScreen : SettingsPage() {
         })
         c.group(s(R.string.link_relay)) {
             flag(s(R.string.server_use_pc), s(R.string.server_use_pc_sub), com.jarvis.assistant.data.ServerSync.USE_PC_SERVER, true)
-            textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, "wss://relay.example.com/ws", s(R.string.link_relay_sub), { relayError(it) }) { app.link.kickNow(); host.rebuild() }
+            textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, com.jarvis.assistant.BuildConfig.JARVIS_SERVER_URL.ifBlank { "https://jarvis.example.com" }, s(R.string.link_relay_sub), { relayError(it) }) {
+                app.link.kickNow(); com.jarvis.assistant.data.ServerSync.syncNow(); host.rebuild()
+            }
             secretRow(s(R.string.link_relay_token), Keys.LINK_RELAY_TOKEN, "RELAY_TOKEN") { app.link.kickNow() }
             secretRow(s(R.string.server_report_token), "CrashReportToken", "REPORT_TOKEN") { com.jarvis.assistant.data.ServerSync.syncNow() }
         }
@@ -311,8 +313,7 @@ class LinkScreen : SettingsPage() {
                         if (note.isEmpty()) return@button
                         com.jarvis.assistant.data.CrashReporter.queue(activity, "issue", note.lines().first().take(120), logs = com.jarvis.core.util.LogRedactor.redact(app.appLog.readTail(16 * 1024), 16_000), note = note)
                         viewScope.launch {
-                            val tok = settings.get("CrashReportToken").ifBlank { settings.get(Keys.LINK_RELAY_TOKEN) }.trim()
-                            val n = withContext(Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, settings.get(Keys.LINK_RELAY_URL), tok, true) }
+                            val n = withContext(Dispatchers.IO) { com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, app.serverUrl(), app.reportToken(), true) }
                             Dialogs.message(activity, ui, s(R.string.crash_report_problem), if (n > 0) s(R.string.crash_sent) else s(R.string.crash_queued))
                         }
                     })
@@ -344,8 +345,7 @@ class LinkScreen : SettingsPage() {
     private fun relayError(v: String): String? {
         val t = v.trim()
         if (t.isEmpty()) return null
-        if (!((t.startsWith("wss://") || t.startsWith("ws://")) && t.length > 8)) return s(R.string.link_url_bad)
-        return com.jarvis.assistant.data.ServerSync.problemWith(t)          // ws:// to an internet address can't work (plain HTTP is LAN-only)
+        return com.jarvis.assistant.data.ServerSync.problemWith(t)          // any spelling; plain http/ws only for addresses on your own network
     }
 
     private fun presenceLine(st: LinkStatus): String {

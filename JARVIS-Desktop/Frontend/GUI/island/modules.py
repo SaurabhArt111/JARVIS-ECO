@@ -18,7 +18,7 @@ import os
 import time
 from pathlib import Path
 
-from PyQt5.QtCore import QFileInfo, QMimeData, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
+from PyQt5.QtCore import QFileInfo, QMimeData, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QColor, QDrag, QPainter, QPen
 from PyQt5.QtWidgets import (QApplication, QFileIconProvider, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget, QVBoxLayout,
                              QWidget)
@@ -867,7 +867,8 @@ class ActivityWatcher(QObject):
         self._t = QTimer(self); self._t.timeout.connect(self._poll); self._t.start(4000)
         self._focus_t = QTimer(self); self._focus_t.timeout.connect(self._focus); self._focus_t.start(1000)
         try:
-            QApplication.clipboard().dataChanged.connect(self._clip)
+            self._cb = QApplication.clipboard()                 # keep the wrapper; the slot is a decorated method (see Backend/link/host.py)
+            self._cb.dataChanged.connect(self._clip)
         except Exception:
             pass
         self._shot_dir = self._screenshots_dir()
@@ -957,6 +958,7 @@ class ActivityWatcher(QObject):
                                 "value": "", "color": RED, "sticky": True})
 
     # ---- clipboard
+    @pyqtSlot()
     def _clip(self):
         try:
             md = QApplication.clipboard().mimeData()

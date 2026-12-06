@@ -1,6 +1,6 @@
 {
   "name": "jarvis-server",
-  "version": "3.0.0",
+  "version": "3.0.2",
   "description": "JARVIS-Server: JARVIS Link relay (end-to-end encrypted), crash/issue reports, device fleet with remote commands, encrypted live-location groups and a multi-user super-admin panel. Runs on a home PC (LAN) or a hosted server.",
   "main": "src/server.js",
   "bin": { "jarvis-server": "src/supervisor.js" },

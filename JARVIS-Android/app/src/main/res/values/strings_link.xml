@@ -80,8 +80,8 @@
     <string name="link_enabled_sub">Runs quietly with a small notification while a PC is paired.</string>
     <string name="link_direct">Direct connection on this network</string>
     <string name="link_direct_sub">Talk to the PC straight over Wi-Fi (fast, works without internet). Off = always use the relay (for testing).</string>
-    <string name="link_relay">Relay address</string>
-    <string name="link_relay_sub">Your JARVIS Server, e.g. wss://relay.example.com/ws. Used only when the PC isn\'t on this network.</string>
+    <string name="link_relay">Server URL</string>
+    <string name="link_relay_sub">Your JARVIS Server, used like an API: https://jarvis.example.com, or http://192.168.1.50:8787 for a server on your Wi-Fi. Filled in by your PC; empty = the app\'s built-in address.</string>
     <string name="link_relay_found">Found on this network: %1$s</string>
     <string name="link_relay_token">Relay token</string>
     <string name="link_manual">PC address (optional)</string>
@@ -96,7 +96,7 @@
     <string name="link_accept_files">Accept files from the PC</string>
     <string name="link_accept_files_sub">Saved in Downloads/JARVIS.</string>
     <string name="link_device_name">This phone\'s name</string>
-    <string name="link_url_bad">Use a ws:// (local network) or wss:// address ending in /ws.</string>
+    <string name="link_url_bad">Use an address like https://jarvis.example.com or http://192.168.1.50:8787.</string>
 
     <!-- brain -->
     <string name="brain_title">Brain</string>

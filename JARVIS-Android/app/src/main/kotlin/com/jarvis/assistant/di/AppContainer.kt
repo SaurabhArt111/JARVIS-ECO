@@ -163,10 +163,24 @@ class AppContainer(val app: Application) {
         )
     }
 
+    /**
+     * THE server URL (v1.3), any spelling: Settings › PC link › Server (also filled in by the PC over the encrypted link), else the build's
+     * JARVIS_SERVER_URL from JARVIS-Android/.env. "localhost" means the phone itself, so it is used only on the emulator (as 10.0.2.2).
+     */
+    fun serverUrl(): String {
+        val set = settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_URL).trim().ifBlank { com.jarvis.assistant.BuildConfig.JARVIS_SERVER_URL.trim() }
+        if (!com.jarvis.core.net.ServerUrl.isLoopback(set)) return set
+        val emulator = android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.HARDWARE.contains("ranchu") || android.os.Build.PRODUCT.contains("sdk")
+        return if (emulator) com.jarvis.core.net.ServerUrl.forEmulator(set) else ""
+    }
+
+    fun reportToken(): String = settings.get("CrashReportToken").ifBlank { com.jarvis.assistant.BuildConfig.JARVIS_REPORT_TOKEN }
+        .ifBlank { settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_TOKEN) }.trim()
+
     fun linkConfig() = com.jarvis.core.link.LinkConfig(
         enabled = settings.flag(com.jarvis.core.settings.Keys.LINK_ENABLED, true),
         direct = settings.flag(com.jarvis.core.settings.Keys.LINK_DIRECT, true),
-        relayUrl = settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_URL).trim(),
+        relayUrl = com.jarvis.core.net.ServerUrl.wsUrl(serverUrl()),
         relayToken = settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_TOKEN).trim(),
         manualAddress = settings.get(com.jarvis.core.settings.Keys.LINK_MANUAL_ADDRESS).trim(),
         autoAcceptFiles = settings.flag(com.jarvis.core.settings.Keys.LINK_ACCEPT_FILES, true),
