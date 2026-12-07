@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bhandoor protocol: PIN rules, the pause after wrong PINs, persistence, and lock / unlock / pushed state over the real Link."""
+"""Barndoor protocol: PIN rules, the pause after wrong PINs, persistence, and lock / unlock / pushed state over the real Link."""
 import asyncio
 import sys
 import time

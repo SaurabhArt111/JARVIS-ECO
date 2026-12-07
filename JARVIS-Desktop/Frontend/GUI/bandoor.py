@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""The Bhandoor protocol screen (v5.8 redesign): one frameless, always-on-top cover on EVERY display while the PC is sealed.
+"""The Barndoor protocol screen (v5.8 redesign): one frameless, always-on-top cover on EVERY display while the PC is sealed.
 
 What it looks like
-  * every display: a large clock and date, the animated JARVIS shield, "BHANDOOR PROTOCOL", who sealed it and for how long, and which display
+  * every display: a large clock and date, the animated JARVIS shield, "BARNDOOR PROTOCOL", who sealed it and for how long, and which display
     this is ("Display 2 of 3");
   * the PIN panel opens on the display you click or type on (Ctrl+Shift+Alt+D opens it under the mouse): PIN dots, an on-screen keypad,
     tries left, a live countdown after too many wrong PINs and a shake on a wrong PIN.
@@ -72,7 +72,7 @@ class _PinPanel(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(30, 26, 30, 22)
         v.setSpacing(10)
-        title = QLabel("Enter the Bhandoor PIN")
+        title = QLabel("Enter the Barndoor PIN")
         title.setFont(QFont("Segoe UI", 15, QFont.DemiBold))
         title.setAlignment(Qt.AlignCenter)
         self.dots = QLabel("")
@@ -171,8 +171,167 @@ class _PinPanel(QWidget):
         a.start(QPropertyAnimation.DeleteWhenStopped)
 
 
+
+# ================================================================================================ background (v5.9.1)
+# Drawn from the "Bhandoor Protocol - Ambient Background V3" scene: a 1585 x 992 canvas scaled to cover the display (like
+# preserveAspectRatio="xMidYMid slice"), a large disc (r = 750) centred at (790, 842) whose top edge is the glowing rim. Qt has no SVG
+# filters, so each blurred glow is painted on its own layer and softened by scaling it down and up again (close to a gaussian blur).
+# Everything but the breathing crown is painted once per display size and cached.
+_SCENE_W, _SCENE_H = 1585.0, 992.0
+_DISC_C, _DISC_R = (790.0, 842.0), 750.0
+_scene_cache = {}
+
+
+def _stops(g, stops):
+    for off, col, a in stops:
+        c = QColor(col)
+        c.setAlphaF(a)
+        g.setColorAt(off, c)
+    return g
+
+
+def _rim_path():
+    from PyQt5.QtGui import QPainterPath as _PP
+    cx, cy = _DISC_C
+    path = _PP()
+    rect = QRectF(cx - _DISC_R, cy - _DISC_R, 2 * _DISC_R, 2 * _DISC_R)
+    path.arcMoveTo(rect, 180)
+    path.arcTo(rect, 180, -180)
+    return path
+
+
+def _glow_fade():
+    return _stops(QLinearGradient(200, 0, 1380, 0), [(0, "#00c8e0", 0), (.22, "#00c8e0", .35), (.40, "#00d8ee", .80), (.50, "#00e8f8", 1),
+                                                    (.60, "#00d8ee", .80), (.78, "#00c8e0", .32), (1, "#00c8e0", 0)])
+
+
+def _rim_fade():
+    return _stops(QLinearGradient(120, 0, 1460, 0), [(0, "#0a8fa3", 0), (.08, "#0fa6bb", .18), (.25, "#16c9dc", .55), (.40, "#10e0f0", .88),
+                                                    (.50, "#14f2ff", 1), (.60, "#10e0f0", .88), (.75, "#16c9dc", .50), (.92, "#0fa6bb", .14),
+                                                    (1, "#0a8fa3", 0)])
+
+
+def _peak_fade():
+    return _stops(QLinearGradient(560, 0, 1020, 0), [(0, "#2af5ff", 0), (.30, "#2af5ff", .55), (.50, "#9bfdff", 1), (.70, "#2af5ff", .55),
+                                                    (1, "#2af5ff", 0)])
+
+
+def _soften(img, sd_px: float):
+    """Approximate a gaussian blur of sd_px pixels: scale down, then back up with smooth filtering (twice, to hide the steps)."""
+    from PyQt5.QtGui import QImage
+    if sd_px < 1.2:
+        return img
+    w, h = img.width(), img.height()
+    f = max(1.0, sd_px / 1.6)
+    a = img.scaled(max(1, int(w / f)), max(1, int(h / f)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    b = a.scaled(max(1, a.width() // 2), max(1, a.height() // 2), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    a = b.scaled(a.width(), a.height(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    out = a.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    return out.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+
+
+def _scene(w: int, h: int):
+    """(base, crown) images for a w x h display; crown = the bright hot-spot at the top of the arc (drawn with a breathing opacity)."""
+    key = (w, h)
+    if key in _scene_cache:
+        return _scene_cache[key]
+    from PyQt5.QtGui import QBrush, QImage, QTransform
+    k = max(w / _SCENE_W, h / _SCENE_H)
+    ox, oy = (w - _SCENE_W * k) / 2, (h - _SCENE_H * k) / 2
+    cx, cy = _DISC_C
+    disc = QPainterPath()
+    disc.addEllipse(QPointF(cx, cy), _DISC_R, _DISC_R)
+    rim = _rim_path()
+
+    def layer():
+        im = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+        im.fill(Qt.transparent)
+        q = QPainter(im)
+        q.setRenderHint(QPainter.Antialiasing)
+        q.translate(ox, oy)
+        q.scale(k, k)
+        return im, q
+
+    def stroke(q, grad, width, opacity):
+        pen = QPen(QBrush(grad), width)
+        pen.setCapStyle(Qt.RoundCap)
+        q.setOpacity(opacity)
+        q.setPen(pen)
+        q.setBrush(Qt.NoBrush)
+        q.drawPath(rim)
+        q.setOpacity(1.0)
+
+    base, p = layer()
+    # 1. backdrop
+    p.fillRect(QRectF(-ox / k, -oy / k, w / k, h / k), _stops(QLinearGradient(0, 0, _SCENE_W, _SCENE_H * 0.15),
+                                                          [(0, "#01111f", 1), (.5, "#000e1e", 1), (1, "#000a1a", 1)]))
+    # 2. disc body + darker right side + the soft light under the rim
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(_stops(QRadialGradient(790, 800, 780), [(0, "#002944", 1), (.30, "#00233d", 1), (.58, "#001d34", 1), (.82, "#001629", 1),
+                                                              (1, "#00101f", 1)])))
+    p.drawPath(disc)
+    p.setBrush(QBrush(_stops(QLinearGradient(0, 0, _SCENE_W, 0), [(0, "#000616", 0), (.55, "#000616", 0), (1, "#000616", .30)])))
+    p.drawPath(disc)
+    under = QBrush(_stops(QRadialGradient(790, 92, 620), [(0, "#0a8fa8", .30), (.25, "#067a96", .16), (.6, "#044a68", .05), (1, "#003050", 0)]))
+    under.setTransform(QTransform().translate(790, 92).scale(1, .62).translate(-790, -92))
+    p.setBrush(under)
+    p.drawPath(disc)
+    p.end()
+
+    def blurred(width, opacity, sd, clip=False):
+        im, q = layer()
+        if clip:
+            q.setClipPath(disc)
+        stroke(q, _glow_fade(), width, 1.0)
+        q.end()
+        im = _soften(im, sd * k)
+        pp = QPainter(base)
+        pp.setOpacity(opacity)
+        pp.drawImage(0, 0, im)
+        pp.end()
+
+    # 3. outer glow (short), 4. inner glow bleeding down into the disc
+    blurred(10, .55, 6)
+    blurred(14, .16, 16)
+    blurred(110, .34, 42, clip=True)
+    blurred(64, .42, 16, clip=True)
+    blurred(22, .62, 6, clip=True)
+    # 5. the crisp rim line
+    p = QPainter(base)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.translate(ox, oy)
+    p.scale(k, k)
+    stroke(p, _rim_fade(), 1.5, 1.0)
+    # 6. vignette
+    vig = QBrush(_stops(QRadialGradient(792, 520, 1000), [(.45, "#00040c", 0), (.80, "#00040c", .28), (1, "#00030a", .62)]))
+    vig.setTransform(QTransform().translate(792, 520).scale(1, .78).translate(-792, -520))
+    p.setPen(Qt.NoPen)
+    p.setBrush(vig)
+    p.drawRect(QRectF(-ox / k - 2, -oy / k - 2, w / k + 4, h / k + 4))
+    p.end()
+    # crown (animated separately): blurred 5 px stroke at .7 + a 2.4 px core
+    crown, q = layer()
+    stroke(q, _peak_fade(), 5, 1.0)
+    q.end()
+    crown = _soften(crown, 3 * k)
+    top, q = layer()
+    stroke(q, _peak_fade(), 2.4, 1.0)
+    q.end()
+    final, q = layer()
+    q.resetTransform()
+    q.setOpacity(.7)
+    q.drawImage(0, 0, crown)
+    q.setOpacity(1.0)
+    q.drawImage(0, 0, top)
+    q.end()
+    if len(_scene_cache) > 6:
+        _scene_cache.clear()
+    _scene_cache[key] = (base, final, QRectF(ox + 540 * k, oy + 40 * k, 500 * k, 140 * k))
+    return _scene_cache[key]
+
+
 class _Screen(QWidget):
-    """One display's cover (v5.9 design): a quiet horizon glow at the top, the clock top-right, BHANDOOR PROTOCOL bottom-left, and an Options
+    """One display's cover (v5.9 design): a quiet horizon glow at the top, the clock top-right, BARNDOOR PROTOCOL bottom-left, and an Options
     button bottom-right. The middle stays empty. Nothing opens by "any key" any more: Options > Unlock with PIN (or Enter) shows the PIN pad."""
     wantsPin = pyqtSignal(object)
     wantsMenu = pyqtSignal(object, QPoint)
@@ -201,10 +360,14 @@ class _Screen(QWidget):
     def pill_rect(self) -> QRectF:
         w, h = self.width(), self.height()
         pw, ph = 300, 52
-        return QRectF(w - pw - max(40, w * 0.035), h - ph - max(40, h * 0.07), pw, ph)
+        mid = getattr(self, "_text_mid", 0) or (h - max(48, h * 0.085) - 30)
+        return QRectF(w - pw - max(40, w * 0.035), mid - ph / 2, pw, ph)
 
-    def emblem_rect(self) -> QRect:          # the animated part: the horizon glow (kept for the 30 fps repaint)
-        return QRect(0, 0, self.width(), int(self.height() * 0.42))
+    def emblem_rect(self) -> QRect:          # the animated part: the crown of the arc (kept for the repaint timer)
+        try:
+            return _scene(self.width(), self.height())[2].toRect().adjusted(-8, -8, 8, 8)
+        except Exception:
+            return QRect(0, 0, self.width(), int(self.height() * 0.3))
 
     # ---- input
     def mousePressEvent(self, e):
@@ -253,58 +416,52 @@ class _Screen(QWidget):
         w, h = self.width(), self.height()
         t = time.time() - self.t0
         st = Bandoor.state()
-        bg = QLinearGradient(0, 0, 0, h)
-        bg.setColorAt(0, QColor("#04111F")); bg.setColorAt(0.55, QColor("#020B16")); bg.setColorAt(1, QColor("#01050C"))
-        p.fillRect(self.rect(), bg)
-        # horizon: a huge circle whose top edge glows, breathing slowly
-        breathe = 0.82 + 0.18 * math.sin(t * 0.9)
-        R = w * 0.62
-        cx, top = w / 2, h * 0.095
-        halo = QRadialGradient(cx, top + R, R * 1.12)
-        halo.setColorAt(0.86, QColor(0, 0, 0, 0)); halo.setColorAt(0.895, QColor(34, 211, 238, int(26 * breathe)))
-        halo.setColorAt(0.905, QColor(0, 0, 0, 0))
-        p.fillRect(self.rect(), halo)
-        inner = QRadialGradient(cx, top + R * 0.5, R * 0.9)
-        inner.setColorAt(0, QColor(8, 60, 92, 70)); inner.setColorAt(1, QColor(0, 0, 0, 0))
-        p.fillRect(self.rect(), inner)
-        seg = 4                                          # degrees per piece: bright at the top, fading out towards the sides
-        for width, alpha in ((10, 18), (5, 40), (2.2, 150), (1.2, 255)):
-            for a0 in range(28, 152, seg):
-                fall = max(0.0, math.cos(math.radians((a0 + seg / 2 - 90) * 1.45))) ** 1.6
-                pen = QPen(QColor(110, 232, 250, int(alpha * breathe * fall)), width)
-                pen.setCapStyle(Qt.FlatCap)
-                p.setPen(pen)
-                p.drawArc(QRectF(cx - R, top, R * 2, R * 2), int(a0 * 16), int(seg * 16))
+        base, crown, _ = _scene(w, h)
+        p.drawImage(0, 0, base)
+        p.setOpacity(0.88 + 0.12 * (0.5 + 0.5 * math.sin(t * 2 * math.pi / 6.0)))   # the crown breathes (6 s), like the design
+        p.drawImage(0, 0, crown)
+        p.setOpacity(1.0)
         # top-right: clock, date, accent bar
         m = max(40, w * 0.035)
-        p.setPen(QColor("#EAF6FF"))
-        fc = QFont("Segoe UI Light", max(30, int(h * 0.062)))
+        fc = QFont("Segoe UI Light")
+        fc.setPixelSize(max(48, int(h * 0.085)))
         p.setFont(fc)
-        clock_r = QRectF(w - m - 520, m * 0.75, 500, h * 0.09)
+        ch = p.fontMetrics().height()
+        clock_r = QRectF(w - m - 620, m * 0.7, 600, ch)
+        p.setPen(QColor("#EAF6FF"))
         p.drawText(clock_r, Qt.AlignRight | Qt.AlignVCenter, time.strftime("%H:%M"))
-        fd = QFont("Segoe UI", max(9, int(h * 0.012)))
-        fd.setLetterSpacing(QFont.AbsoluteSpacing, 4)
+        fd = QFont("Segoe UI")
+        fd.setPixelSize(max(12, int(h * 0.0165)))
+        fd.setLetterSpacing(QFont.AbsoluteSpacing, max(3, h * 0.0035))
         p.setFont(fd)
+        dh = p.fontMetrics().height()
+        date_r = QRectF(w - m - 620, clock_r.bottom() - ch * 0.08, 600, dh)
         p.setPen(QColor(170, 196, 214))
-        p.drawText(QRectF(w - m - 520, clock_r.bottom() + 2, 500, 24), Qt.AlignRight | Qt.AlignVCenter, time.strftime("%a, %d %B").upper())
+        p.drawText(date_r, Qt.AlignRight | Qt.AlignVCenter, time.strftime("%a, %d %B").upper())
         p.setPen(Qt.NoPen); p.setBrush(QColor(34, 211, 238))
-        p.drawRoundedRect(QRectF(w - m + 8, clock_r.top() + 6, 3, clock_r.height() + 22), 1.5, 1.5)
-        # bottom-left: title + who / since
-        by = h - max(40, h * 0.07) - 52
-        p.setBrush(QColor(34, 211, 238))
-        p.drawRoundedRect(QRectF(m, by, 3, 58), 1.5, 1.5)
-        ft = QFont("Segoe UI Semilight", max(14, int(h * 0.024)))
-        ft.setLetterSpacing(QFont.AbsoluteSpacing, 7)
+        p.drawRoundedRect(QRectF(w - m + 14, clock_r.top() + ch * 0.12, 3, date_r.bottom() - clock_r.top() - ch * 0.12), 1.5, 1.5)
+        # bottom-left: title, then who / since on its own line (measured, so they never overlap)
+        ft = QFont("Segoe UI Semilight")
+        ft.setPixelSize(max(20, int(h * 0.03)))
+        ft.setLetterSpacing(QFont.AbsoluteSpacing, max(5, h * 0.0065))
+        fs = QFont("Segoe UI")
+        fs.setPixelSize(max(13, int(h * 0.0165)))
+        from PyQt5.QtGui import QFontMetricsF
+        th, sh = QFontMetricsF(ft).height(), QFontMetricsF(fs).height()
+        block = th + 6 + sh
+        by = h - max(48, h * 0.085) - block
+        p.drawRoundedRect(QRectF(m, by + 2, 3, block - 4), 1.5, 1.5)
         p.setFont(ft); p.setPen(QColor("#F2FAFF"))
-        p.drawText(QRectF(m + 22, by - 4, w * 0.6, 34), Qt.AlignLeft | Qt.AlignVCenter, "BHANDOOR PROTOCOL")
+        p.drawText(QRectF(m + 22, by, w * 0.6, th), Qt.AlignLeft | Qt.AlignVCenter, "BARNDOOR PROTOCOL")
         since = time.strftime("%H:%M", time.localtime(st["since"] / 1000)) if st["since"] else ""
-        line = "Bhandoor mode on" + (f"  ·  by {st['by']}" if st.get("by") else "") + (f"  ·  since {since}" if since else "") + \
+        line = "Barndoor mode on" + (f"  ·  by {st['by']}" if st.get("by") else "") + (f"  ·  since {since}" if since else "") + \
                (f"  ·  {_fmt_for(st['since'])}" if st["since"] else "")
         if st.get("wait"):
             line = f"Too many wrong PINs  ·  try again in {st['wait']} s"
-        p.setFont(QFont("Segoe UI", max(10, int(h * 0.0125))))
-        p.setPen(QColor(120, 150, 172) if not st.get("wait") else QColor("#FF7A8C"))
-        p.drawText(QRectF(m + 22, by + 34, w * 0.6, 26), Qt.AlignLeft | Qt.AlignVCenter, line)
+        p.setFont(fs)
+        p.setPen(QColor(122, 150, 170) if not st.get("wait") else QColor("#FF7A8C"))
+        p.drawText(QRectF(m + 22, by + th + 6, w * 0.6, sh), Qt.AlignLeft | Qt.AlignVCenter, line)
+        self._text_mid = by + block / 2
         if self.total > 1:
             p.setPen(QColor(90, 118, 140))
             p.setFont(QFont("Segoe UI", 9))
@@ -331,7 +488,7 @@ class _Screen(QWidget):
             _draw_gear(p, gear_c, 8.5, QColor(220, 240, 250))
             p.setPen(QColor(220, 240, 250))
             p.setFont(QFont("Segoe UI", 10))
-            p.drawText(QRectF(gear_c.x() + 16, r.top(), r.right() - gear_c.x() - 30, r.height()), Qt.AlignLeft | Qt.AlignVCenter, "Bhandoor options")
+            p.drawText(QRectF(gear_c.x() + 16, r.top(), r.right() - gear_c.x() - 30, r.height()), Qt.AlignLeft | Qt.AlignVCenter, "Barndoor options")
         p.end()
 
 
@@ -394,7 +551,7 @@ class BandoorLock(QWidget):
         self.panel.open_on(screen_widget)
 
     def _open_menu(self, screen_widget, at: QPoint):
-        """Bhandoor options: unlock with the PIN first; also turn the displays off or show which display this is."""
+        """Barndoor options: unlock with the PIN first; also turn the displays off or show which display this is."""
         m = QMenu(screen_widget)
         m.setStyleSheet("QMenu{background:#0B1A2A;color:#EAF6FF;border:1px solid #1F4A63;border-radius:10px;padding:6px}"
                         "QMenu::item{padding:9px 26px 9px 18px;border-radius:6px}QMenu::item:selected{background:#123B55}"
@@ -405,7 +562,7 @@ class BandoorLock(QWidget):
         m.addSeparator()
         a_off = m.addAction("Turn the displays off")
         a_which = m.addAction("Which display is this?")
-        info = m.addAction(f"Bhandoor mode on · {st.get('wrong', 0)} wrong PIN(s)")
+        info = m.addAction(f"Barndoor mode on · {st.get('wrong', 0)} wrong PIN(s)")
         info.setEnabled(False)
         m.adjustSize()
         pos = screen_widget.mapToGlobal(at) - QPoint(m.sizeHint().width(), m.sizeHint().height())
@@ -439,7 +596,7 @@ class BandoorLock(QWidget):
         """Display list changed: rebuild every cover (cheap) so nothing is left uncovered or doubled."""
         if not Bandoor.locked():
             return
-        log.info("Bhandoor: displays changed - covering %d display(s) again", len(QGuiApplication.screens()))
+        log.info("Barndoor: displays changed - covering %d display(s) again", len(QGuiApplication.screens()))
         self._uncover(keep_hooks=True)
         self._cover(hooks=False)
 
@@ -466,7 +623,7 @@ class BandoorLock(QWidget):
         if hooks:
             self._block_keys(True)
         self.tick.start(); self.anim.start(); self.clock.start()
-        log.warning("Bhandoor screen up on %d display(s)", len(self.screens))
+        log.warning("Barndoor screen up on %d display(s)", len(self.screens))
 
     def _uncover(self, keep_hooks=False):
         self.tick.stop(); self.anim.stop(); self.clock.stop()
@@ -600,7 +757,7 @@ def _touchpad_gestures(enable: bool):
                         _tp_saved[v] = None
                     winreg.SetValueEx(k, v, 0, winreg.REG_DWORD, 0 if "Enabled" in v else 0xFFFF)
             _tp_saved["_on"] = True
-            log.info("Bhandoor: touchpad 3/4-finger gestures off while sealed")
+            log.info("Barndoor: touchpad 3/4-finger gestures off while sealed")
         elif _tp_saved.pop("_on", False):
             with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _TP_KEY, 0, winreg.KEY_SET_VALUE) as k:
                 for v in _TP_VALUES:
@@ -612,8 +769,16 @@ def _touchpad_gestures(enable: bool):
                             pass
                     else:
                         winreg.SetValueEx(k, v, 0, old[1], old[0])
-        # tell Explorer the touchpad settings changed (WM_SETTINGCHANGE, broadcast, non-blocking)
+        # tell Explorer the touchpad settings changed (WM_SETTINGCHANGE broadcast). v5.9.1: from a worker thread - on the GUI thread the
+        # broadcast also reaches Jarvis's own windows while ctypes has dropped the GIL, the re-entry pattern behind the 0xC0000005 crashes
         import ctypes
-        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, ctypes.c_wchar_p("PrecisionTouchPad"), 0x0002, 200, None)
+        import threading
+
+        def _tell():
+            try:
+                ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, ctypes.c_wchar_p("PrecisionTouchPad"), 0x0002 | 0x0008, 300, None)
+            except Exception:
+                pass
+        threading.Thread(target=_tell, name="tp-broadcast", daemon=True).start()
     except Exception:
         log.debug("touchpad gesture switch failed", exc_info=True)

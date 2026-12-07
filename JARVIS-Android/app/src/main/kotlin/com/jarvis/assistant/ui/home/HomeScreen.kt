@@ -108,18 +108,32 @@ class HomeScreen : Screen() {
                 if (cpu != null && ram != null) bits += s(R.string.link_pc_cpu, cpu, ram)
                 (p["playing"] as? String)?.takeIf { it.isNotBlank() }?.let { bits += s(R.string.link_pc_playing, it) }
                 if (bits.isNotEmpty()) pcCard.addView(ui.muted(bits.joinToString(" · "), 13f))
-                val flow = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
-                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>) = flow.addView(ui.button(label, Ui.Kind.GHOST, icon) {
+                // v1.4.1: an even 4 x 2 grid of quick tiles (icon + short label) instead of buttons that wrapped one per line
+                val tiles = ArrayList<android.view.View>()
+                fun tile(label: String, icon: String, go: () -> Unit) {
+                    tiles += ui.column(gap = 6) {
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
+                        background = ui.ripple(null, 16)
+                        isClickable = true; isFocusable = true; contentDescription = label
+                        addView(android.widget.FrameLayout(activity).apply {
+                            background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(pal.accent, 30), 14)
+                            addView(ui.icon(icon, 20, pal.accent), android.widget.FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), android.view.Gravity.CENTER))
+                        }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
+                        addView(ui.text(label, 11.5f, pal.text, maxLines = 2, center = true))
+                        setOnClickListener { go() }
+                    }
+                }
+                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>) = tile(label, icon) {
                     viewScope.launch { com.jarvis.assistant.link.LinkUi.received(activity, app.link.toolOnPc(tool, args).text) }
-                })
-                act(s(R.string.link_act_play), "play", "media", mapOf("action" to "toggle"))
-                act(s(R.string.link_act_vol_up), "volume-2", "system", mapOf("action" to "volume_up"))
-                act(s(R.string.link_act_lock), "lock", "system", mapOf("action" to "lock"))
-                flow.addView(ui.button(s(R.string.link_act_clip), Ui.Kind.GHOST, "clipboard") {
+                }
+                act(s(R.string.home_t_play), "play", "media", mapOf("action" to "toggle"))
+                act(s(R.string.home_t_vol), "volume-2", "system", mapOf("action" to "volume_up"))
+                act(s(R.string.home_t_lock), "lock", "system", mapOf("action" to "lock"))
+                tile(s(R.string.home_t_clip), "clipboard") {
                     activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
-                })
-                // v1.4: the things people do most, one tap from Home (no Home > Your PC > tab > feature)
-                flow.addView(ui.button(s(R.string.link_act_file), Ui.Kind.GHOST, "upload") {
+                }
+                tile(s(R.string.home_t_file), "upload") {
                     val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
                     activity.launchForResult(pick) { _, data ->
@@ -133,15 +147,22 @@ class HomeScreen : Screen() {
                         if (uris.size == 1) send.putExtra(android.content.Intent.EXTRA_STREAM, uris[0]) else send.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
                         activity.startActivity(send)
                     }
-                })
-                flow.addView(ui.button(s(R.string.win_section), Ui.Kind.GHOST, "monitor") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") })
-                flow.addView(ui.button(s(R.string.band_section), Ui.Kind.GHOST, "shield") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") })
+                }
+                tile(s(R.string.home_t_windows), "monitor") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
+                tile(s(R.string.home_t_barndoor), "shield") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
+                tile(s(R.string.home_t_map), "map-pin") { open("live_map") }
+                val grid = ui.column(gap = 2)
+                tiles.chunked(4).forEach { rowTiles ->
+                    grid.addView(ui.row(4) { rowTiles.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP, 1f)) } }, LinearLayout.LayoutParams(MATCH, WRAP))
+                }
+                val flow = grid
                 pcCard.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
             }
         }
         fillPc(app.link.status.value)
         pcCard.collectWhileAttached(app.link.status) { fillPc(it) }
         root.addView(pcCard)
+        root.addView(com.jarvis.assistant.link.Transfers.card(ui, app.link))
 
         // ---- today
         root.addView(ui.sectionHeader(s(R.string.home_today)))

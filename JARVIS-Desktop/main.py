@@ -172,7 +172,7 @@ class Runtime(QObject):
         self.island = DynamicIsland(self.engine)
         self._hk = []
         from Frontend.GUI.bandoor import BandoorLock
-        self.bandoor = BandoorLock()                  # Bhandoor protocol: full-screen seal, opened with the PIN (Ctrl+Shift+Alt+D) or from the phone
+        self.bandoor = BandoorLock()                  # Barndoor protocol: full-screen seal, opened with the PIN (Ctrl+Shift+Alt+D) or from the phone
         self._bandoorPin.connect(self.bandoor.show_pin)
         self._exitWith.connect(lambda code: QApplication.instance().exit(code))
 

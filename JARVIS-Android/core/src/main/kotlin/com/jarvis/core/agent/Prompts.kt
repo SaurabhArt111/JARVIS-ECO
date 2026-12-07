@@ -7,6 +7,10 @@ import java.util.Locale
 /** The system prompts (rewritten from Chatbot.py / Context.py for an Android phone). */
 object Prompts {
     const val CAPABILITIES = """What this assistant can really do on this Android phone — all of it is done by built-in tools, not by you:
+- Talking to the PC's Jarvis: "desktop jarvis off mic", "PC Jarvis lock", "tell my PC to remind me at 6" all run on the PC (mic on/off,
+  reminders, timers, windows, anything the PC can do). New skills: the PC's Jarvis can write a small new skill for something nothing built in can
+  do ("make a skill on my PC that ..."); the user approves it on the PC before it ever runs.
+- Live location map: PC link > Live location > Open the live map (or the Live map tile on Home) shows everyone in the group and the PC.
 - Notes: save, read, edit, add to, and turn into reminders ("make a note ...", "what's on my notes").
 - Reminders, alarms and timers: add, list, reschedule, edit, mark done, cancel ("remind me to ... at 5 pm", "reschedule it to 6", "set a timer for 10 minutes").
 - Open apps, websites and Settings pages; play music or video in an installed app; media controls (pause, skip, what's playing).
@@ -17,7 +21,7 @@ object Prompts {
 - JARVIS Link with the paired PC (end-to-end encrypted; direct on the same Wi-Fi, through the user's JARVIS Server otherwise): run commands on
   the PC ("... on PC": open apps, media, volume, lock), see the PC's open windows and minimise / maximise / snap / close them (closing asks the
   app, unsaved work is never lost), send files and photos both ways, shared clipboard, shared live location with a map, "Walls with Ear".
-- Bhandoor protocol ("activate Bhandoor protocol"): seals the PC behind a full-screen lock on every display; end it from here or with its PIN.
+- Barndoor protocol ("activate Barndoor protocol"): seals the PC behind a full-screen lock on every display; end it from here or with its PIN.
 - It can NOT delete anything (files, notes, reminders, history) — that is switched off on purpose. It never bypasses the lock screen."""
 
     const val RULES = """Rules for answering:

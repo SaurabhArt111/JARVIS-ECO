@@ -15,6 +15,9 @@ object Handoff {
     private const val PC_WORDS = "(?:pc|computer|laptop|desktop|windows)"
     private val ON_PHONE = Regex("(?:^|[\\s,])(?:on|from|using|via|in)\\s+(?:my\\s+|the\\s+)?$PHONE_WORDS\\b[\\s,]*", I)
     private val ON_PC = Regex("(?:^|[\\s,])(?:on|from|using|via|in)\\s+(?:my\\s+|the\\s+)?$PC_WORDS\\b[\\s,]*", I)
+    // v1.4.1: the device as the one spoken to - "desktop jarvis off mic", "PC Jarvis, lock", "tell my phone to ring" (same as Desktop's handoff.py)
+    private val TO_PHONE = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:(?:tell|ask)\\s+(?:my\\s+|the\\s+)?$PHONE_WORDS(?:\\s+jarvis)?\\s+to\\s+|(?:my\\s+|the\\s+)?$PHONE_WORDS(?:'s)?\\s+jarvis[,:\\s]+)", I)
+    private val TO_PC = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:(?:tell|ask)\\s+(?:my\\s+|the\\s+)?$PC_WORDS(?:\\s+jarvis)?\\s+to\\s+|(?:my\\s+|the\\s+)?$PC_WORDS(?:'s)?\\s+jarvis[,:\\s]+)", I)
     private const val VIDEO = "(?:zoom|meet|google meet|teams|microsoft teams|skype|discord|whatsapp video)"
 
     private const val POLITE = "^(?:(?:please|can you|could you|would you|will you|jarvis|hey jarvis|ok|okay|now|just)[\\s,]+)*"
@@ -44,15 +47,15 @@ object Handoff {
         "\\b(?:cpu|gpu|ram)\\s+usage\\b",
     ).map { Regex(it, I) }
 
-    // Bhandoor protocol (the phone seals / opens the PC). Same phrases as Desktop's FastBrain.
-    private const val BAND = "(?:bhan?doo?r|bandoo?r|bhandor|bandor)(?:\\s+protocol)?"
+    // Barndoor protocol (the phone seals / opens the PC). Same phrases as Desktop's FastBrain.
+    private const val BAND = "(?:barn\\s?doo?r|bhan?doo?r|bandoo?r|bhandor|bandor)(?:\\s+protocol)?"
     private val BAND_ON = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:jarvis[,\\s]+)?(?:please\\s+)?(?:(?:activate|start|enable|engage|initiate|run|turn on|trigger)\\s+(?:the\\s+)?$BAND" +
         "|$BAND\\s+(?:on|now|activate)|lock\\s+(?:my\\s+|the\\s+)?$PC_WORDS\\s+(?:with|using|by)\\s+(?:the\\s+)?$BAND)\\W*$", I)
     private val BAND_OFF = Regex("^\\W*(?:(?:hey|ok|okay)\\s+)?(?:jarvis[,\\s]+)?(?:please\\s+)?(?:(?:deactivate|stop|disable|end|cancel|turn off|release|lift)\\s+(?:the\\s+)?$BAND" +
         "|$BAND\\s+off|unlock\\s+(?:my\\s+|the\\s+)?$PC_WORDS(?:\\s+(?:from|with)\\s+(?:the\\s+)?$BAND)?)\\W*$", I)
     private val BAND_ASK = Regex("^\\W*(?:is|has)\\s+(?:my\\s+|the\\s+)?(?:$PC_WORDS|$BAND)\\s+(?:still\\s+)?(?:locked|sealed|active|on)\\W*$", I)
 
-    /** "lock" / "unlock" / "status" for a Bhandoor phrase, else null. */
+    /** "lock" / "unlock" / "status" for a Barndoor phrase, else null. */
     fun bandoorAction(text: String): String? = when {
         BAND_ON.matches(text.trim()) -> "lock"
         BAND_OFF.matches(text.trim()) -> "unlock"
@@ -71,6 +74,11 @@ object Handoff {
         val other = if (here == "desktop") "phone" else "pc"
         val me = if (here == "desktop") "pc" else "phone"
         if (here == "desktop" && RING.containsMatchIn(t)) return Route("phone", t, "capability", "ring")
+        for ((rx, target) in listOf(TO_PHONE to "phone", TO_PC to "pc")) {
+            val m = rx.find(t) ?: continue
+            val out = t.removeRange(m.range).trim(' ', ',').ifEmpty { t }
+            return Route(if (target == me) "local" else target, out, "explicit")
+        }
         if (ON_PHONE.containsMatchIn(t)) return Route(if (me == "phone") "local" else "phone", strip(ON_PHONE, t), "explicit")
         if (ON_PC.containsMatchIn(t)) return Route(if (me == "pc") "local" else "pc", strip(ON_PC, t), "explicit")
         val rules = if (here == "desktop") PHONE_ONLY else PC_ONLY

@@ -58,13 +58,25 @@ class DesktopHost(QObject):
         from Backend.system import WindowControl as WC
         act = str(a.get("action") or "list").lower()
         if act == "list":
+            import base64
+            from Backend.system import AppIcons
             mons = WC.list_monitors()
             wins = WC.list_windows()
+            want_icons = bool(a.get("icons", True))
+            icons = {}                                      # v5.9.1: one icon per program (the phone caches them by "icon" key)
+            rows = []
+            for w in wins[:60]:
+                key = (w.exe or w.process).lower()
+                if want_icons and key not in icons:
+                    png = AppIcons.icon_png(w.exe, 48) if w.exe else b""
+                    icons[key] = base64.b64encode(png).decode("ascii") if png else ""
+                rows.append({"id": int(w.hwnd), "title": w.title[:120], "app": w.process.replace(".exe", "")[:40],
+                             "name": AppIcons.friendly_name(w.exe) or w.process.replace(".exe", "")[:40], "icon": key, "display": w.monitor,
+                             "minimized": w.minimized, "maximized": w.maximized, "active": w.active,
+                             "protected": bool(WC.close_block_reason(w.hwnd))})
             return {"ok": True, "text": f"{len(wins)} window(s) on {len(mons)} display(s).",
                     "displays": [{"index": m.index, "label": m.label(), "w": m.w, "h": m.h, "primary": m.primary} for m in mons],
-                    "windows": [{"id": int(w.hwnd), "title": w.title[:120], "app": w.process.replace(".exe", "")[:40], "display": w.monitor,
-                                 "minimized": w.minimized, "maximized": w.maximized, "active": w.active,
-                                 "protected": bool(WC.close_block_reason(w.hwnd))} for w in wins[:60]]}
+                    "windows": rows, "icons": {k: v for k, v in icons.items() if v}}
         try:
             hwnd = int(a.get("id") or 0)
         except (TypeError, ValueError):

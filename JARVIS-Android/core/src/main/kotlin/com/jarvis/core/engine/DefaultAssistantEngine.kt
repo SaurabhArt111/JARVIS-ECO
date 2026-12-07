@@ -262,6 +262,9 @@ class DefaultAssistantEngine(
                 "key", listOf(Requirement.API_KEY), listOf(T.grantAction(Requirement.API_KEY)),
             )
         }
+        // v1.4.1: unmistakable single commands ("call Mom", "open WhatsApp", "flashlight on", "timer 5 minutes") run straight away through
+        // the same tool executor - no AI round trip first. That round trip was most of the delay for calls and opening apps.
+        if (services.settings.flag(Keys.FAST_COMMANDS, true)) fastPath(clean, ctx)?.let { return it }
         return try {
             val online = onlineProvider()
             val prompt = Prompts.agent(services.settings.assistantName(), services.settings.userName(), services.clock.now(), worldBlock(ctx.lock, online, clean))
@@ -424,6 +427,22 @@ class DefaultAssistantEngine(
             return AssistantReply(Honesty.HONEST_FALLBACK, ok = false, kind = ReplyKind.CHAT, icon = "help-circle")
         }
         return AssistantReply(ans.ifEmpty { "I didn't catch that — could you say it again?" }, kind = ReplyKind.CHAT, icon = "message")
+    }
+
+    private val fastTools = setOf("call", "open", "alarm", "timer", "system", "media", "navigate", "read_notifications", "calculate")
+    private val fastWords = Regex("(?i)\\b(?:and then|then|after that|and also|if|unless|why|how|what|explain|tell me about|should|best|recommend)\\b")
+
+    /** A single, clear command that the offline parser understands fully, using one of the quick tools: done without the AI. Else null. */
+    private suspend fun fastPath(clean: String, ctx: ToolContext): AssistantReply? {
+        if (clean.length > 70 || fastWords.containsMatchIn(clean) || clean.contains(" and ", ignoreCase = true)) return null
+        val plan = try { parser.plan(clean, ctx) } catch (e: Exception) { null } ?: return null
+        val only = plan.steps.singleOrNull() as? OfflineParser.Step.Invoke ?: return null
+        if (plan.rest.isNotEmpty() || only.tool !in fastTools) return null
+        val t0 = services.clock.nowMs()
+        val ex = executor.execute(only.tool, only.args, ctx)
+        services.log.i("Engine", "fast command ${only.tool} in ${services.clock.nowMs() - t0} ms (no AI round trip)")
+        val reply = Compose.reply(ex.outcome.reply?.text.orEmpty(), listOf(ex), calledAny = ex.spec != null)
+        return reply.copy(extras = reply.extras + ("fast" to true))
     }
 
     /** The offline command parser: its steps run through the very same [ToolExecutor] as the agent's tool calls. Null = not understood. */

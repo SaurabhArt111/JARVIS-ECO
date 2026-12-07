@@ -3,7 +3,7 @@
 
 Why this exists - the 0xC0000005 crashes in python313.dll+0x89b14 (every dump in Data/Logs/crashes since 5.5):
     the GUI (Qt) thread called user32 through ctypes.windll (SetWindowPos for the island's "stay on top" timer, SetForegroundWindow for
-    Bhandoor, GetWindowText while listing windows ...). ctypes RELEASES the GIL for every such call. Those functions send window messages
+    Barndoor, GetWindowText while listing windows ...). ctypes RELEASES the GIL for every such call. Those functions send window messages
     to Jarvis's own Qt windows synchronously, so Qt runs Python code (paint / move / resize handlers, queued signals) *inside* the ctypes
     call, re-entering the interpreter on a thread that has just given the GIL away. On Python 3.13 with PyQt5 that corrupts the frame
     stack ("Current thread ... <invalid frame>") and the process dies a few seconds to a few minutes later - with or without safe mode.

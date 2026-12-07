@@ -154,6 +154,18 @@ class LinkManager:
         if self.log:
             self.log.warning(*a)
 
+    _xfer_tick = {}
+
+    def _xfer(self, fid, name, size, done, out, state="running", text=""):
+        """v5.9.1: progress of a file in either direction -> listeners get ("transfer", {...}); at most ~8 updates a second per file."""
+        now = time.time()
+        if state == "running" and done < size and now - self._xfer_tick.get(fid, 0) < 0.12:
+            return
+        self._xfer_tick[fid] = now
+        if state != "running":
+            self._xfer_tick.pop(fid, None)
+        self._emit("transfer", {"id": fid, "name": name, "size": size, "done": done, "out": out, "state": state, "text": text})
+
     def _emit(self, event, data=None):
         for cb in list(self.listeners):
             try:
@@ -537,7 +549,7 @@ class LinkManager:
             await self._close_conn(conn, "bye")
 
     async def _on_bandoor(self, conn, m):
-        """Bhandoor protocol from the phone: lock / unlock / status. The phone is authenticated by the link key and confirms on its side."""
+        """Barndoor protocol from the phone: lock / unlock / status. The phone is authenticated by the link key and confirms on its side."""
         from Backend.core import Bandoor
         peer = conn.peer or {}
         name = peer.get("name") or "your phone"
@@ -550,7 +562,7 @@ class LinkManager:
         elif act == "unlock":
             ok, text = await self.loop.run_in_executor(None, lambda: Bandoor.unlock_remote(name))
         else:
-            ok, text = True, "Bhandoor protocol is active." if Bandoor.locked() else "The PC is not locked."
+            ok, text = True, "Barndoor protocol is active." if Bandoor.locked() else "The PC is not locked."
         await self._send(conn, {"t": "bandoor_state", "id": m.get("id"), "ok": ok, "text": text, **Bandoor.state()})
 
     def push_bandoor(self, st: dict):
@@ -669,9 +681,12 @@ class LinkManager:
         fid = uuid.uuid4().hex
         offer = {"t": "file_offer", "fid": fid, "name": p.name[:120], "size": size, "mime": mimetypes.guess_type(p.name)[0] or "application/octet-stream",
                  "sha256": h.hexdigest()}
+        self._xfer(fid, p.name, size, 0, True, text="Waiting for the phone…")
         ans = await self._request(c, offer, f"accept:{fid}", 90)
         if ans.get("t") != "file_accept":
-            return {"ok": False, "text": f"The phone declined the file{': ' + ans['why'] if ans.get('why') else ''}."}
+            txt = f"The phone declined the file{': ' + ans['why'] if ans.get('why') else ''}."
+            self._xfer(fid, p.name, size, 0, True, "failed", txt)
+            return {"ok": False, "text": txt}
         saved = self.loop.create_future()
         self._pending[f"saved:{fid}"] = saved
         sent, seq = 0, 0
@@ -685,10 +700,13 @@ class LinkManager:
                         on_progress(sent, size)
                     except Exception:
                         pass
+                self._xfer(fid, p.name, size, sent, True, text="Same Wi-Fi · direct" if c.route == "lan" else "Through the server · encrypted")
                 await asyncio.sleep(0.02 if c.route == "relay" else 0)
         await self._send(c, {"t": "file_done", "fid": fid})
         res = await asyncio.wait_for(saved, 120)
-        return {"ok": bool(res.get("ok")), "text": f"Sent {p.name} to your phone." if res.get("ok") else "The phone couldn't save it."}
+        txt = f"Sent {p.name} to your phone." if res.get("ok") else "The phone couldn't save it."
+        self._xfer(fid, p.name, size, sent, True, "done" if res.get("ok") else "failed", txt)
+        return {"ok": bool(res.get("ok")), "text": txt}
 
     def _incoming_dir(self) -> Path:
         d = Path(self.settings("LinkIncomingDir", "") or tempfile.gettempdir()) / "jarvis-link-incoming"
@@ -706,6 +724,7 @@ class LinkManager:
         self._incoming[fid] = {"conn": conn, "name": name, "size": size, "mime": m.get("mime", ""), "sha": str(m.get("sha256", "")).lower(),
                                "tmp": tmp, "fh": open(tmp, "wb"), "seq": 0, "got": 0, "hash": hashlib.sha256()}
         self._emit("file", {"state": "receiving", "name": name, "size": size, "peer": conn.peer})
+        self._xfer(fid, name, size, 0, False, text=f"From {conn.peer.get('name', 'your phone')}")
         await self._send(conn, {"t": "file_accept", "fid": fid})
 
     def _drop_incoming(self, fid):
@@ -733,6 +752,7 @@ class LinkManager:
         st["fh"].write(data)
         st["hash"].update(data)
         st["seq"] += 1
+        self._xfer(str(m.get("fid", "")), st["name"], st["size"], st["got"], False, text=f"From {conn.peer.get('name', 'your phone')}")
 
     async def _on_file_done(self, conn, m):
         fid = str(m.get("fid", ""))
@@ -753,6 +773,7 @@ class LinkManager:
             except OSError:
                 pass
         self._emit("file", {"state": "saved" if ok else "failed", "name": st["name"], "where": str(where), "peer": conn.peer})
+        self._xfer(fid, st["name"], st["size"], st["got"], False, "done" if ok else "failed", f"Saved in {where}" if ok else "Couldn't save it")
         await self._send(conn, {"t": "file_saved", "fid": fid, "ok": ok, "where": "PC" if ok else "checksum mismatch"})
 
     # ================================================================== brain sync (docs/BRAIN.md §5)

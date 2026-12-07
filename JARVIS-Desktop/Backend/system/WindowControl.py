@@ -619,7 +619,7 @@ def screen_off():
     """Turn the display(s) off (they wake on any input). Nothing is closed or lost."""
     if not IS_WIN:
         return False
-    user32.SendMessageW(0xFFFF, 0x0112, 0xF170, 2)
+    user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)          # v5.9.1: Post - a broadcast Send waits for every window and can freeze Jarvis
     return True
 
 

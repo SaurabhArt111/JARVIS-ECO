@@ -154,7 +154,7 @@ class AndroidLinkHost(private val ctx: Context, private val c: AppContainer) : L
             type == "cfg" -> com.jarvis.assistant.data.ServerSync.adoptFromPc(c, m)
             type == "bandoor_state" -> {
                 LinkService.refresh(ctx)
-                // v1.4: someone is guessing the Bhandoor PIN on the PC - from the 3rd wrong try the phone says so, with what to do
+                // v1.4: someone is guessing the Barndoor PIN on the PC - from the 3rd wrong try the phone says so, with what to do
                 val wrong = (m["wrong"] as? Number)?.toInt() ?: 0
                 if (m["locked"] == true && wrong >= 3 && wrong != lastWrongTold) {
                     lastWrongTold = wrong

@@ -48,7 +48,7 @@ interface PcLink {
     fun connected(): Boolean
     fun pcName(): String
     suspend fun runOnPc(text: String, origin: String = "voice", timeoutMs: Long = 30_000): CmdResult
-    /** Bhandoor protocol on the PC: "lock" | "unlock" | "status". */
+    /** Barndoor protocol on the PC: "lock" | "unlock" | "status". */
     suspend fun bandoor(action: String, timeoutMs: Long = 15_000): CmdResult = CmdResult(false, "The PC link can't do that.", "error")
 }
 
@@ -85,7 +85,7 @@ data class LinkStatus(
  * when the PC can't be reached, switches back to direct as soon as it can, and carries requests, clipboard, contacts, files and Brain sync.
  * The phone is always the one that dials (initiator on the LAN). All public functions are safe to call from any thread/coroutine.
  */
-/** The PC's Bhandoor lock as last reported by the PC. */
+/** The PC's Barndoor lock as last reported by the PC. */
 data class BandoorState(val locked: Boolean = false, val sinceMs: Long = 0L, val by: String = "", val hasPin: Boolean = false)
 
 class LinkClient(
@@ -122,8 +122,25 @@ class LinkClient(
 
     private val _status = MutableStateFlow(LinkStatus())
     val status: StateFlow<LinkStatus> = _status
-    /** The PC's Bhandoor lock (pushed by the PC on connect and on every change). */
+    /** The PC's Barndoor lock (pushed by the PC on connect and on every change). */
     val bandoorState = MutableStateFlow(BandoorState())
+
+    /** v1.4.1: files on their way in either direction, for the progress bar and notification. Finished ones stay ~6 s so the UI can show "Sent". */
+    data class Transfer(val id: String, val name: String, val size: Long, val done: Long, val outgoing: Boolean,
+                        val state: String = "running", val text: String = "", val startedMs: Long = System.currentTimeMillis()) {
+        val fraction: Float get() = if (size <= 0) 0f else (done.toFloat() / size).coerceIn(0f, 1f)
+    }
+    private val _transfers = MutableStateFlow<Map<String, Transfer>>(emptyMap())
+    val transfers: StateFlow<Map<String, Transfer>> = _transfers
+    private var lastTick = 0L
+
+    private fun track(t: Transfer, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && t.state == "running" && now - lastTick < 120 && t.done < t.size) return       // at most ~8 updates a second
+        lastTick = now
+        _transfers.value = (_transfers.value + (t.id to t)).filterValues { it.state == "running" || now - it.startedMs < 600_000 }
+        if (t.state != "running") scope.launch { delay(6_000); _transfers.value = _transfers.value - t.id }
+    }
     @Volatile private var active: Conn? = null
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Map<String, Any?>>>()
     private val incoming = ConcurrentHashMap<String, Incoming>()
@@ -481,7 +498,7 @@ class LinkClient(
             "brain_manifest" -> onManifest(c, m)
             "brain_notes" -> onBrainNotes(m)
             "ear_start", "ear_stop", "ear_ping", "ear_state", "ear_audio", "loc" -> host.onMessage(t, m)
-            "bandoor_state" -> {                                   // Bhandoor protocol on the PC: an answer to our request, or a change pushed by the PC
+            "bandoor_state" -> {                                   // Barndoor protocol on the PC: an answer to our request, or a change pushed by the PC
                 bandoorState.value = BandoorState(Json.bool(m["locked"]) == true, Json.num(m["since"])?.toLong() ?: 0L, Json.str(m["by"]).orEmpty(), Json.bool(m["has_pin"]) == true)
                 Json.str(m["id"])?.let { pending.remove("bandoor:$it")?.complete(m) }
                 host.onMessage(t, m)
@@ -522,9 +539,9 @@ class LinkClient(
         return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty(), data = r - setOf("t", "id", "ok", "text"))
     }
 
-    /** Bhandoor protocol: "lock" seals the PC behind its full-screen lock, "unlock" opens it, "status" asks. */
+    /** Barndoor protocol: "lock" seals the PC behind its full-screen lock, "unlock" opens it, "status" asks. */
     override suspend fun bandoor(action: String, timeoutMs: Long): CmdResult {
-        if (!connected()) return CmdResult(false, "Your PC isn't connected right now, so I can't reach the Bhandoor protocol.", "error", offline = true)
+        if (!connected()) return CmdResult(false, "Your PC isn't connected right now, so I can't reach the Barndoor protocol.", "error", offline = true)
         val id = UUID.randomUUID().toString().replace("-", "")
         val r = request(mapOf("t" to "bandoor", "id" to id, "action" to action), "bandoor:$id", timeoutMs) ?: return CmdResult(false, "Your PC didn't answer in time.", "error")
         return CmdResult(Json.bool(r["ok"]) == true, Json.str(r["text"]).orEmpty(), if (Json.bool(r["ok"]) == true) "action" else "error")
@@ -561,9 +578,11 @@ class LinkClient(
         val md = MessageDigest.getInstance("SHA-256")
         open().use { ins -> val b = ByteArray(1 shl 16); while (true) { val n = ins.read(b); if (n < 0) break; md.update(b, 0, n) } }
         val fid = UUID.randomUUID().toString().replace("-", "")
+        track(Transfer(fid, name, size, 0, true, text = "Waiting for ${pcName()}…"), force = true)
         val ans = request(mapOf("t" to "file_offer", "fid" to fid, "name" to name.take(120), "size" to size, "mime" to mime, "sha256" to LinkCrypto.hex(md.digest())), "accept:$fid", 90_000)
-            ?: return@withContext CmdResult(false, "The PC didn't answer.")
+            ?: return@withContext CmdResult(false, "The PC didn't answer.").also { track(Transfer(fid, name, size, 0, true, "failed", it.text), true) }
         if (Json.str(ans["t"]) != "file_accept") return@withContext CmdResult(false, "The PC declined the file" + (Json.str(ans["why"])?.let { ": $it" } ?: "") + ".")
+            .also { track(Transfer(fid, name, size, 0, true, "failed", it.text), true) }
         val saved = CompletableDeferred<Map<String, Any?>>()
         pending["saved:$fid"] = saved
         var sent = 0L
@@ -577,6 +596,7 @@ class LinkClient(
                 c.send(mapOf("t" to "file_chunk", "fid" to fid, "seq" to seq, "data" to LinkCrypto.b64(buf.copyOf(n))))
                 seq++; sent += n
                 onProgress(sent, size)
+                track(Transfer(fid, name, size, sent, true, text = if (c.route == "lan") "Same Wi-Fi · direct" else "Through the server · encrypted"))
                 if (c.route == "relay") delay(20)
                 if (n < CHUNK) break
             }
@@ -584,7 +604,8 @@ class LinkClient(
         c.send(mapOf("t" to "file_done", "fid" to fid))
         val res = withTimeoutOrNull(120_000) { saved.await() }
         pending.remove("saved:$fid")
-        if (res != null && Json.bool(res["ok"]) == true) CmdResult(true, "Sent $name to ${pcName()}.") else CmdResult(false, "The PC couldn't save $name.")
+        (if (res != null && Json.bool(res["ok"]) == true) CmdResult(true, "Sent $name to ${pcName()}.") else CmdResult(false, "The PC couldn't save $name."))
+            .also { track(Transfer(fid, name, size, if (it.ok) size else sent, true, if (it.ok) "done" else "failed", it.text), true) }
     }
 
     private fun onFileOffer(c: Conn, m: Map<String, Any?>) {
@@ -597,6 +618,7 @@ class LinkClient(
             return
         }
         incoming[fid] = Incoming(name, size, Json.str(m["sha256"]).orEmpty().lowercase(), sink, c)
+        track(Transfer(fid, name, size, 0, false, text = "From ${pcName()}"), force = true)
         host.onEvent("file", mapOf("state" to "receiving", "name" to name, "size" to size))
         c.send(mapOf("t" to "file_accept", "fid" to fid))
     }
@@ -616,6 +638,7 @@ class LinkClient(
         inc.sink.out.write(data)
         inc.digest.update(data)
         inc.seq++
+        track(Transfer(fid, inc.name, inc.size, inc.got, false, text = "From ${pcName()}"))
     }
 
     private fun onFileDone(c: Conn, m: Map<String, Any?>) {
@@ -624,6 +647,7 @@ class LinkClient(
         val ok = inc.got == inc.size && (inc.sha.isEmpty() || LinkCrypto.hex(inc.digest.digest()) == inc.sha)
         val where = try { inc.sink.finish(ok) } catch (e: Exception) { "" }
         val saved = ok && where.isNotEmpty()
+        track(Transfer(fid, inc.name, inc.size, inc.got, false, if (saved) "done" else "failed", if (saved) "Saved in $where" else "Couldn't save it"), true)
         host.onEvent("file", mapOf("state" to if (saved) "saved" else "failed", "name" to inc.name, "where" to where))
         c.send(mapOf("t" to "file_saved", "fid" to fid, "ok" to saved, "where" to if (saved) where else "checksum mismatch"))
     }

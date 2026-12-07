@@ -39,7 +39,7 @@ def _label(name: str, a: dict) -> str:
         "weather": "Checking the weather…", "message": f"Messaging {g('to')}…", "call": "Starting the call…", "save_document": "Saving your document…",
         "image": "Creating your image…", "keyboard": "Typing…", "calculate": "Calculating…", "jarvis": "On it…",
         "find_songs": f"Finding {g('query')}…", "places": f"Looking for {g('what')} nearby…", "location": "Checking the location…",
-        "ear": "Connecting to your phone's microphone…", "phone": "Handing over to your phone…",
+        "ear": "Connecting to your phone's microphone…", "make_skill": "Writing a new skill…", "skill": "Running your skill…", "phone": "Handing over to your phone…",
     }.get(name, "Working…")
 
 

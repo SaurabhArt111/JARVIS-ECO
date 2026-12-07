@@ -12,6 +12,11 @@ _I = re.I
 PHONE_WORDS = r"(?:phone|mobile|android|cell ?phone|smartphone)"
 PC_WORDS = r"(?:pc|computer|laptop|desktop|windows)"
 RX_ON_PHONE = re.compile(r"(?:^|[\s,])(?:on|from|using|via|in)\s+(?:my\s+|the\s+)?" + PHONE_WORDS + r"\b[\s,]*", _I)
+# v5.9.1: the device as the one spoken to - "desktop jarvis off mic", "PC Jarvis, lock", "tell my phone to ring", "ask the laptop to ..."
+RX_TO_PHONE = re.compile(r"^\W*(?:(?:hey|ok|okay)\s+)?(?:(?:tell|ask)\s+(?:my\s+|the\s+)?" + PHONE_WORDS + r"(?:\s+jarvis)?\s+to\s+|(?:my\s+|the\s+)?"
+                         + PHONE_WORDS + r"(?:'s)?\s+jarvis[,:\s]+)", _I)
+RX_TO_PC = re.compile(r"^\W*(?:(?:hey|ok|okay)\s+)?(?:(?:tell|ask)\s+(?:my\s+|the\s+)?" + PC_WORDS + r"(?:\s+jarvis)?\s+to\s+|(?:my\s+|the\s+)?"
+                      + PC_WORDS + r"(?:'s)?\s+jarvis[,:\s]+)", _I)
 RX_ON_PC = re.compile(r"(?:^|[\s,])(?:on|from|using|via|in)\s+(?:my\s+|the\s+)?" + PC_WORDS + r"\b[\s,]*", _I)
 
 VIDEO = r"(?:zoom|meet|google meet|teams|microsoft teams|skype|discord|whatsapp video)"
@@ -64,6 +69,10 @@ def route(text: str, here: str) -> Route:
     me = "pc" if here == "desktop" else "phone"
     if RING.search(t) and here == "desktop":
         return Route("phone", t, "capability", "ring")
+    for rx, target in ((RX_TO_PHONE, "phone"), (RX_TO_PC, "pc")):
+        if rx.search(t):
+            out = rx.sub("", t, count=1).strip(" ,") or t
+            return Route("local" if target == me else target, out, "explicit")
     if RX_ON_PHONE.search(t):
         target = "phone"
         out = _strip(RX_ON_PHONE, t)

@@ -44,10 +44,32 @@ def beat() -> None:
     """Called by the child (from a Qt timer on the main thread, so a frozen UI stops it)."""
     p = os.environ.get("JARVIS_HEARTBEAT")
     if p:
+        _write_beat(Path(p))
+
+
+def _write_beat(p: Path) -> None:
+    """v5.9.1: write-then-rename, so the watchdog never reads a half-written (empty) file. An empty read used to count as "no heartbeat
+    since 1970" and the watchdog killed a healthy Jarvis ("stopped responding for 1796588513 s")."""
+    tmp = p.with_name(p.name + ".tmp")
+    try:
+        tmp.write_text(str(time.time()), encoding="ascii")
+        os.replace(tmp, p)
+    except OSError:
         try:
-            Path(p).write_text(str(time.time()), encoding="ascii")
+            p.write_text(str(time.time()), encoding="ascii")
         except OSError:
             pass
+
+
+def _read_age(p: Path, last_age: float) -> float:
+    """Seconds since the last heartbeat; an unreadable, empty or nonsense value keeps the previous answer instead of meaning "frozen"."""
+    try:
+        t = float(p.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return last_age
+    if t <= 0 or t > time.time() + 60:
+        return last_age
+    return time.time() - t
 
 
 def watched() -> bool:
@@ -75,10 +97,7 @@ def supervise() -> None:
     env = {**os.environ, "JARVIS_WATCHED": "1", "JARVIS_HEARTBEAT": str(hb)}
     flags = 0x08000000 if sys.platform == "win32" else 0          # CREATE_NO_WINDOW
     while True:
-        try:
-            hb.write_text(str(time.time()), encoding="ascii")
-        except OSError:
-            pass
+        _write_beat(hb)
         started = time.time()
         env["JARVIS_RESTARTS"] = str(len(restarts))
         # after a crash, the next run starts in safe mode (Backend/core/Crash.py safe_mode): first without the COM audio add-ons, then also
@@ -97,13 +116,18 @@ def supervise() -> None:
             os.environ["JARVIS_WATCHED"] = "1"
             return
         hung = False
+        age, misses, tick = 0.0, 0, time.monotonic()
         while child.poll() is None:
             time.sleep(2.0)
-            try:
-                age = time.time() - float(hb.read_text(encoding="ascii") or 0)
-            except (OSError, ValueError):
-                age = 0
-            if age > HANG_AFTER and time.time() - started > HANG_AFTER:
+            now_m = time.monotonic()
+            if now_m - tick > 20:                       # the PC slept or hibernated: the child could not beat either - start counting again
+                _write_beat(hb)
+                misses = 0
+            tick = now_m
+            age = _read_age(hb, age)
+            misses = misses + 1 if age > HANG_AFTER else 0
+            # three checks in a row (6 s apart from the first) must agree before a kill, and never a value bigger than the whole run
+            if misses >= 3 and HANG_AFTER < age < (time.time() - started) + 30 and time.time() - started > HANG_AFTER:
                 hung = True
                 log.error("watchdog: Jarvis stopped responding for %.0f s - restarting it", age)
                 child.kill()

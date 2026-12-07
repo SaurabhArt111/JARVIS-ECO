@@ -27,6 +27,7 @@ def _ago(ts):
 class PhonePage(QWidget):
     toast = pyqtSignal(str, str, str)
     linkEvent = pyqtSignal(str, object)
+    _mapData = pyqtSignal(object, str)
     goSettings = pyqtSignal()
     _done = pyqtSignal(str, str, str)
     _fwStatus = pyqtSignal(bool)
@@ -108,6 +109,18 @@ class PhonePage(QWidget):
                               "everyone who shares; the server can't read positions. The PC uses your phone's GPS when connected, else Windows location.")
         self.loc_lbl.setProperty("role", "muted"); self.loc_lbl.setWordWrap(True); self.loc_lbl.setOpenExternalLinks(True)
         self.loc_card.body.addWidget(self.loc_lbl)
+        # v5.9.1: the live map (PC, phone, everyone in the group) + who is where
+        from Frontend.GUI.livemap import LiveMap
+        self.live_map = LiveMap()
+        self.live_map.setMinimumHeight(340)
+        self.loc_card.body.addWidget(self.live_map)
+        self.loc_people = QLabel("")
+        self.loc_people.setProperty("role", "muted"); self.loc_people.setWordWrap(True)
+        self.loc_card.body.addWidget(self.loc_people)
+        self._mapData.connect(self._on_map_data)
+        self._map_timer = QTimer(self); self._map_timer.timeout.connect(self._refresh_map); self._map_timer.start(20000)
+        QTimer.singleShot(1500, self._refresh_map)
+        self._pc_pos, self._pc_pos_at = None, 0.0
         self.body.addWidget(self.loc_card)
 
         self.log_card = Card("Recent", "activity")
@@ -284,6 +297,50 @@ class PhonePage(QWidget):
             webbrowser.open(L.maps_link(pos["lat"], pos["lon"]))
             return {"ok": True, "text": L.describe(pos, "Your phone")}
         self._bg("Locate phone", work)
+
+    def _refresh_map(self):
+        if not self.isVisible() or getattr(self, "_map_busy", False):
+            return
+        self._map_busy = True
+        code = self.loc_code.text().strip() or Config.get("LocationGroup", "")
+
+        def work():
+            from Backend.link import location as L
+            marks, people, pc = [], [], {}
+            try:
+                if self._pc_pos is None or time.time() - self._pc_pos_at > 600:
+                    self._pc_pos, self._pc_pos_at = L.here(ask=False), time.time()
+                pc = self._pc_pos or {}
+                if pc.get("lat") is not None:
+                    marks.append({"name": "This PC", "lat": pc["lat"], "lon": pc["lon"], "acc": pc.get("acc", 0), "color": "#94A3B8"})
+                ph = L._phone_cached(900) if hasattr(L, "_phone_cached") else None
+                if ph and ph.get("lat") is not None:
+                    marks.append({"name": "Your phone", "lat": ph["lat"], "lon": ph["lon"], "acc": ph.get("acc", 0), "color": "#22D3EE"})
+                    people.append(f"Your phone - updated {_ago((ph.get('at') or 0) / 1000)}")
+                if code:
+                    colors = ["#F59E0B", "#A78BFA", "#34D399", "#F472B6", "#60A5FA"]
+                    for i, mm in enumerate(L.Group(code).members()):
+                        if mm.get("me"):
+                            continue
+                        marks.append({"name": mm["name"], "lat": mm["lat"], "lon": mm["lon"], "acc": mm.get("acc", 0), "color": colors[i % len(colors)]})
+                        d = ""
+                        if pc.get("lat") is not None:
+                            from Frontend.GUI.livemap import distance_m
+                            km = distance_m(pc["lat"], pc["lon"], mm["lat"], mm["lon"]) / 1000
+                            d = f" · {km:.1f} km away" if km >= 1 else f" · {km * 1000:.0f} m away"
+                        people.append(f"{mm['name']}{d} · updated {_ago((mm.get('at') or 0) / 1000)}")
+            except Exception as e:
+                people.append(str(e)[:120])
+            if pc.get("src") == "ip":
+                people.append("This PC's dot is rough (Windows location is off: Settings > Privacy & security > Location).")
+            self._mapData.emit(marks, "\n".join(people))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_map_data(self, marks, text):
+        self._map_busy = False
+        self.live_map.set_markers(marks)
+        if text:
+            self.loc_people.setText(text)
 
     def _ear_toggle(self):
         m = self._m()

@@ -1,9 +1,57 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.1 / 1.4.1
+
+**Crashes from your reports**
+* Desktop "stopped responding for 1796588513 s": the watchdog read the heartbeat file while it was being rewritten (empty = "no heartbeat since
+  1970") and killed a healthy Jarvis. The heartbeat is now written to a temp file and renamed. An unreadable value no longer counts, three checks in
+  a row must agree, and a PC that slept doesn't count as a hang. The touchpad broadcast that runs when Barndoor ends now goes through a
+  worker thread, and "turn the displays off" posts instead of sending, so neither can freeze the window.
+* Android `NoSuchElementException` in `AndroidSpeaker.stop` (closing the pill while speech ended): safe iteration.
+
+**Barndoor** (renamed everywhere): the background is your HTML scene redrawn in Qt (disc, under-rim light, blurred glow layers, crisp
+rim, breathing crown, vignette), cached per display. The title and status line no longer overlap, and the Options pill is centred on them. "Barndoor protocol"
+and "barn door protocol" are understood by voice, and the old spellings still are.
+
+**Android 1.4.1**
+* Settings search (every switch and slider on every page, plus PC link tabs). A result opens its page and flashes the row.
+* Swipe left / right between the PC link tabs.
+* Walls with Ear: Ask | Allow | Off as one control at the top of the Ear tab.
+* Windows on your PC: real app icons and names ("Google Chrome") from the PC, a cleaner card (icon, app, title, state, one action bar). Tap a
+  card to bring the window to the front. Windows are grouped by display.
+* File progress both ways: a notification with a progress bar, plus a progress card on Home and PC link ("4.2 of 12 MB · Same Wi-Fi · direct").
+  The PC shows the same in a small corner panel.
+* Home's PC card is an even 4 x 2 grid of quick tiles (Play/pause, Volume +, Lock, Clipboard, Send file, Windows, Barndoor, Live map).
+* Live location map (WhatsApp style): an OpenStreetMap map with you, everyone in your group and your PC. You can share for 15 min / 1 h / 8 h
+  with a countdown and Stop, copy / send / join a group code, and see each person's distance and "updated x min ago", with Directions.
+* The long-press-Home assistant now floats over the screen like the in-app pill. It used to open on a solid dark page.
+* Faster: a clear single command ("call Mom", "open WhatsApp", "flashlight on", "timer 5 minutes") runs at once without an AI round trip.
+  Settings key FastCommands=Off restores the old way.
+* "open flashlight" / "close the torch" / "turn the flashlight off".
+* "Desktop Jarvis off mic", "PC Jarvis, lock", "tell my PC to remind me at 6", "ask my phone to set an alarm" go to the right device.
+  The PC understands "off mic" / "mic on".
+* Server: the address is always stored as the API address (old `ws://…/ws` values are tidied). The Server tab shows "Up to date with the server ·
+  checked in 1 min ago", the announcement and any newer version, and it checks in when opened.
+* Settings › Diagnostics: "Send the log and errors to my JARVIS Server" and "Send to server" on a saved crash.
+
+**Desktop 5.9.1**
+* Live map on the Phone page (PC, phone, group members), with distances.
+* Settings › "Send log to server" (recent warnings and errors pre-filled in the Report dialog).
+* The Customize preview shows the new slim video / music island.
+* **Skills Jarvis writes itself**: "make a skill that converts rupees to dollars". The AI writes a small Python skill and a strict check refuses
+  imports outside a short list, file access, os / subprocess, eval and anything that deletes. You read and approve it on Commands › My skills,
+  and only then does it run, in a separate Python process with a 20 s limit. Tests: `tests/test_skillmaker.py`.
+
+**Admin panel:** device search, and one-click "Ask for its log" / "Send queued reports" / "Restart the app" on each device.
+
+**Still to do:** iPhone-Mirroring-style screen casting (planned as its own update). Phone-side skills are not done: the phone can ask the PC
+to make one.
+
+
 ## Update 5.9.0 / 1.4.0
 
 **How the apps talk (E2EE, local first).** Both apps use the one server URL as an API only for accounts, reports, updates and as a meeting
-point. Everything between your PC and phone (chat commands, results, files, clipboard, Walls-with-Ear audio, Bhandoor state, location) travels
+point. Everything between your PC and phone (chat commands, results, files, clipboard, Walls-with-Ear audio, Barndoor state, location) travels
 inside one JARVIS Link session sealed with keys only the two devices have (`Backend/link/crypto.py`, `session.py`; Android `core/link`).
 When both are on the same network the phone connects straight to the PC (`ws://<pc>:47800/link`), so files and media go over Wi-Fi with no
 internet. The server relay is used only when they can't reach each other, and it only ever sees sealed frames. When the direct route
@@ -11,15 +59,15 @@ appears, the relay session is closed.
 
 **Desktop 5.9.0**
 * Talking over Jarvis: he no longer stops at his own echo. A real interruption is confirmed by what you said before speech is cut.
-* Bhandoor protocol redesign (reference image): an empty centre, a thin horizon arc, the clock top-right, and the title bottom-left. An **Options** button
-  in the corner holds *Unlock with PIN…*, *Turn the displays off* and *Which display is this?* "Seal" wording is gone ("Bhandoor mode").
+* Barndoor protocol redesign (reference image): an empty centre, a thin horizon arc, the clock top-right, and the title bottom-left. An **Options** button
+  in the corner holds *Unlock with PIN…*, *Turn the displays off* and *Which display is this?* "Seal" wording is gone ("Barndoor mode").
   Touchpad 3/4-finger gestures are switched off while it is on (restored after), and Task View / Win+Tab / shell overlays are closed at once.
   After 3 wrong PINs the phone gets a notification.
 * **Report a problem**: a proper dialog with a *Send to server* button and live status. Chat errors have a *Report* button next to *Try again*.
 * Dynamic Island: video/streaming now uses the slim "Creating image…" bar (equaliser + title). Music while idle shows the same slim bar instead
   of the wave blob. (`IslandStreamStyle = Classic` and `IslandNowPlayingBar = 0` bring the old looks back.)
 * Phone commands now run on the right device: a follow-up answer ("yes") goes to the phone that asked, with no loop. "turn off the song on PC"
-  pauses the PC. "make volume 50%" sets 50. Brave search queries are no longer garbled. Jarvis knows about Link, Bhandoor and window control.
+  pauses the PC. "make volume 50%" sets 50. Brave search queries are no longer garbled. Jarvis knows about Link, Barndoor and window control.
 * Windows location off: the phone gets a rough IP estimate with a note, and the PC opens Settings > Privacy > Location (at most once per 10 min).
   Windows does not let an app switch location on by itself.
 
@@ -27,7 +75,7 @@ appears, the relay session is closed.
 * **Windows on your PC** (Your PC > Control): every open window per display. Focus, minimise, maximise/restore, snap left/right, move to the
   next display, close. Closing asks for your fingerprint/face/PIN first, and is a normal close: if the app has unsaved work, it asks to save on the
   PC and nothing is force-closed.
-* Quick buttons on the Home PC card: *Send file*, *Windows*, *Bhandoor*. There is no need to go through Your PC first.
+* Quick buttons on the Home PC card: *Send file*, *Windows*, *Barndoor*. There is no need to go through Your PC first.
 * Settings: sliders for speech rate, text size, agent steps, image count, prompt size, keep-history, wake sensitivity and island timeout.
   Side-by-side choices for theme, AI mode, image quality, lock privacy and storage.
 * "open flashlight" / "close the torch" / "turn the flashlight off" work. They used to be treated as opening an app.
@@ -43,7 +91,7 @@ appears, the relay session is closed.
 showed every crash happens in the same function: the clipboard-sync closure `changed()` in `Backend/link/host.py`, connected to
 `QClipboard.dataChanged`. Qt called it after the function object had already been freed (closure and globals NULL), so the first copy after
 a while killed the process - safe mode never switched it off. Fixed: a `@pyqtSlot` method on the long-lived QObject, the clipboard wrapper
-kept; the island's clipboard hook and Bhandoor's screen signals use decorated slots too. Regression test: `tests/test_clipboard_slot.py`.
+kept; the island's clipboard hook and Barndoor's screen signals use decorated slots too. Regression test: `tests/test_clipboard_slot.py`.
 
 **Android:** `StackOverflowError` when the assistant pill closed - the constructor callback was named `onClose`, the same as the Listener
 method, so `close()` called itself forever. Renamed (`onDismiss`), and closing runs once. A crash is no longer reported twice.
@@ -54,12 +102,12 @@ drawer (Copy report as Markdown, Copy JSON, and one per stack / log / message bl
 ## Why it crashed (first analysis, 5.8.0)
 
 **Desktop (every dump: `0xC0000005` in `python313.dll+0x89b14`).** All three minidumps crash on the Qt GUI thread, inside Python code that Qt
-ran *while the same thread was inside a `ctypes` call into user32* (the island's "stay on top" timer calling `SetWindowPos`, Bhandoor's 250 ms
+ran *while the same thread was inside a `ctypes` call into user32* (the island's "stay on top" timer calling `SetWindowPos`, Barndoor's 250 ms
 `SetForegroundWindow`, `GetWindowText` on Jarvis's own windows while listing windows). `ctypes.windll` releases the GIL for every call; those
 functions make Windows call back into Qt synchronously, Qt runs Python handlers, and on Python 3.13 + PyQt5 that corrupts the frame stack
 ("Current thread … `<invalid frame>`"). Safe mode could not help because none of these calls are in the add-ons it switches off.
 Fix: `Backend/core/Win32.py` — a thread-aware `user32` that keeps the GIL on the GUI thread (PyDLL; x64 has one calling convention) and
-`InternalGetWindowText` (no message is sent at all). WindowControl, the island, Bhandoor, SystemControl and Messenger use it.
+`InternalGetWindowText` (no message is sent at all). WindowControl, the island, Barndoor, SystemControl and Messenger use it.
 
 **Android (mic → "JARVIS keeps stopping").** Any exception inside the offline recogniser (the microphone still held by the wake word for a few
 ms, a model failing to load, `AudioRecord.startRecording` refusing) escaped the listening flow into the assistant pill / island / Live bar,
@@ -76,7 +124,7 @@ addresses. Fixed on all three sides (batches, 413 handling, 4 MB server limit, g
   hosting files (Docker, Caddy, nginx, systemd, Windows starter), multi-user super-admin with roles and 2-step sign-in, live dashboard,
   remote commands to devices, block devices, ban addresses, "fixed in version" + regressions, tags, comments, broadcast announcements,
   update notices, server log, backup, metrics. See `JARVIS-Server/README.md`.
-* **Bhandoor** redesign: clock, shield emblem, PIN dots + on-screen keypad, tries left, live countdown, shake on a wrong PIN; the PIN opens on
+* **Barndoor** redesign: clock, shield emblem, PIN dots + on-screen keypad, tries left, live countdown, shake on a wrong PIN; the PIN opens on
   the display you use; displays plugged in / removed / rescaled are re-covered within a second.
 * **Settings (desktop)**: one page per section with a heading (no more endless scroll), big cards split into focused groups, search across all
   sections, a JARVIS Server card with **Test server** (step by step), report token, delivery status, "Send queued reports now".

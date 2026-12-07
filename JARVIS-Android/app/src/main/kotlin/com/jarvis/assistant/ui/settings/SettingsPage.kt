@@ -26,6 +26,14 @@ abstract class SettingsPage : Screen() {
 
     protected abstract fun fill(c: LinearLayout)
 
+    /** v1.4.1: a sideways swipe on the page; return true when it moved to another section (tabbed pages override this). */
+    protected open fun onSwipe(next: Boolean): Boolean = false
+
+    companion object {
+        /** Set by the Settings search: the row with this title is scrolled into view and flashes once when the page opens. */
+        @JvmStatic var highlight: String? = null
+    }
+
     override fun build(): View {
         val c = ui.column(padH = 16, padV = 8, gap = 10)
         fill(c)
@@ -34,8 +42,26 @@ abstract class SettingsPage : Screen() {
         sv.clipToPadding = false
         sv.setPadding(0, 0, 0, ui.dp(24))
         sv.viewTreeObserver.addOnScrollChangedListener { scrollPos = sv.scrollY }
-        sv.post { sv.scrollTo(0, scrollPos) }
-        return sv
+        val want = highlight?.also { highlight = null }
+        sv.post {
+            val hit = want?.let { findText(c, it) }
+            if (hit == null) { sv.scrollTo(0, scrollPos); return@post }
+            var row: View = hit
+            while (row.parent is View && row.parent !== c && (row.parent as View).parent !== c) row = row.parent as View
+            val loc = IntArray(2); val top = IntArray(2)
+            row.getLocationInWindow(loc); c.getLocationInWindow(top)
+            sv.smoothScrollTo(0, (loc[1] - top[1] - ui.dp(80)).coerceAtLeast(0))
+            val old = row.background
+            row.setBackgroundColor(Themes.withAlpha(ui.pal.accent, 60))
+            row.postDelayed({ row.background = old }, 1400)
+        }
+        return com.jarvis.assistant.ui.kit.SwipeFrame(activity) { next -> onSwipe(next) }.apply { addView(sv) }
+    }
+
+    private fun findText(v: View, text: String): TextView? {
+        if (v is TextView && v.text?.toString() == text) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findText(v.getChildAt(i), text)?.let { return it }
+        return null
     }
 
     // ------------------------------------------------------------------------------------------------ building blocks

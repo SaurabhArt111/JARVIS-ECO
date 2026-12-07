@@ -29,15 +29,17 @@ UA = {"User-Agent": "JARVIS-Desktop/5.5 (personal assistant; location lookup)"}
 
 
 # ================================================================================================ positions
-def here(timeout: float = 6.0) -> dict:
+def here(timeout: float = 6.0, ask: bool = True) -> dict:
     """This PC's position: the Windows location service when it is allowed (Settings > Privacy > Location), else an estimate from the IP address."""
     pos = _windows_location(timeout)
     if pos:
         return pos
-    _ask_location_on()
+    if ask:
+        _ask_location_on()
     pos = _ip_location(timeout) or {}
     if pos:
-        pos["hint"] = "Windows location is off, so this is a rough estimate from the internet address. I opened Settings > Privacy > Location on the PC."
+        pos["hint"] = ("Windows location is off, so this is a rough estimate from the internet address." +
+                       (" I opened Settings > Privacy > Location on the PC." if ask else ""))
     return pos
 
 

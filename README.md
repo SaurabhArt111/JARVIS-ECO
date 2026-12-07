@@ -12,7 +12,7 @@
 ![C++](https://img.shields.io/badge/Voice-C%2B%2B%20(sherpa--onnx)-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Node](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 
-[Architecture](#architecture) · [Pairing](#pairing-and-connection) · [Command flow](#how-a-command-travels) · [Bhandoor](#bhandoor-protocol) · [What's new](#whats-new) · [Quick start](#quick-start) · [Crash safety](#crash-safety) · [Security](#security-model) · [Repository layout](#repository-layout)
+[Architecture](#architecture) · [Pairing](#pairing-and-connection) · [Command flow](#how-a-command-travels) · [Barndoor](#barndoor-protocol) · [What's new](#whats-new) · [Quick start](#quick-start) · [Crash safety](#crash-safety) · [Security](#security-model) · [Repository layout](#repository-layout)
 
 </div>
 
@@ -202,9 +202,9 @@ Nothing is ever deleted by voice, on either device. Each device can refuse remot
 
 ---
 
-## Bhandoor protocol
+## Barndoor protocol
 
-Say **"activate Bhandoor protocol"** to JARVIS on the phone (or tap **PC link › Control PC › Seal PC**) and the PC is sealed: a full-screen lock covers every display and stays above every window. It opens again from the phone, or at the PC with **Ctrl+Shift+Alt+D** and the Bhandoor PIN.
+Say **"activate Barndoor protocol"** to JARVIS on the phone (or tap **PC link › Control PC › Seal PC**) and the PC is sealed: a full-screen lock covers every display and stays above every window. It opens again from the phone, or at the PC with **Ctrl+Shift+Alt+D** and the Barndoor PIN.
 
 ```mermaid
 sequenceDiagram
@@ -213,8 +213,8 @@ sequenceDiagram
     participant A as 📱 Android
     participant L as Link (E2E encrypted)
     participant D as 🖥️ Desktop
-    participant S as Bhandoor screen
-    U->>A: "activate Bhandoor protocol"
+    participant S as Barndoor screen
+    U->>A: "activate Barndoor protocol"
     A->>L: bandoor action=lock
     L->>D: sealed frame
     D->>D: PIN set? control allowed? → seal, save state (survives restarts)
@@ -231,7 +231,7 @@ sequenceDiagram
     D-->>A: bandoor_state locked=false (pushed)
 ```
 
-Set the PIN on the PC in **Settings › General › Bhandoor protocol** (without its own PIN the Security PIN is used; without any PIN the PC refuses to seal, so it can never be locked out for good). Honest limit: **Ctrl+Alt+Del** belongs to Windows and no app can block it; the lock takes the top again within a quarter of a second afterwards.
+Set the PIN on the PC in **Settings › General › Barndoor protocol** (without its own PIN the Security PIN is used; without any PIN the PC refuses to seal, so it can never be locked out for good). Honest limit: **Ctrl+Alt+Del** belongs to Windows and no app can block it; the lock takes the top again within a quarter of a second afterwards.
 
 ---
 
@@ -246,7 +246,7 @@ Set the PIN on the PC in **Settings › General › Bhandoor protocol** (without
 
 **PC ⇄ phone binding.**
 * The link was already solid in tests; the real reasons it "never connected" were setup ones. Now: if `websockets` / `cryptography` are missing, the PC **says so and installs them itself**; a JARVIS Server on the Wi-Fi is **found automatically**; and the PC **hands its server address to the phone** over the encrypted link, so away-from-home, live location and reports work after setting one URL once.
-* **Bhandoor protocol** (above).
+* **Barndoor protocol** (above).
 * The phone's **PC link page is split into tabs**: Status · Control PC · Ear & location · Server & reports · Settings.
 
 **Crash and bug reports actually arrive.** Both apps used to send only when a server URL had been typed by hand. Now the server is found / shared automatically, reports go out **every 5 minutes** (not only at start), Android also sends **errors** (not only crashes), and both apps **check in** so the admin panel can show them.
@@ -388,12 +388,12 @@ If the desktop app still crashes, send `Data/Logs/crash.log` together with the n
 
 | Check | Result |
 |---|---|
-| Android `:core` unit tests (offline compiler + JUnit) | **736 pass** (new: island ring / notch geometry, Bhandoor phrases) |
-| Kotlin phone ⇄ Python PC, real sockets, LAN then relay | **pass** (now also: server address handed over, Bhandoor lock / unlock) |
+| Android `:core` unit tests (offline compiler + JUnit) | **736 pass** (new: island ring / notch geometry, Barndoor phrases) |
+| Kotlin phone ⇄ Python PC, real sockets, LAN then relay | **pass** (now also: server address handed over, Barndoor lock / unlock) |
 | Android resources and manifest (R generation, string escaping, XML) | pass |
 | Android `:app` Kotlin against the real `android.jar` | **Not run for 1.1.0.** The Android SDK can't be downloaded in the build sandbox. Build it in Android Studio |
-| Desktop tests (`pytest`) | **100 pass** (new: fast brain phrases and decision parsing, Bhandoor PIN / pause / persistence / over the real link) |
-| Bhandoor screen (offscreen Qt) | covers, opens with the PIN |
+| Desktop tests (`pytest`) | **100 pass** (new: fast brain phrases and decision parsing, Barndoor PIN / pause / persistence / over the real link) |
+| Barndoor screen (offscreen Qt) | covers, opens with the PIN |
 | JARVIS Server tests | **14 pass** (new: devices, bulk + export, live location stream) |
 | On a real phone or Windows PC | Not run here |
 

@@ -237,7 +237,7 @@ class SkillsPage(QWidget):
         self.search.textChanged.connect(self._searched)
         left.addWidget(self.search)
         self.navs = {}
-        names = [("All", "grid"), ("Pinned", "star"), ("Recent", "clock")] + [(c, ic) for c, ic, _ in CATALOG]
+        names = [("All", "grid"), ("Pinned", "star"), ("Recent", "clock"), ("My skills", "code")] + [(c, ic) for c, ic, _ in CATALOG]
         for name, ic in names:
             b = QPushButton()
             b.setCursor(Qt.PointingHandCursor)
@@ -339,7 +339,7 @@ class SkillsPage(QWidget):
     def _counts(self):
         pinned, recent = self._pinned(), self._recent()
         for name, (b, ic) in self.navs.items():
-            n = {"All": len(self._items), "Pinned": len(pinned), "Recent": len(recent)}.get(name, sum(1 for it in self._items if it[0] == name))
+            n = {"All": len(self._items), "Pinned": len(pinned), "Recent": len(recent), "My skills": self._skill_count()}.get(name, sum(1 for it in self._items if it[0] == name))
             on = name == self._cat
             b.setText("  " + name.replace("&", "&&"))                 # (a single & would be read as a keyboard mnemonic)
             b.setIcon(icons.icon(ic if icons.exists(ic) else "zap", theme.C["accent"] if on else theme.C["muted"], 17))
@@ -366,6 +366,110 @@ class SkillsPage(QWidget):
             items = [it for it in self._items + extra if q in it[2].lower() or q in it[3].lower() or q in it[0].lower()]
         return items
 
+    # ------------------------------------------------------------------ v5.9.1: skills Jarvis wrote itself
+    @staticmethod
+    def _skill_count():
+        try:
+            from Backend.ai import SkillMaker
+            return len(SkillMaker.list_skills())
+        except Exception:
+            return 0
+
+    def _skill_card(self, sk):
+        from Backend.ai import SkillMaker as SM
+        from PyQt5.QtWidgets import QPlainTextEdit
+        f = QFrame()
+        f.setObjectName("skillcard")
+        f.setStyleSheet(f"QFrame#skillcard{{background:{theme.C['panel']}; border:1px solid {theme.C['border']}; border-radius:14px;}}")
+        f.setMinimumWidth(560)
+        v = QVBoxLayout(f)
+        v.setContentsMargins(16, 14, 16, 14)
+        v.setSpacing(8)
+        top = QHBoxLayout()
+        name = QLabel(sk["name"]); name.setFont(theme.font(12, True))
+        ok = bool(sk.get("approved"))
+        pill = QLabel(" ready " if ok else " waiting for your approval ")
+        pill.setStyleSheet(f"color:{'#3fb950' if ok else '#d29922'}; border:1px solid {'#3fb950' if ok else '#d29922'}; border-radius:9px; padding:1px 6px;")
+        top.addWidget(name); top.addWidget(pill); top.addStretch(1)
+        runs = QLabel(f"{sk.get('runs', 0)} run(s)"); runs.setProperty("role", "muted"); top.addWidget(runs)
+        v.addLayout(top)
+        d = QLabel(sk.get("description", "")); d.setWordWrap(True); v.addWidget(d)
+        if sk.get("examples"):
+            ex = QLabel("Say: " + "  ·  ".join(f"“{e}”" for e in sk["examples"][:3])); ex.setProperty("role", "muted"); ex.setWordWrap(True); v.addWidget(ex)
+        code = QPlainTextEdit(sk.get("code", "")); code.setReadOnly(True); code.setFont(theme.font(9)); code.setMinimumHeight(160)
+        code.setStyleSheet(f"QPlainTextEdit{{font-family:Consolas,monospace; background:{theme.C['bg']}; border-radius:8px;}}")
+        code.setVisible(not ok)                                   # unapproved: the code is open, so it is read before approving
+        v.addWidget(code)
+        problems = SM.check(sk.get("code", ""))
+        if problems:
+            warn = QLabel("Safety check: " + "; ".join(problems)); warn.setStyleSheet("color:#f85149;"); warn.setWordWrap(True); v.addWidget(warn)
+        row = QHBoxLayout()
+
+        def btn(text, kind, fn):
+            b = QPushButton(text); b.setProperty("kind", kind); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(fn); row.addWidget(b); return b
+
+        def approve():
+            try:
+                SM.approve(sk["name"], not ok); self.status.setText(f"{sk['name']}: {'approved' if not ok else 'approval taken back'}.")
+            except SM.SkillError as e:
+                self.status.setText(str(e))
+            self._counts(); self._render()
+
+        def run():
+            from PyQt5.QtWidgets import QInputDialog
+            args = {}
+            for a, desc in (sk.get("args") or {}).items():
+                val, okd = QInputDialog.getText(self, sk["name"], f"{a}: {desc}")
+                if not okd:
+                    return
+                args[a] = val
+            r = SM.run(sk["name"], args)
+            self.status.setText(("✓ " if r["ok"] else "✗ ") + r["text"][:300])
+
+        def delete():
+            from PyQt5.QtWidgets import QMessageBox
+            if QMessageBox.question(self, "Delete skill", f"Delete the skill {sk['name']}?") == QMessageBox.Yes:
+                SM.delete(sk["name"]); self._counts(); self._render()
+
+        btn("Take approval back" if ok else "Approve", "ghost" if ok else "primary", approve).setEnabled(ok or not problems)
+        if ok:
+            btn("Run", "ghost", run)
+            btn("Show code", "ghost", lambda: code.setVisible(not code.isVisible()))
+        btn("Delete", "ghost", delete)
+        row.addStretch(1)
+        v.addLayout(row)
+        return f
+
+    def _render_skills(self):
+        try:
+            from Backend.ai import SkillMaker as SM
+            rows = SM.list_skills()
+        except Exception as e:
+            rows = []
+            self.status.setText(f"Skills unavailable: {e}")
+        intro = QLabel("Skills Jarvis wrote for things it couldn't do yet - ask “make a skill that converts currencies”, or type it below. "
+                       "A new skill never runs until you've read its code here and pressed Approve. Approved skills run in a separate process, "
+                       "can't touch your files and stop after 20 seconds.")
+        intro.setWordWrap(True); intro.setProperty("role", "muted"); intro.setMinimumWidth(560)
+        self.flow.addWidget(intro)
+        mk = QWidget(); mk.setMinimumWidth(560)
+        h = QHBoxLayout(mk); h.setContentsMargins(0, 0, 0, 0)
+        ask = QLineEdit(); ask.setPlaceholderText("Describe a new skill, e.g. convert Indian rupees to US dollars with today's rate")
+        go = QPushButton("Make skill"); go.setProperty("kind", "primary"); go.setCursor(Qt.PointingHandCursor)
+
+        def make():
+            t = ask.text().strip()
+            if t:
+                self._run("make a skill: " + t)
+                self.status.setText("Jarvis is writing it - it appears here in a moment for you to review.")
+        go.clicked.connect(make); ask.returnPressed.connect(make)
+        h.addWidget(ask, 1); h.addWidget(go)
+        self.flow.addWidget(mk)
+        for sk in rows:
+            self.flow.addWidget(self._skill_card(sk))
+        if not rows:
+            l = QLabel("No skills yet."); l.setProperty("role", "muted"); self.flow.addWidget(l)
+
     def _render(self):
         while self.flow.count():
             it = self.flow.takeAt(0)
@@ -373,6 +477,10 @@ class SkillsPage(QWidget):
             if w is not None:
                 from Frontend.GUI.widgets import discard
                 discard(w)
+        if self._cat == "My skills" and not self._query:
+            self._render_skills()
+            self.host.updateGeometry()
+            return
         items = self._visible()
         pinned = {t.lower() for t in self._pinned()}
         for cat, ic, text, desc, tags in items:

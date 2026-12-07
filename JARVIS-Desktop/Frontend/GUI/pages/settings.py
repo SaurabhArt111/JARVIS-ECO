@@ -39,7 +39,7 @@ SECTION_INFO = {
     "brain": ("Memory", "What Jarvis remembers about you, and where those notes live."),
     "link": ("Phone & server", "JARVIS on your phone, and the JARVIS Server that connects them away from home and receives crash reports."),
     "reliability": ("Crash reports", "Automatic restarts, crash reports and what was last sent to your server."),
-    "safety": ("Security & data", "What Jarvis may never do, your PINs, the Bhandoor protocol and your data folders."),
+    "safety": ("Security & data", "What Jarvis may never do, your PINs, the Barndoor protocol and your data folders."),
 }
 SECTION_ALIAS = {"browser": "island"}
 CLOUD_KEYS = (("GeminiAPIKey", "GeminiModel", "Google Gemini", "Free key at aistudio.google.com (Get API key). Model empty = the newest Flash model."),
@@ -213,6 +213,19 @@ class SettingsPage(QWidget):
         QTimer(self).singleShot(400, self._async_loads)
 
     # ------------------------------------------------------------ builders
+    def _send_log(self):
+        """v5.9.1: Diagnostics > send the log (and the warnings / errors in it) to the server, through the same Report dialog."""
+        from Frontend.GUI.report_dialog import ReportDialog
+        errs = []
+        try:
+            from Backend.core.Crash import tail
+            errs = [ln for ln in tail(LOG_DIR / "jarvis.log", 400).splitlines() if "[ERROR]" in ln or "[WARNING]" in ln][-15:]
+        except Exception:
+            pass
+        hint = "Log from Settings > Diagnostics." + (("\n\nRecent warnings and errors:\n" + "\n".join(errs)) if errs else "")
+        ReportDialog(self, hint).exec_()
+        self._refresh_server_status() if hasattr(self, "_refresh_server_status") else None
+
     def _report_problem(self):
         """v5.9: a dialog that sends the report to the server at once and shows whether it arrived (Frontend/GUI/report_dialog.py)."""
         from Frontend.GUI.report_dialog import ReportDialog
@@ -563,6 +576,8 @@ class SettingsPage(QWidget):
                               ("Open documents", "Open documents\nDocuments\\Jarvis - everything Jarvis writes for you.", lambda: CONTENT_DIR.mkdir(parents=True, exist_ok=True) or self._open(CONTENT_DIR)),
                               ("Open pictures", "Open pictures\nPictures\\Jarvis - pictures Jarvis creates.", lambda: PICTURES_DIR.mkdir(parents=True, exist_ok=True) or self._open(PICTURES_DIR)),
                               ("Open log folder", "Open log folder\njarvis.log has details if something goes wrong.", lambda: self._open(LOG_DIR)),
+                              ("Send log to server", "Send log to server\nThe recent log with its warnings and errors goes to your JARVIS Server's admin panel (keys removed).",
+                               self._send_log),
                               ("Device report", "Device report\nSee your full computer configuration.", self.goDevice.emit),
                               ("Export settings", "Export settings\nSave your settings (without API keys) to a file you can keep or move to another PC.", self._export_settings),
                               ("Import settings", "Import settings\nLoad settings from a file made by Export. Your API keys are never touched.", self._import_settings)):
@@ -583,9 +598,9 @@ class SettingsPage(QWidget):
         pr.addStretch(); w = QWidget(); w.setLayout(pr); pc.body.addWidget(w)
         self._pin_ui()
 
-        bc = self._card("safety_bandoor", "Bhandoor protocol", "shield")
-        txt = QLabel("Your phone can put this PC in Bhandoor mode: behind a full-screen lock that stays on top of every app (say \"activate Bhandoor protocol\" to Jarvis on "
-                     "the phone, or use PC link > Bhandoor). It opens again from the phone, or here with Ctrl+Shift+Alt+D and this PIN. Without its own PIN "
+        bc = self._card("safety_bandoor", "Barndoor protocol", "shield")
+        txt = QLabel("Your phone can put this PC in Barndoor mode: behind a full-screen lock that stays on top of every app (say \"activate Barndoor protocol\" to Jarvis on "
+                     "the phone, or use PC link > Barndoor). It opens again from the phone, or here with Ctrl+Shift+Alt+D and this PIN. Without its own PIN "
                      "the Security PIN above is used. Five wrong tries pause PIN entry (30 s, then longer)."); txt.setWordWrap(True); txt.setProperty("role", "muted")
         bc.body.addWidget(txt)
         brow = QHBoxLayout()
@@ -593,7 +608,7 @@ class SettingsPage(QWidget):
         self.band_btn = QPushButton(""); self.band_btn.setProperty("kind", "primary"); self.band_btn.setCursor(Qt.PointingHandCursor)
         self.band_btn.clicked.connect(self._set_bandoor_pin); brow.addWidget(self.band_btn)
         test = QPushButton("Lock now"); test.setProperty("kind", "ghost"); test.setCursor(Qt.PointingHandCursor)
-        test.setToolTip("Lock now\nStart Bhandoor mode right away (open it with Bhandoor options > Unlock, or Ctrl+Shift+Alt+D, and the PIN).")
+        test.setToolTip("Lock now\nStart Barndoor mode right away (open it with Barndoor options > Unlock, or Ctrl+Shift+Alt+D, and the PIN).")
         test.clicked.connect(self._bandoor_now); brow.addWidget(test)
         brow.addStretch(); w = QWidget(); w.setLayout(brow); bc.body.addWidget(w)
         self._bandoor_ui()
@@ -698,14 +713,14 @@ class SettingsPage(QWidget):
         from Backend.core import Bandoor
         own = Bandoor.has_own_pin()
         self.band_state.set("Own PIN set" if own else ("Uses the Security PIN" if Bandoor.has_pin() else "No PIN yet"), "ok" if Bandoor.has_pin() else "warn")
-        self.band_btn.setText("Change Bhandoor PIN" if own else "Set a Bhandoor PIN")
+        self.band_btn.setText("Change Barndoor PIN" if own else "Set a Barndoor PIN")
 
     def _set_bandoor_pin(self):
         from Backend.core import Bandoor, Pin
         from Frontend.GUI.pages.productivity import EditDialog
-        fields = [("cur", "Current Bhandoor PIN", "pin", "", "")] if Bandoor.has_own_pin() else []
+        fields = [("cur", "Current Barndoor PIN", "pin", "", "")] if Bandoor.has_own_pin() else []
         fields += [("new", "New PIN (4-8 digits)", "pin", "", ""), ("again", "New PIN again", "pin", "", "")]
-        d = EditDialog("Bhandoor PIN", fields, self)
+        d = EditDialog("Barndoor PIN", fields, self)
 
         def check(dlg):
             if not Pin.valid(dlg.value("new")):
@@ -717,14 +732,14 @@ class SettingsPage(QWidget):
         if d.exec_() != QDialog.Accepted:
             return
         ok, msg = Bandoor.set_pin(d.value("new"), d.value("cur") if "cur" in d.w else "")
-        self.toast.emit("success" if ok else "warn", "Bhandoor protocol", msg)
+        self.toast.emit("success" if ok else "warn", "Barndoor protocol", msg)
         self._bandoor_ui()
 
     def _bandoor_now(self):
         from Backend.core import Bandoor
         ok, msg = Bandoor.lock(by="this PC")
         if not ok:
-            self.toast.emit("warn", "Bhandoor protocol", msg)
+            self.toast.emit("warn", "Barndoor protocol", msg)
 
     # ------------------------------------------------------------ PIN
     def _pin_ui(self):

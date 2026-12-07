@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.1: PC link tabs, Bhandoor protocol, JARVIS Server card. Apostrophes are escaped as \' (aapt rejects bare ones). -->
+<!-- v1.1: PC link tabs, Barndoor protocol, JARVIS Server card. Apostrophes are escaped as \' (aapt rejects bare ones). -->
 <resources>
     <string name="link_tab_status">Status</string>
     <string name="link_tab_control">Control PC</string>
@@ -8,14 +8,14 @@
     <string name="link_tab_settings">Settings</string>
     <string name="link_control_offline">Your PC isn\'t connected right now. Quick actions appear here as soon as it is.</string>
 
-    <string name="band_section">Bhandoor protocol</string>
-    <string name="band_lock">Start Bhandoor</string>
+    <string name="band_section">Barndoor protocol</string>
+    <string name="band_lock">Start Barndoor</string>
     <string name="band_unlock">Open PC</string>
-    <string name="band_state_on">Bhandoor mode is on</string>
+    <string name="band_state_on">Barndoor mode is on</string>
     <string name="band_state_off">Your PC is open</string>
     <string name="band_since">On since %1$s · by %2$s</string>
-    <string name="band_about">Bhandoor mode covers every screen of the PC with a lock that stays on top of all apps. It opens from here, or on the PC with Ctrl+Shift+Alt+D and the Bhandoor PIN. You can also say \"activate Bhandoor protocol\".</string>
-    <string name="band_lock_confirm">Start Bhandoor mode on %1$s now? Anyone at the PC will need the Bhandoor PIN, or this phone, to use it again.</string>
+    <string name="band_about">Barndoor mode covers every screen of the PC with a lock that stays on top of all apps. It opens from here, or on the PC with Ctrl+Shift+Alt+D and the Barndoor PIN. You can also say \"activate Barndoor protocol\".</string>
+    <string name="band_lock_confirm">Start Barndoor mode on %1$s now? Anyone at the PC will need the Barndoor PIN, or this phone, to use it again.</string>
 
     <string name="server_section">JARVIS Server</string>
     <string name="server_title">Server</string>
@@ -81,7 +81,66 @@
     <string name="win_untitled">(untitled window)</string>
     <string name="win_none">No windows are open.</string>
     <string name="win_refresh">Refresh</string>
-    <string name="band_wrong_title">%1$d wrong Bhandoor PINs on your PC</string>
-    <string name="band_wrong_text">If that wasn\'t you, keep Bhandoor mode on and check who is at it. If it was you: the PIN is the Bhandoor PIN (or the Security PIN if no Bhandoor PIN is set) - or open it from here: JARVIS › Your PC › Control › Open.</string>
+    <string name="band_wrong_title">%1$d wrong Barndoor PINs on your PC</string>
+    <string name="band_wrong_text">If that wasn\'t you, keep Barndoor mode on and check who is at it. If it was you: the PIN is the Barndoor PIN (or the Security PIN if no Barndoor PIN is set) - or open it from here: JARVIS › Your PC › Control › Open.</string>
     <string name="band_wrong_wait">PIN entry on the PC is paused for %1$d s.</string>
+    <!-- v1.4.1 -->
+    <string name="set_search_hint">Search settings</string>
+    <string name="set_search_none">Nothing in Settings matches “%1$s”.</string>
+    <string name="set_search_results">%1$d found</string>
+    <string name="xfer_channel">Files between phone and PC</string>
+    <string name="xfer_sending">Sending %1$s</string>
+    <string name="xfer_sent">Sent %1$s</string>
+    <string name="xfer_receiving">Receiving %1$s</string>
+    <string name="xfer_got">Received %1$s</string>
+    <string name="home_t_play">Play / pause</string>
+    <string name="home_t_vol">Volume +</string>
+    <string name="home_t_lock">Lock PC</string>
+    <string name="home_t_clip">Clipboard</string>
+    <string name="home_t_file">Send file</string>
+    <string name="home_t_windows">Windows</string>
+    <string name="home_t_barndoor">Barndoor</string>
+    <string name="home_t_map">Live map</string>
+    <string name="map_title">Live location</string>
+    <string name="map_open">Open the live map</string>
+    <string name="map_open_sub">Everyone in your group and your PC on a map</string>
+    <string name="map_people">People</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_fit">Show everyone</string>
+    <string name="map_sharing">Sharing your live location</string>
+    <string name="map_sharing_short">sharing live</string>
+    <string name="map_not_sharing">not sharing</string>
+    <string name="map_left_m">%1$d min left</string>
+    <string name="map_left_h">%1$d h %2$d min left</string>
+    <string name="map_stop">Stop sharing</string>
+    <string name="map_share_title">Share live location</string>
+    <string name="map_share">Share live location</string>
+    <string name="map_15m">15 minutes</string>
+    <string name="map_1h">1 hour</string>
+    <string name="map_8h">8 hours</string>
+    <string name="map_no_group">No group yet - sharing makes one</string>
+    <string name="map_copy">Copy the group code</string>
+    <string name="map_copied">Group code copied</string>
+    <string name="map_send_code">Send the code</string>
+    <string name="map_invite">See my live location in JARVIS: PC link › Live location › Join, code %1$s</string>
+    <string name="map_join">Join a group</string>
+    <string name="map_nobody">Nobody to show yet. Share your location or join a group.</string>
+    <string name="map_away">%1$s away</string>
+    <string name="map_pc">your PC</string>
+    <string name="map_pc_rough">your PC (rough, from its internet address)</string>
+    <string name="map_you">You</string>
+    <string name="map_center">Show on the map</string>
+    <string name="map_directions">Directions</string>
+    <string name="map_now">updated just now</string>
+    <string name="map_min_ago">updated %1$d min ago</string>
+    <string name="map_h_ago">updated %1$d h ago</string>
+    <string name="server_never">Not checked in with the server yet.</string>
+    <string name="server_last_ok">✓ Up to date with the server · checked in %1$s</string>
+    <string name="server_last_bad">✗ Last check-in failed: %1$s</string>
+    <string name="server_update">A newer JARVIS is available: %1$s</string>
+    <string name="diag_send">Send to server</string>
+    <string name="diag_send_log">Send the log and errors to my JARVIS Server</string>
+    <string name="diag_log_title">Log from JARVIS Android %1$s</string>
+    <string name="diag_sending">Sending…</string>
 </resources>

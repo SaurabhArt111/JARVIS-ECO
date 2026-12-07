@@ -294,6 +294,7 @@ object Keys {
     const val CRASH_REPORTS = "CrashReports"          // send crash / problem reports to the JARVIS Server set as the link server
     const val EAR_ALLOW = "EarAllow"                   // Walls with Ear: may the PC listen through this phone's mic? ask | allow | off
     const val EAR_MAX_MINUTES = "EarMaxMinutes"
+    const val FAST_COMMANDS = "FastCommands"           // v1.4.1: clear single commands skip the AI round trip
     const val LOCATION_GROUP = "LocationGroup"         // live location group code
     const val LOCATION_SHARE_UNTIL = "LocationShareUntil"
     const val VOICE_ENGINE = "VoiceEngine"             // auto (Jarvis' own offline voice once downloaded) | system

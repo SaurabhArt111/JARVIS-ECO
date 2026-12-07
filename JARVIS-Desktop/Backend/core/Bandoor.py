@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Bhandoor protocol: the paired phone (or a voice command on the PC) seals the whole PC behind a full-screen lock that stays on top of
-everything until it is opened again with the Bhandoor PIN (Ctrl+Shift+Alt+D on the PC) or from the phone.
+"""Barndoor protocol: the paired phone (or a voice command on the PC) seals the whole PC behind a full-screen lock that stays on top of
+everything until it is opened again with the Barndoor PIN (Ctrl+Shift+Alt+D on the PC) or from the phone.
 
 This module is the state and the PIN; the screen itself is Frontend/GUI/bandoor.py and the phone's messages arrive through JARVIS Link.
 
@@ -45,7 +45,7 @@ def _save():
         tmp.write_text(json.dumps({"locked": _state["locked"], "since": _state["since"], "by": _state["by"]}), encoding="utf-8")
         os.replace(tmp, STATE_PATH)
     except OSError:
-        log.exception("could not save the Bhandoor state")
+        log.exception("could not save the Barndoor state")
 
 
 _load()
@@ -63,7 +63,7 @@ def _notify():
         try:
             cb(s)
         except Exception:
-            log.exception("Bhandoor listener failed")
+            log.exception("Barndoor listener failed")
 
 
 # ------------------------------------------------------------------------------------------------ PIN
@@ -80,19 +80,19 @@ def has_pin() -> bool:
 
 
 def set_pin(new: str, current: str = "") -> tuple:
-    """(ok, message). Changing an existing Bhandoor PIN needs the current one; it can't be changed while locked."""
+    """(ok, message). Changing an existing Barndoor PIN needs the current one; it can't be changed while locked."""
     if locked():
-        return False, "The PC is locked by Bhandoor. Unlock it first."
+        return False, "The PC is locked by Barndoor. Unlock it first."
     if has_own_pin() and not _check(current):
-        return False, "The current Bhandoor PIN isn't right."
+        return False, "The current Barndoor PIN isn't right."
     if new == "":
         Config.save({"BandoorPin": ""})
-        return True, "The Bhandoor PIN is removed; Jarvis' security PIN is used instead." if Pin.is_set() else "The Bhandoor PIN is removed."
+        return True, "The Barndoor PIN is removed; Jarvis' security PIN is used instead." if Pin.is_set() else "The Barndoor PIN is removed."
     if not Pin.valid(new):
         return False, "Use 4 to 8 digits."
     salt = os.urandom(16)
     Config.save({"BandoorPin": f"pbkdf2${ITER}${salt.hex()}${_hash(new, salt)}"})
-    return True, "Bhandoor PIN saved."
+    return True, "Barndoor PIN saved."
 
 
 def _check(answer: str) -> bool:
@@ -119,14 +119,14 @@ def lock(by: str = "this PC", allow_without_pin: bool = False) -> tuple:
     """(ok, message)."""
     with _lock:
         if _state["locked"]:
-            return True, "Bhandoor protocol is already active."
+            return True, "Barndoor protocol is already active."
         if not has_pin() and not allow_without_pin:
-            return False, "Set a Bhandoor PIN on the PC first (Settings > Security), so the PC can be opened again."
+            return False, "Set a Barndoor PIN on the PC first (Settings > Security), so the PC can be opened again."
         _state.update(locked=True, since=time.time(), by=by, fails=0, until=0.0, pause=30.0, wrong=0)
         _save()
-    log.warning("BHANDOOR PROTOCOL ACTIVE (by %s)", by)
+    log.warning("BARNDOOR PROTOCOL ACTIVE (by %s)", by)
     _notify()
-    return True, "Bhandoor protocol active. Bhandoor mode is on: every display is covered."
+    return True, "Barndoor protocol active. Barndoor mode is on: every display is covered."
 
 
 def unlock_with_pin(answer: str) -> tuple:
@@ -149,10 +149,10 @@ def unlock_with_pin(answer: str) -> tuple:
                 _state.update(fails=0, until=time.time() + _state["pause"], pause=min(900.0, _state["pause"] * 2))
             ok = False
     if ok:
-        log.warning("Bhandoor protocol ended with the PIN on the PC")
+        log.warning("Barndoor protocol ended with the PIN on the PC")
         _notify()
         return True, "Unlocked."
-    log.warning("Bhandoor: wrong PIN on the PC")
+    log.warning("Barndoor: wrong PIN on the PC")
     _notify()
     w = wait_s()
     return False, (f"Wrong PIN. Locked for {w} seconds." if w else f"Wrong PIN. {MAX_TRIES - _state['fails']} tries left.")
@@ -165,6 +165,6 @@ def unlock_remote(by: str) -> tuple:
             return True, "The PC isn't locked."
         _state.update(locked=False, fails=0, until=0.0, pause=30.0, by="")
         _save()
-    log.warning("Bhandoor protocol ended from %s", by)
+    log.warning("Barndoor protocol ended from %s", by)
     _notify()
     return True, "Unlocked from your phone."

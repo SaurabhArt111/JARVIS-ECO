@@ -204,9 +204,9 @@ end-to-end encrypted link, the tokens are never sent in the clear. A JARVIS Serv
 * Plain `http://` / `ws://` is accepted by the apps only for private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, `.local`, localhost);
   anything on the internet must be `https://` / `wss://`.
 
-## 13. Bhandoor protocol (v1.1)
+## 13. Barndoor protocol (v1.1)
 
-The phone seals the PC behind a full-screen lock that stays above every window until it is opened with the Bhandoor PIN on the PC
+The phone seals the PC behind a full-screen lock that stays above every window until it is opened with the Barndoor PIN on the PC
 (Ctrl+Shift+Alt+D) or from the phone.
 
 ```

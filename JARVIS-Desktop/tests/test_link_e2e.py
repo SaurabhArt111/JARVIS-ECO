@@ -102,7 +102,7 @@ def test_kotlin_phone_against_python_pc(tmp_path, monkeypatch):
         assert wait_for("TOOL").startswith("TOOL tool system")
         assert wait_for("FILE") == "FILE true"
         assert "Relation: user's brother" in wait_for("BRAIN")
-        assert wait_for("BANDLOCK") == "BANDLOCK true locked=true"       # Bhandoor protocol, Kotlin phone -> Python PC
+        assert wait_for("BANDLOCK") == "BANDLOCK true locked=true"       # Barndoor protocol, Kotlin phone -> Python PC
         assert wait_for("BANDUNLOCK") == "BANDUNLOCK true locked=false"
         assert f"CFG {relay_url}" in seen                                 # the PC handed its server address to the phone
         wait_for("READY")

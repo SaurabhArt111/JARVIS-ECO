@@ -56,12 +56,14 @@ object Screens {
         "settings:about" -> AboutPage()
         "permissions" -> PermissionsScreen()
         "capabilities" -> CapabilitiesScreen()
+        "live_map" -> com.jarvis.assistant.ui.map.LiveMapScreen()
         else -> null
     }
 
     /** Maps the page names used by notifications and the "open the X screen" tool to a screen id. */
     fun idForPage(page: String): String? = when (page.lowercase().trim()) {
         "home", "main", "dashboard" -> "home"
+        "map", "live map", "live location", "location", "maps" -> "live_map"
         "chat" -> "chat"
         "brain", "memory", "vault", "obsidian" -> "brain"
         "link", "pc", "computer", "pc link", "devices", "pairing" -> "link"

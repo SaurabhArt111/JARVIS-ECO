@@ -97,6 +97,7 @@ class EngineTest {
     }
 
     @Test fun aPendingQuestionIsAnsweredWithoutTheAiBeingAsked() {
+        env.settings.set(Keys.FAST_COMMANDS, "Off")              // this test is about the AI path
         env.contacts.contacts = listOf(
             ContactMatch("1", "Mom", listOf(ContactNumber("111", "mobile"))), ContactMatch("2", "Mom Work", listOf(ContactNumber("222", "work"))))
         llm.call("call", mapOf("contact" to "mom"))
@@ -157,6 +158,7 @@ class EngineTest {
 
     // ---------------------------------------------------------------------------------------------------- offline & failures
     @Test fun whenTheAiIsUnreachableSimpleCommandsStillWork() {
+        env.settings.set(Keys.FAST_COMMANDS, "Off")
         llm.fail(LlmException("No internet.", LlmErrorKind.NETWORK))
         val r = submit("set the volume to 40")
         assertEquals(40, env.device.vol); assertEquals(true, r.extras["offline"])
@@ -175,6 +177,18 @@ class EngineTest {
         assertEquals(listOf(Requirement.API_KEY), r.missing)
     }
 
+    // v1.4.1 fast path
+    @Test fun clearSingleCommandsSkipTheAi() {
+        val r = submit("set the volume to 40")
+        assertEquals(40, env.device.vol); assertTrue(llm.requests.isEmpty()); assertEquals(true, r.extras["fast"])
+    }
+
+    @Test fun questionsAndMultiStepRequestsStillGoToTheAi() {
+        llm.say("Sure."); llm.say("Done.")
+        submit("set the volume to 40 and tell me a joke")
+        assertTrue(llm.requests.isNotEmpty())
+    }
+
     @Test fun noProviderConfiguredStillRunsOfflineCommands() {
         llm.isConfigured = false
         submit("set the volume to 35")
@@ -188,6 +202,7 @@ class EngineTest {
     }
 
     @Test fun fallbackCanBeSwitchedOff() {
+        env.settings.set(Keys.FAST_COMMANDS, "Off")
         env.settings.set(Keys.AGENT_FALLBACK, "Off"); llm.fail(LlmException("No internet.", LlmErrorKind.NETWORK))
         val r = submit("set the volume to 40")
         assertEquals(ReplyKind.ERROR, r.kind); assertEquals(30, env.device.vol)

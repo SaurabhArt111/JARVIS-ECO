@@ -95,6 +95,7 @@ class LinkService : Service() {
             scope = s
             c.link.start()
             statusJob = s.launch { c.link.status.collect { st -> update(st) } }
+            s.launch { c.link.transfers.collect { all -> Transfers.notify(this@LinkService, all) } }
             watchNetwork()
         }
         running = true

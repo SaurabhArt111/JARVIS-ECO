@@ -35,7 +35,17 @@ class LinkScreen : SettingsPage() {
     /** The page is split into tabs (v1.1): one long scroll of every link tool was hard to use. */
     private var tab = startTab?.also { startTab = null } ?: "status"
 
+    /** v1.4.1: swipe left / right moves between the tabs. */
+    override fun onSwipe(next: Boolean): Boolean {
+        val i = TABS.indexOf(tab) + if (next) 1 else -1
+        if (i !in TABS.indices) return false
+        tab = TABS[i]; host.rebuild(); return true
+    }
+
     companion object {
+        val TABS = listOf("status", "control", "share", "server", "settings")
+        /** App icons sent by the PC, kept for the whole app session (they rarely change). */
+        val winIcons = HashMap<String, android.graphics.Bitmap>()
         /** Open on this tab ("control", "share", …) - set by Home's one-tap buttons. */
         @JvmStatic var startTab: String? = null
     }
@@ -90,11 +100,14 @@ class LinkScreen : SettingsPage() {
         }
 
         // ---- tabs
-        val tabs = listOf("status" to s(R.string.link_tab_status), "control" to s(R.string.link_tab_control), "share" to s(R.string.link_tab_share),
-            "server" to s(R.string.link_tab_server), "settings" to s(R.string.link_tab_settings))
+        val tabs = TABS.map { it to s(when (it) { "status" -> R.string.link_tab_status; "control" -> R.string.link_tab_control; "share" -> R.string.link_tab_share
+            "server" -> R.string.link_tab_server; else -> R.string.link_tab_settings }) }
         val strip = ui.row(8) { setPadding(0, ui.dp(10), 0, ui.dp(4)) }
         tabs.forEach { (k, label) -> strip.addView(ui.chip(label, tab == k) { if (tab != k) { tab = k; host.rebuild() } }) }
-        c.addView(ui.hscroll(strip))
+        val hs = ui.hscroll(strip)
+        c.addView(hs)
+        // keep the selected tab in view (the strip is wider than the screen)
+        hs.post { strip.getChildAt(TABS.indexOf(tab)).let { v -> if (v != null) hs.smoothScrollTo((v.left - ui.dp(24)).coerceAtLeast(0), 0) } }
         when (tab) {
             "control" -> { controlTab(c, st); return }
             "share" -> { shareTab(c); return }
@@ -170,6 +183,7 @@ class LinkScreen : SettingsPage() {
     // ================================================================================================ tabs
     private fun controlTab(c: LinearLayout, st: LinkStatus) {
         if (app.linkStore.peers().isEmpty()) { c.addView(ui.emptyState("link", s(R.string.link_state_unpaired), s(R.string.link_pair_how))); return }
+        c.addView(com.jarvis.assistant.link.Transfers.card(ui, app.link))
         if (st.connected) quickActions(c) else c.addView(ui.card { addView(ui.muted(s(R.string.link_control_offline), 13.5f)) })
         if (st.connected) windowsCard(c)
         bandoorCard(c)
@@ -181,62 +195,103 @@ class LinkScreen : SettingsPage() {
      * work asks to save on the PC instead of losing it. Protected windows (terminals, JARVIS, Windows system) have no close button.
      */
     private fun windowsCard(c: LinearLayout) {
-        c.addView(ui.sectionHeader(s(R.string.win_section)))
-        val list = ui.column(gap = 8)
+        // v1.4.1 layout: app icon + name, the window title, then one quiet row of actions; tap the card to bring it to the front.
         val status = ui.muted(s(R.string.win_loading), 13f)
+        val refresh = ui.iconButton("refresh_cw", s(R.string.win_refresh), ui.pal.muted, 18) {}
+        c.addView(ui.row(8) {
+            addView(ui.sectionHeader(s(R.string.win_section)), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(refresh)
+        })
+        c.addView(status)
+        val list = ui.column(gap = 8)
+        c.addView(list)
         var displays = 1
+
+        fun appIcon(key: String, name: String): android.view.View {
+            val bmp = winIcons[key]
+            val box = android.widget.FrameLayout(activity).apply {
+                background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(ui.pal.accent, 26), 12)
+                layoutParams = LinearLayout.LayoutParams(ui.dp(42), ui.dp(42))
+            }
+            if (bmp != null) box.addView(android.widget.ImageView(activity).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER },
+                android.widget.FrameLayout.LayoutParams(ui.dp(28), ui.dp(28), android.view.Gravity.CENTER))
+            else box.addView(ui.text(name.take(1).uppercase().ifBlank { "?" }, 17f, ui.pal.accent, bold = true).apply { gravity = android.view.Gravity.CENTER },
+                android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            return box
+        }
+
         fun load() {
             status.text = s(R.string.win_loading)
             viewScope.launch {
-                val r = app.link.toolOnPc("pc_windows", mapOf("action" to "list"))
+                val r = app.link.toolOnPc("pc_windows", mapOf("action" to "list", "icons" to true))
                 list.removeAllViews()
                 if (!r.ok) { status.text = r.text.ifBlank { s(R.string.win_failed) }; return@launch }
+                @Suppress("UNCHECKED_CAST")
+                (r.data["icons"] as? Map<String, Any?>)?.forEach { (k, v) ->
+                    if (!winIcons.containsKey(k)) try {
+                        val bytes = android.util.Base64.decode(v.toString(), android.util.Base64.DEFAULT)
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { winIcons[k] = it }
+                    } catch (_: Exception) { }
+                }
                 @Suppress("UNCHECKED_CAST")
                 val wins = (r.data["windows"] as? List<Map<String, Any?>>).orEmpty()
                 displays = (r.data["displays"] as? List<*>)?.size ?: 1
                 status.text = r.text
-                for (w in wins) {
+                var lastDisp = -1
+                for (w in wins.sortedBy { (it["display"] as? Number)?.toInt() ?: 1 }) {
                     val id = (w["id"] as? Number)?.toLong() ?: continue
                     val title = w["title"]?.toString().orEmpty()
+                    val name = (w["name"] ?: w["app"])?.toString().orEmpty()
                     val disp = (w["display"] as? Number)?.toInt() ?: 1
-                    val line = ui.muted(listOfNotNull(w["app"]?.toString(), if (displays > 1) s(R.string.win_display, disp) else null,
-                        if (w["minimized"] == true) s(R.string.win_minimized) else if (w["maximized"] == true) s(R.string.win_maximized) else null,
-                        if (w["active"] == true) s(R.string.win_active) else null).joinToString(" · "), 12f)
+                    if (displays > 1 && disp != lastDisp) { lastDisp = disp; list.addView(ui.muted(s(R.string.win_display, disp).uppercase(), 11.5f).apply { setPadding(ui.dp(6), ui.dp(6), 0, 0) }) }
+                    val state = listOfNotNull(if (w["minimized"] == true) s(R.string.win_minimized) else if (w["maximized"] == true) s(R.string.win_maximized) else null,
+                        if (w["active"] == true) s(R.string.win_active) else null).joinToString(" · ")
+                    val line = ui.muted(state, 12f, maxLines = 1)
                     fun act(action: String, extra: Map<String, Any?> = emptyMap()) {
                         line.text = "…"
-                        viewScope.launch { val res = app.link.toolOnPc("pc_windows", mapOf("action" to action, "id" to id) + extra); line.text = res.text; if (res.ok && action != "focus") load() }
+                        viewScope.launch { val res = app.link.toolOnPc("pc_windows", mapOf("action" to action, "id" to id, "icons" to false) + extra); line.text = res.text; if (res.ok && action != "focus") load() }
                     }
-                    val buttons = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(6))
-                    fun b(icon: String, label: String, go: () -> Unit) = buttons.addView(ui.iconButton(icon, label, ui.pal.text, 20) { go() })
-                    b("monitor", s(R.string.win_focus)) { act("focus") }
+                    val bar = ui.row(0) {
+                        background = ui.rounded(ui.pal.panel2, 14)
+                        setPadding(ui.dp(2), 0, ui.dp(2), 0)
+                    }
+                    fun b(icon: String, label: String, tint: Int = ui.pal.text, go: () -> Unit) =
+                        bar.addView(ui.iconButton(icon, label, tint, 18) { go() }, LinearLayout.LayoutParams(0, ui.dp(44), 1f))
                     b("minus", s(R.string.win_min)) { act("minimize") }
                     b(if (w["maximized"] == true) "minimize_2" else "maximize_2", s(R.string.win_max)) { act(if (w["maximized"] == true) "restore" else "maximize") }
                     b("arrow_left", s(R.string.win_snap_left)) { act("snap", mapOf("where" to "left")) }
                     b("arrow_right", s(R.string.win_snap_right)) { act("snap", mapOf("where" to "right")) }
                     if (displays > 1) b("columns", s(R.string.win_move)) { act("move", mapOf("display" to (disp % displays) + 1)) }
-                    if (w["protected"] != true) b("x", s(R.string.win_close)) {
+                    if (w["protected"] != true) b("x", s(R.string.win_close), ui.pal.err) {
                         com.jarvis.assistant.platform.Biometric.confirm(activity, s(R.string.win_close_title), title.take(60)) { ok, why ->
                             if (ok) act("close") else line.text = why
                         }
                     }
-                    list.addView(ui.card(padV = 12, gap = 4) {
-                        addView(ui.text(title.ifBlank { s(R.string.win_untitled) }, 14.5f, bold = w["active"] == true, maxLines = 2))
-                        addView(line)
-                        addView(buttons, LinearLayout.LayoutParams(MATCH, WRAP))
-                    })
+                    val card = ui.card(padH = 14, padV = 12, gap = 10) {
+                        addView(ui.row(12) {
+                            addView(appIcon(w["icon"]?.toString().orEmpty(), name))
+                            addView(ui.column(gap = 1) {
+                                addView(ui.text(name.ifBlank { s(R.string.win_untitled) }, 15f, bold = true, maxLines = 1))
+                                addView(ui.muted(title.ifBlank { s(R.string.win_untitled) }, 12.5f, maxLines = 1).apply { ellipsize = android.text.TextUtils.TruncateAt.END })
+                                if (state.isNotEmpty()) addView(line)
+                            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                            if (w["active"] == true) addView(android.view.View(activity).apply { background = ui.rounded(ui.pal.ok, 5) }, LinearLayout.LayoutParams(ui.dp(9), ui.dp(9)))
+                        })
+                        addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+                    }
+                    card.isClickable = true
+                    card.setOnClickListener { act("focus") }
+                    card.contentDescription = "$name: $title"
+                    list.addView(card)
                 }
                 if (wins.isEmpty()) list.addView(ui.muted(s(R.string.win_none), 13f))
             }
         }
-        c.addView(ui.row(8) {
-            addView(status, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(ui.iconButton("refresh_cw", s(R.string.win_refresh)) { load() })
-        })
-        c.addView(list)
+        refresh.setOnClickListener { load() }
         load()
     }
 
-    /** Bhandoor protocol: seal the PC behind its full-screen lock, or open it again. */
+    /** Barndoor protocol: seal the PC behind its full-screen lock, or open it again. */
     private fun bandoorCard(c: LinearLayout) {
         c.addView(ui.sectionHeader(s(R.string.band_section)))
         val stateText = ui.text("", 16f, bold = true)
@@ -277,9 +332,10 @@ class LinkScreen : SettingsPage() {
     }
 
     private fun shareTab(c: LinearLayout) {
+        c.addView(com.jarvis.assistant.link.Transfers.card(ui, app.link))
         // ---- Walls with Ear
         c.group(s(R.string.ear_section), s(R.string.ear_section_sub)) {
-            choice(s(R.string.ear_policy), Keys.EAR_ALLOW, listOf("ask" to s(R.string.ear_policy_ask), "allow" to s(R.string.ear_policy_allow), "off" to s(R.string.ui_off)), "ask", s(R.string.ear_policy_sub))
+            segmented(s(R.string.ear_policy), Keys.EAR_ALLOW, listOf("ask" to s(R.string.ear_policy_ask), "allow" to s(R.string.ear_policy_allow), "off" to s(R.string.ui_off)), "ask", s(R.string.ear_policy_sub))
             val listening = com.jarvis.assistant.link.Ear.sinkSid.isNotEmpty()
             link(if (listening) s(R.string.ear_stop_listen) else s(R.string.ear_listen_pc), s(R.string.ear_listen_pc_sub), "radio") {
                 viewScope.launch {
@@ -295,6 +351,7 @@ class LinkScreen : SettingsPage() {
 
         // ---- live location
         c.group(s(R.string.loc_section), s(R.string.loc_section_sub)) {
+            link(s(R.string.map_open), s(R.string.map_open_sub), "map-pin") { com.jarvis.assistant.ui.Screens.create("live_map")?.let { host.push(it) } }
             if (!app.extras.locationPermitted()) link(s(R.string.loc_permission), s(R.string.loc_permission_sub), "map-pin") {
                 activity.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7301)
             }
@@ -337,6 +394,27 @@ class LinkScreen : SettingsPage() {
                 addView(ui.iconBadge("database", if (base.isEmpty()) ui.pal.warn else ui.pal.ok, 40))
                 addView(ui.column(gap = 2) { addView(ui.text(s(R.string.server_title), 16f, bold = true)); addView(line) }, LinearLayout.LayoutParams(0, WRAP, 1f))
             })
+            // v1.4.1: what the server said last (check-in time, announcement, newer version) - refreshed when this tab opens
+            val sync = com.jarvis.assistant.data.ServerSync
+            val live = ui.text("", 13.5f)
+            fun liveText(): String {
+                val bits = ArrayList<String>()
+                bits += when {
+                    base.isEmpty() -> s(R.string.server_none)
+                    sync.lastHelloAt == 0L -> s(R.string.server_never)
+                    sync.lastHelloOk == true -> s(R.string.server_last_ok, android.text.format.DateUtils.getRelativeTimeSpanString(sync.lastHelloAt).toString())
+                    else -> s(R.string.server_last_bad, sync.lastError.ifBlank { "?" })
+                }
+                if (sync.latestVersion.isNotBlank()) bits += s(R.string.server_update, sync.latestVersion)
+                if (sync.announcement.isNotBlank()) bits += "📣 " + sync.announcement
+                return bits.joinToString("\n")
+            }
+            live.text = liveText()
+            addView(live)
+            if (base.isNotEmpty()) viewScope.launch {
+                withContext(Dispatchers.IO) { try { sync.hello(activity, app) } catch (_: Exception) { false } }
+                live.text = liveText()
+            }
             addView(ui.muted(s(R.string.server_about), 12.5f))
             addView(ui.row(10) {
                 addView(ui.button(s(R.string.server_test), Ui.Kind.GHOST, "activity") {
@@ -361,6 +439,7 @@ class LinkScreen : SettingsPage() {
         c.group(s(R.string.link_relay)) {
             flag(s(R.string.server_use_pc), s(R.string.server_use_pc_sub), com.jarvis.assistant.data.ServerSync.USE_PC_SERVER, true)
             textRow(s(R.string.link_relay), Keys.LINK_RELAY_URL, com.jarvis.assistant.BuildConfig.JARVIS_SERVER_URL.ifBlank { "https://jarvis.example.com" }, s(R.string.link_relay_sub), { relayError(it) }) {
+                com.jarvis.assistant.data.ServerSync.normalizeStored(app)
                 app.link.kickNow(); com.jarvis.assistant.data.ServerSync.syncNow(); host.rebuild()
             }
             secretRow(s(R.string.link_relay_token), Keys.LINK_RELAY_TOKEN, "RELAY_TOKEN") { app.link.kickNow() }
@@ -399,7 +478,7 @@ class LinkScreen : SettingsPage() {
             textRow(s(R.string.link_device_name), Keys.LINK_DEVICE_NAME, android.os.Build.MODEL ?: "Phone")
         }
         st.relays.firstOrNull()?.let { r ->
-            if (settings.get(Keys.LINK_RELAY_URL).isBlank()) c.addView(ui.banner(s(R.string.link_relay_found, r), ui.pal.accent, "info", "Use" to { settings.set(Keys.LINK_RELAY_URL, r); app.link.kickNow(); host.rebuild() }))
+            if (settings.get(Keys.LINK_RELAY_URL).isBlank()) c.addView(ui.banner(s(R.string.link_relay_found, r), ui.pal.accent, "info", "Use" to { settings.set(Keys.LINK_RELAY_URL, com.jarvis.core.net.ServerUrl.httpBase(r).ifEmpty { r }); app.link.kickNow(); host.rebuild() }))
         }
         c.group(s(R.string.link_sharing_section)) {
             flag(s(R.string.link_handoff), s(R.string.link_handoff_sub), Keys.LINK_HANDOFF, true)

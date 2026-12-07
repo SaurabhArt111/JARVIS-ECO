@@ -38,9 +38,9 @@
     <string name="ear_section">Walls with Ear</string>
     <string name="ear_section_sub">Hear the other device\'s microphone live, like a one-way call. The device whose microphone is on always shows it.</string>
     <string name="ear_policy">Let the PC listen to this phone</string>
-    <string name="ear_policy_ask">Ask each time</string>
+    <string name="ear_policy_ask">Ask</string>
     <string name="ear_policy_allow">Allow</string>
-    <string name="ear_policy_sub">Ask = a notification here must be accepted within 20 s. Allow = starts without asking (the notification still shows it is on).</string>
+    <string name="ear_policy_sub">Off = the PC can never listen. Ask = a notification here must be accepted within 20 s. Allow = starts without asking (the notification still shows it is on).</string>
     <string name="ear_listen_pc">Listen to the PC</string>
     <string name="ear_stop_listen">Stop listening</string>
     <string name="ear_listen_pc_sub">Plays the PC\'s microphone on this phone. The PC must allow it.</string>

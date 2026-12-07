@@ -31,7 +31,7 @@ from Backend.core.Result import Result
 _P = r"^\W*(?:(?:hey|ok|okay)\s+)?(?:jarvis[,\s]+)?(?:please\s+)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?"
 _DAY = r"(?P<day>today|tonight|tomorrow|this week|the week|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
 
-_BAND = r"(?:bhan?doo?r|bandoo?r|bhandor|bandor)\s+protocol"
+_BAND = r"(?:barn\s?doo?r|bhan?doo?r|bandoo?r|bhandor|bandor)\s+protocol"
 _RULES = [
     ("bandoor_on", re.compile(_P + r"(?:activate|start|enable|engage|turn on|initiate|run)\s+(?:the\s+)?" + _BAND + r"\W*$|^" + _P[1:] + _BAND + r"\s+(?:on|activate|now)\W*$", re.I)),
     # agenda / reminders / tasks
@@ -50,6 +50,12 @@ _RULES = [
     ("volume_set", re.compile(_P + r"(?:(?:set|make|put|change|turn)\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(?P<n>\d{1,3})\s*(?:%|percent)?\W*$", re.I)),
     ("volume", re.compile(_P + r"(?:turn\s+(?:the\s+)?volume\s+|volume\s+)(?P<dir>up|down)\W*$", re.I)),
     ("volume", re.compile(_P + r"(?P<dir>increase|raise|decrease|lower|reduce)\s+(?:the\s+)?volume\W*$", re.I)),
+    # v5.9.1: "make a skill that converts currencies" - Jarvis writes it, you approve it (Backend/ai/SkillMaker.py)
+    ("make_skill", re.compile(_P + r"(?:make|create|build|write|add)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:skill|feature|function|ability)\s*(?:that|which|to|for|:|-)?\s*(?P<req>.{4,})$", re.I)),
+    # v5.9.1: Jarvis's own microphone ("off mic", "mic on", "mute your mic") - also what the phone sends for "desktop jarvis off mic"
+    ("mic", re.compile(_P + r"(?:turn\s+|switch\s+|put\s+)?(?P<dir>off|on)\s+(?:the\s+|your\s+|my\s+)?(?:mic|microphone|listening)\W*$", re.I)),
+    ("mic", re.compile(_P + r"(?:turn\s+|switch\s+)?(?:the\s+|your\s+)?(?:mic|microphone)\s+(?P<dir>off|on)\W*$", re.I)),
+    ("mic", re.compile(_P + r"(?P<dir>mute|unmute|stop|start)\s+(?:the\s+|your\s+)?(?:mic|microphone|listening)\W*$", re.I)),
     ("mute", re.compile(_P + r"(?P<act>mute|unmute)(?:\s+(?:the\s+)?(?:pc|computer|sound|volume|audio))?\W*$", re.I)),
     ("brightness_set", re.compile(_P + r"(?:set\s+)?(?:the\s+)?brightness\s+(?:to\s+|at\s+)?(?P<n>\d{1,3})\s*%?\W*$", re.I)),
     # timers
@@ -109,7 +115,7 @@ def instant(text: str, ctx):
     from Backend.ai import Tools
     from Backend.core import Util
     t = (Util.strip_wake(text) or text or "").strip()
-    if not t or len(t) > 90:
+    if not t or (len(t) > 90 and not re.match(r"(?i)\W*(?:(?:hey|ok)\s+)?(?:jarvis[,\s]+)?(?:please\s+)?(?:make|create|build|write|add)\b.{0,30}\b(?:skill|feature)\b", t)) or len(t) > 400:
         return None
     for kind, rx in _RULES:
         m = rx.match(t)
@@ -137,6 +143,16 @@ def instant(text: str, ctx):
             if kind == "volume":
                 up = g["dir"].lower() in ("up", "increase", "raise")
                 return _out(Tools.execute("system", {"action": "volume_up" if up else "volume_down"}, ctx))
+            if kind == "make_skill":
+                return _out(Tools.execute("make_skill", {"request": g["req"]}, ctx))
+            if kind == "mic":
+                on = g["dir"].lower() in ("on", "unmute", "start")
+                if not hasattr(ctx, "set_mic"):
+                    return None
+                ctx.set_mic(on)
+                return Result("Microphone on - I'm listening again." if on else
+                              "Microphone off. I won't listen until you turn it back on (the mic button, the hotkey, or \"PC Jarvis mic on\" from your phone).",
+                              icon="mic" if on else "mic-off", kind="action")
             if kind == "mute":
                 return _out(Tools.execute("system", {"action": g["act"].lower()}, ctx))
             if kind == "brightness_set":

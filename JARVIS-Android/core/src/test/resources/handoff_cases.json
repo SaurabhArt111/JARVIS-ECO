@@ -1,5 +1,5 @@
 {
- "_about": "Command handover rules (docs/LINK_PROTOCOL.md \u00a78). Run by JARVIS-Desktop/tests/test_link.py and the Android HandoffTest. target: local | phone | pc. out: the text that runs there (null = unchanged). tool: a direct tool instead of text.",
+ "_about": "Command handover rules (docs/LINK_PROTOCOL.md §8). Run by JARVIS-Desktop/tests/test_link.py and the Android HandoffTest. target: local | phone | pc. out: the text that runs there (null = unchanged). tool: a direct tool instead of text.",
  "cases": [
   {
    "here": "desktop",
@@ -288,6 +288,48 @@
    "text": "make a call to Rahul",
    "target": "local",
    "out": null
+  },
+  {
+   "here": "android",
+   "text": "Desktop jarvis off mic",
+   "target": "pc",
+   "out": "off mic"
+  },
+  {
+   "here": "android",
+   "text": "tell my pc to set a reminder at 6 pm to call mom",
+   "target": "pc",
+   "out": "set a reminder at 6 pm to call mom"
+  },
+  {
+   "here": "desktop",
+   "text": "phone jarvis set a timer for 5 minutes",
+   "target": "phone",
+   "out": "set a timer for 5 minutes"
+  },
+  {
+   "here": "android",
+   "text": "PC Jarvis, lock",
+   "target": "pc",
+   "out": "lock"
+  },
+  {
+   "here": "desktop",
+   "text": "ask my phone to set an alarm for 6 am",
+   "target": "phone",
+   "out": "set an alarm for 6 am"
+  },
+  {
+   "here": "desktop",
+   "text": "set a timer on my phone for 10 minutes",
+   "target": "phone",
+   "out": "set a timer for 10 minutes"
+  },
+  {
+   "here": "android",
+   "text": "remind me at 7 on my PC to stretch",
+   "target": "pc",
+   "out": "remind me at 7 to stretch"
   }
  ]
 }

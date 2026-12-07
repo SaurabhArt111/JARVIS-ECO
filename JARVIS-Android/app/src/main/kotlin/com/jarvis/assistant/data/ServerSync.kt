@@ -74,7 +74,7 @@ object ServerSync {
         if (url.isEmpty() || com.jarvis.core.net.ServerUrl.isLoopback(url)) return     // the PC's "localhost" is not reachable from the phone
         val mine = c.settings.get(Keys.LINK_RELAY_URL).trim()
         if (mine.isNotEmpty() && !c.settings.flag(USE_PC_SERVER, true)) return
-        if (com.jarvis.core.net.ServerUrl.httpBase(mine) != url) {
+        if (mine != url) {                       // v1.4.1: also rewrites an old "ws://host:8787/ws" to the API form "http://host:8787"
             c.settings.set(Keys.LINK_RELAY_URL, url.take(200))
             c.appLog.i("Server", "using the PC's JARVIS Server")
         }
@@ -83,18 +83,27 @@ object ServerSync {
         syncNow()
     }
 
+    /** v1.4.1: the setting always holds the API address (http(s)://host[:port]); older versions stored the relay socket (ws://…/ws). */
+    fun normalizeStored(c: AppContainer) {
+        val raw = c.settings.get(Keys.LINK_RELAY_URL).trim()
+        if (raw.isEmpty()) return
+        val base = com.jarvis.core.net.ServerUrl.httpBase(raw)
+        if (base.isNotEmpty() && base != raw) { c.settings.set(Keys.LINK_RELAY_URL, base); c.appLog.i("Server", "server address tidied to its API form") }
+    }
+
     /** A server heard on this Wi-Fi, used when none is set. */
     /** Only with "ServerAutoDiscover" switched on by hand (v1.3: the app uses the configured URL, like an API, and does not look around). */
     private fun adoptFromLan(c: AppContainer) {
         if (!c.settings.flag("ServerAutoDiscover", false) || c.serverUrl().isNotBlank()) return
         val url = c.link.status.value.relays.firstOrNull() ?: return
-        c.settings.set(Keys.LINK_RELAY_URL, url)
+        c.settings.set(Keys.LINK_RELAY_URL, com.jarvis.core.net.ServerUrl.httpBase(url).ifEmpty { url })
         c.appLog.i("Server", "found a JARVIS Server on this Wi-Fi")
     }
 
     private fun token(c: AppContainer) = c.reportToken()
 
     suspend fun hello(ctx: Context, c: AppContainer): Boolean {
+        normalizeStored(c)
         val base = serverBase(c)
         if (base.isEmpty() || !c.settings.flag(Keys.CRASH_REPORTS, true)) return false
         problemWith(c.serverUrl())?.let { lastHelloOk = false; lastError = it; return false }

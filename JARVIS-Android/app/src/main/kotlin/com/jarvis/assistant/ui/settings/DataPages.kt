@@ -121,6 +121,26 @@ class DiagnosticsPage : SettingsPage() {
     override val id = "settings:diagnostics"
     override fun title() = s(R.string.ui_set_diagnostics)
 
+    private var diagStatus: android.widget.TextView? = null
+
+    /** Queues a report (kind "log" or "crash") with the redacted app log and uploads at once; says what happened. */
+    private fun sendToServer(kind: String, title: String, body: String) {
+        val st = diagStatus
+        st?.text = s(R.string.diag_sending)
+        viewScope.launch {
+            val n = withContext(Dispatchers.IO) {
+                val log = com.jarvis.core.util.LogRedactor.redact(app.appLog.readTail(48 * 1024), 48_000)
+                val errors = log.lines().filter { it.contains(" E/") || it.contains(" W/") }.takeLast(80).joinToString("\n")
+                com.jarvis.assistant.data.CrashReporter.queue(activity, if (kind == "crash") "crash" else "issue", title.take(120), logs = log,
+                    note = if (kind == "crash") body.take(8000) else "Sent from Settings > Diagnostics.\n\nWarnings and errors:\n$errors")
+                com.jarvis.assistant.data.CrashReporter.upload(activity, app.http, app.serverUrl(), app.reportToken(), true)
+            }
+            val msg = if (n > 0) s(R.string.crash_sent) else if (app.serverUrl().isBlank()) s(R.string.server_none) else s(R.string.crash_queued)
+            (diagStatus ?: st)?.text = msg
+            com.jarvis.assistant.link.LinkUi.received(activity, msg)
+        }
+    }
+
     private fun versionName(): String = try { activity.packageManager.getPackageInfo(activity.packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } } catch (e: Exception) { "?" }
 
     override fun fill(c: LinearLayout) {
@@ -131,6 +151,7 @@ class DiagnosticsPage : SettingsPage() {
                 addView(ui.text(crash.take(1500), 11.5f, ui.pal.muted, mono = true, selectable = true))
                 addView(ui.row(8) {
                     addView(ui.button(s(R.string.ui_share), Ui.Kind.GHOST) { FileActions.shareText(activity, crash) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    addView(ui.button(s(R.string.diag_send), Ui.Kind.GHOST, "upload") { sendToServer("crash", crash.lines().firstOrNull { it.startsWith("exception:") }?.removePrefix("exception:")?.trim() ?: "Crash", crash) }, LinearLayout.LayoutParams(0, WRAP, 1f))
                     addView(ui.button(s(R.string.ui_dismiss), Ui.Kind.PRIMARY) { CrashHandler.dismiss(activity); host.rebuild() }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 })
             })
@@ -154,6 +175,12 @@ class DiagnosticsPage : SettingsPage() {
             addView(ui.button(s(R.string.ui_share), Ui.Kind.GHOST) { FileActions.shareText(activity, logView.text.toString()) }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(ui.button(s(R.string.ui_diag_clear), Ui.Kind.DANGER) { app.appLog.clear(); logView.text = s(R.string.ui_diag_empty) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         })
+        // v1.4.1: the log (errors and all) straight to your JARVIS Server's admin panel, with the status shown here
+        diagStatus = ui.muted("", 13f)
+        c.addView(ui.button(s(R.string.diag_send_log), Ui.Kind.PRIMARY, "upload") {
+            sendToServer("log", s(R.string.diag_log_title, versionName()), "")
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        c.addView(diagStatus)
         c.paragraph(s(R.string.ui_diag_log_note))
         viewScope.launch {
             val tail = withContext(Dispatchers.IO) { app.appLog.readTail(24 * 1024) }

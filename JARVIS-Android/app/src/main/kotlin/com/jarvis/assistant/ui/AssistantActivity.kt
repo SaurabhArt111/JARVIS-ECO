@@ -37,6 +37,10 @@ class AssistantActivity : BaseActivity(), SheetHooks, PageOpener {
         // v1.1: long press on Power / Home opens only the listening pill (no sheet, no dimmed background). Settings › Assistant › "Style" brings the sheet back.
         if (!intent.getBooleanExtra(EXTRA_SHEET, false) && container.settings.get(ASSIST_STYLE, "pill") == "pill") {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // v1.4.1: BaseActivity paints the window with the app colour; the pill must float over whatever is on screen (the long-press-Home
+            // assistant opened on a solid dark page while the in-app pill was see-through - this was the difference)
+            seeThrough = true
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
             val p = AssistPill(this, container, pillScope, onDismiss = { finish() }, onFullChat = { openSheet() })
             pill = p
             setContentView(p.root())

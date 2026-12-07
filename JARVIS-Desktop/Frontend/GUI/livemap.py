@@ -1,0 +1,196 @@
+# -*- coding: utf-8 -*-
+"""A small live-location map for the Phone page (v5.9.1): OpenStreetMap tiles, drag to move, wheel to zoom, double-click to zoom in.
+
+Markers: the PC, the phone (from its live "loc" frames or a fresh request) and everyone in the live location group (end-to-end encrypted
+through the JARVIS Server - only map pictures come from the tile server). Tiles load on worker threads; decoding happens on the GUI thread.
+"""
+import math
+import threading
+import time
+
+from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPen
+from PyQt5.QtWidgets import QWidget
+
+TILE = 256.0
+UA = {"User-Agent": "JARVIS-Desktop/5.9 (personal assistant; live location map)"}
+
+
+def lon_x(lon):
+    return (lon + 180.0) / 360.0
+
+
+def lat_y(lat):
+    r = math.radians(max(-85.0, min(85.0, lat)))
+    return (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2
+
+
+def distance_m(a_lat, a_lon, b_lat, b_lon):
+    r = 6371000.0
+    d_lat, d_lon = math.radians(b_lat - a_lat), math.radians(b_lon - a_lon)
+    h = math.sin(d_lat / 2) ** 2 + math.cos(math.radians(a_lat)) * math.cos(math.radians(b_lat)) * math.sin(d_lon / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+class LiveMap(QWidget):
+    tileArrived = pyqtSignal(str, bytes)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(320)
+        self.setMouseTracking(True)
+        self.zoom, self.cx, self.cy = 3.0, 0.5, 0.42
+        self.markers = []                    # dicts: name, lat, lon, acc, color, sub
+        self._tiles, self._loading, self._failed = {}, set(), {}
+        self._drag = None
+        self._fitted = False
+        self.tileArrived.connect(self._on_tile)
+
+    # ------------------------------------------------------------------ data
+    def set_markers(self, markers):
+        self.markers = [m for m in markers if m.get("lat") is not None and m.get("lon") is not None]
+        if not self._fitted:
+            self.fit()
+        self.update()
+
+    def fit(self):
+        if not self.markers or self.width() < 10:
+            return
+        xs = [lon_x(m["lon"]) for m in self.markers]
+        ys = [lat_y(m["lat"]) for m in self.markers]
+        self.cx, self.cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        sx, sy = max(1e-9, max(xs) - min(xs)), max(1e-9, max(ys) - min(ys))
+        z = min(math.log2(self.width() * 0.6 / (sx * TILE)), math.log2(self.height() * 0.55 / (sy * TILE)))
+        self.zoom = max(3.0, min(16.0, z))
+        self._fitted = True
+        self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if not self._fitted:
+            self.fit()
+
+    # ------------------------------------------------------------------ input
+    def _world(self):
+        return TILE * 2 ** self.zoom
+
+    def mousePressEvent(self, e):
+        self._drag = (e.pos(), self.cx, self.cy)
+
+    def mouseMoveEvent(self, e):
+        if self._drag and e.buttons() & Qt.LeftButton:
+            p0, cx, cy = self._drag
+            w = self._world()
+            self.cx = (cx - (e.pos().x() - p0.x()) / w) % 1.0
+            self.cy = max(0.0, min(1.0, cy - (e.pos().y() - p0.y()) / w))
+            self._fitted = True
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        self._drag = None
+
+    def _zoom_at(self, fx, fy, dz):
+        w = self._world()
+        wx, wy = self.cx + (fx - self.width() / 2) / w, self.cy + (fy - self.height() / 2) / w
+        self.zoom = max(2.0, min(19.0, self.zoom + dz))
+        w2 = self._world()
+        self.cx, self.cy = wx - (fx - self.width() / 2) / w2, max(0.0, min(1.0, wy - (fy - self.height() / 2) / w2))
+        self._fitted = True
+        self.update()
+
+    def wheelEvent(self, e):
+        self._zoom_at(e.pos().x(), e.pos().y(), e.angleDelta().y() / 240.0)
+
+    def mouseDoubleClickEvent(self, e):
+        self._zoom_at(e.pos().x(), e.pos().y(), 1.0)
+
+    # ------------------------------------------------------------------ tiles
+    def _tile(self, z, x, y):
+        key = f"{z}/{x}/{y}"
+        if key in self._tiles:
+            return self._tiles[key]
+        if key in self._loading or self._failed.get(key, 0) > time.time():
+            return None
+        self._loading.add(key)
+
+        def work():
+            data = b""
+            try:
+                import requests
+                r = requests.get(f"https://tile.openstreetmap.org/{key}.png", headers=UA, timeout=10)
+                if r.status_code == 200:
+                    data = r.content
+            except Exception:
+                data = b""
+            try:
+                self.tileArrived.emit(key, data)
+            except RuntimeError:
+                pass                                 # the widget is gone
+        threading.Thread(target=work, daemon=True).start()
+        return None
+
+    @pyqtSlot(str, bytes)
+    def _on_tile(self, key, data):
+        self._loading.discard(key)
+        img = QImage.fromData(data) if data else QImage()
+        if img.isNull():
+            self._failed[key] = time.time() + 15
+            return
+        if len(self._tiles) > 400:
+            self._tiles.clear()
+        self._tiles[key] = img
+        self.update()
+
+    def _screen(self, lat, lon):
+        w = self._world()
+        dx = lon_x(lon) - self.cx
+        if dx > 0.5:
+            dx -= 1
+        elif dx < -0.5:
+            dx += 1
+        return QPointF(self.width() / 2 + dx * w, self.height() / 2 + (lat_y(lat) - self.cy) * w)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.fillRect(self.rect(), QColor(14, 22, 36))
+        z = max(2, min(19, int(math.floor(self.zoom))))
+        n = 1 << z
+        tpx = TILE * 2 ** (self.zoom - z)
+        left = self.width() / 2 - self.cx * n * tpx
+        top = self.height() / 2 - self.cy * n * tpx
+        for ty in range(max(0, int(math.floor(-top / tpx))), min(n - 1, int(math.floor((self.height() - top) / tpx))) + 1):
+            for tx in range(int(math.floor(-left / tpx)), int(math.floor((self.width() - left) / tpx)) + 1):
+                img = self._tile(z, tx % n, ty)
+                if img is not None:
+                    p.drawImage(QRectF(left + tx * tpx, top + ty * tpx, tpx + 0.5, tpx + 0.5), img)
+        p.fillRect(self.rect(), QColor(4, 10, 22, 60))
+        for m in self.markers:
+            c = self._screen(m["lat"], m["lon"])
+            col = QColor(m.get("color", "#22D3EE"))
+            acc = float(m.get("acc") or 0)
+            r = acc / (40075016.0 * math.cos(math.radians(m["lat"]))) * self._world()
+            if 10 < r < self.width() * 2:
+                fill = QColor(col); fill.setAlpha(34)
+                p.setBrush(fill); p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 100), 1))
+                p.drawEllipse(c, r, r)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(0, 0, 0, 70)); p.drawEllipse(c + QPointF(0, 2), 13, 13)
+            p.setBrush(QColor("white")); p.drawEllipse(c, 13, 13)
+            p.setBrush(col); p.drawEllipse(c, 10.5, 10.5)
+            p.setPen(QColor("white")); p.setFont(QFont("Segoe UI", 8, QFont.Bold))
+            p.drawText(QRectF(c.x() - 10, c.y() - 10, 20, 20), Qt.AlignCenter, (m.get("name") or "?")[:1].upper())
+            label = m.get("name", "")
+            p.setFont(QFont("Segoe UI", 8, QFont.DemiBold))
+            tw = p.fontMetrics().horizontalAdvance(label) + 14
+            tag = QRectF(c.x() - tw / 2, c.y() - 38, tw, 20)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(16, 24, 40, 235)); p.drawRoundedRect(tag, 10, 10)
+            p.setPen(QColor("#EAF1FF")); p.drawText(tag, Qt.AlignCenter, label)
+        p.setFont(QFont("Segoe UI", 7))
+        attr = "© OpenStreetMap contributors"
+        aw = p.fontMetrics().horizontalAdvance(attr) + 10
+        p.fillRect(QRectF(self.width() - aw, self.height() - 16, aw, 16), QColor(255, 255, 255, 170))
+        p.setPen(QColor(40, 44, 52))
+        p.drawText(QRectF(self.width() - aw, self.height() - 16, aw - 5, 16), Qt.AlignVCenter | Qt.AlignRight, attr)
+        p.end()

@@ -16,6 +16,9 @@ import re
 from Backend.productivity import Notes, TimeParse as TP
 
 CAPABILITIES = """What this assistant (Jarvis) can really do - all of it is done by built-in features, not by you:
+- New skills: when nothing built in can do a request but a small Python function could (a converter, a specific calculator, a free web API
+  lookup), Jarvis can WRITE that skill (make_skill tool / "make a skill that ..."). It is saved for the user to read and approve on the
+  Commands page > My skills; approved skills run with the skill tool in a separate, time-limited process. Never claim a skill ran before approval.
 - Notes: save, read, edit, add to, and turn into reminders ("make a note ...", "what's on my notes").
 - Reminders & alarms: add, list, reschedule, edit, mark done, cancel ("remind me to ... at 5 pm", "reschedule it to 6").
 - Timers, volume, brightness, mute, media keys, screenshots, lock/sleep, weather, calculator, jokes.
@@ -24,7 +27,7 @@ CAPABILITIES = """What this assistant (Jarvis) can really do - all of it is done
 - JARVIS Link with the paired phone (end-to-end encrypted; direct on the same Wi-Fi, through the user's JARVIS Server otherwise): run anything on
   the phone (calls, SMS, WhatsApp, alarms, flashlight, phone apps), send files and photos both ways, shared clipboard, ring / find the phone,
   the phone's live location and a shared live-location map, "Walls with Ear" (listen through the other device's microphone).
-- Bhandoor protocol ("activate Bhandoor protocol"): a full-screen lock on every display, opened only with its PIN (Options button > Unlock) or
+- Barndoor protocol ("activate Barndoor protocol"): a full-screen lock on every display, opened only with its PIN (Options button > Unlock) or
   from the phone. The phone can start or end it and is told about wrong PINs.
 - The phone can see this PC's open windows and minimise, maximise, snap or close them (closing asks the app, so unsaved work is offered for saving).
 - Wi-Fi, Bluetooth, hotspot and airplane mode switches (after the Security PIN), Dynamic Island, crash reports to the user's JARVIS Server.

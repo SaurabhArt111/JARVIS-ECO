@@ -142,7 +142,13 @@ class AndroidSpeaker(context: Context, private val settings: Settings, private v
         try { tts?.stop() } catch (_: Exception) { }
         speaking = false
         // any caller still waiting is released by onStop; make sure none is left hanging if the engine stayed silent
-        waiters.keys.toList().forEach { waiters.remove(it)?.resume(true) }
+        // v1.4.1: ConcurrentHashMap keys.toList() threw NoSuchElementException when onDone emptied the map between size() and next().
+        // Iterating the map's own weakly-consistent iterator never throws; a waiter already resumed elsewhere is skipped.
+        val it = waiters.keys.iterator()
+        while (it.hasNext()) {
+            val k = try { it.next() } catch (_: NoSuchElementException) { break }
+            try { waiters.remove(k)?.resume(true) } catch (_: IllegalStateException) { }
+        }
     }
 
     override fun isSpeaking(): Boolean = speaking || (try { tts?.isSpeaking == true } catch (_: Exception) { false })

@@ -243,6 +243,7 @@ class MainWindow(QMainWindow):
         self.localEvent.connect(self._local_event)
         _L.listeners.append(lambda ev, text: self.localEvent.emit(ev, text))
         self.settings.goCustomize.connect(lambda: self.go(KEYS.index("customize")))
+        QTimer.singleShot(2500, self._install_transfer_panel)     # v5.9.1: file progress between PC and phone
         self.settings.toast.connect(self.toasts.show_toast)
 
         self.title.mute.toggled.connect(self._mute)
@@ -314,6 +315,14 @@ class MainWindow(QMainWindow):
             self.toasts.show_toast(level, "Offline AI", text)
         try:
             self.localai._later()
+        except Exception:
+            pass
+
+    def _install_transfer_panel(self, tries=0):
+        try:
+            from Frontend.GUI import transfer_panel
+            if transfer_panel.install() is None and tries < 20:      # the link starts a little after the window
+                QTimer.singleShot(5000, lambda: self._install_transfer_panel(tries + 1))
         except Exception:
             pass
 

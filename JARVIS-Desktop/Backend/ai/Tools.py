@@ -666,6 +666,41 @@ def t_ear(args, ctx) -> Outcome:
     return Outcome(bool(r["ok"]), r["text"], Result(r["text"], ok=bool(r["ok"]), icon="radio"))
 
 
+def t_make_skill(args, ctx) -> Outcome:
+    """v5.9.1: Jarvis writes a new skill for something it can't do yet. It is saved for the user's approval - never run unseen."""
+    from Backend.ai import SkillMaker as SM
+    req = _a(args, "request", "what", "description")
+    if not req:
+        return _fail("Tell me what the new skill should do.")
+    try:
+        d = SM.make(req)
+    except SM.SkillError as e:
+        return _fail(str(e), "code")
+    except Exception as e:
+        return _fail(f"I couldn't write the skill ({e.__class__.__name__}).", "code")
+    text = (f"I wrote a new skill, {d['name']}: {d['description']} It's waiting for your approval - open Commands › Skills to read the code "
+            f"and approve it, then ask me again.")
+    return Outcome(True, text, Result(text, icon="code", kind="action", card={"type": "info", "title": "New skill: " + d["name"], "text": d["description"]}))
+
+
+def t_skill(args, ctx) -> Outcome:
+    """Run one of the skills Jarvis wrote (only approved ones run), or list them."""
+    from Backend.ai import SkillMaker as SM
+    name = _a(args, "name").strip().lower()
+    if not name or name == "list":
+        rows = SM.list_skills()
+        if not rows:
+            return Outcome(True, "There are no custom skills yet. Ask me to make one.", None, True)
+        text = "Skills: " + "; ".join(f"{s['name']} ({'ready' if s.get('approved') else 'waiting for approval'}) - {s['description']}" for s in rows)
+        return Outcome(True, text, Result(text, icon="code"), True)
+    a = args.get("args") if isinstance(args.get("args"), dict) else {k: v for k, v in args.items() if k != "name"}
+    try:
+        r = SM.run(name, a)
+    except SM.SkillError as e:
+        return _fail(str(e), "code")
+    return Outcome(bool(r["ok"]), r["text"], Result(r["text"], ok=bool(r["ok"]), icon="code"))
+
+
 def _music_card(tr):
     return {"type": "music", "title": tr.title, "artist": tr.artist, "app": tr.app, "status": tr.status, "position": tr.live_position(), "duration": tr.duration}
 
@@ -1180,6 +1215,11 @@ SCHEMAS = [
        {"action": _s("where_is_phone | where_am_i | start_sharing | stop_sharing | members"), "minutes": {"type": "integer"}, "code": _s("Group code (optional)")}, ["action"]),
     _t("ear", "Walls with Ear: listen live through the paired phone's microphone on this PC (like a one-way call), or stop it. The phone must allow it.",
        {"action": _s("listen | stop | status")}, ["action"]),
+    _t("make_skill", "When the user asks for something none of your tools can do but a small Python function could (a converter, a calculator for something "
+       "specific, a public web API lookup, text processing), WRITE a new skill for it. It is saved for the user's approval; tell them to approve it in Commands › Skills.",
+       {"request": _s("What the skill should do, with an example")}, ["request"]),
+    _t("skill", "Run a custom skill you wrote earlier (only approved ones run). name=list shows them. Pass the skill's arguments in args.",
+       {"name": _s("Skill name, or list"), "args": {"type": "object", "description": "Arguments for the skill"}}, ["name"]),
     _t("media", "Control or identify what is playing: now_playing (use this to answer 'which song is playing'), pause, resume, next, previous.",
        {"action": _s("now_playing | pause | resume | toggle | next | previous")}, ["action"]),
     _t("window", "Windows and displays. list = what's open; focus/minimize/maximize/restore/close an app; float = a small always-on-top window in the corner "
@@ -1239,9 +1279,9 @@ SCHEMAS = [
 HANDLERS = {"open": t_open, "close": t_close, "play": t_play, "media": t_media, "window": t_window, "system": t_system, "reminder": t_reminder, "task": t_task, "agenda": t_agenda, "note": t_note,
             "timer": t_timer, "web_search": t_web_search, "search_in_browser": t_search_in_browser, "weather": t_weather, "message": t_message, "call": t_call, "phone": t_phone,
             "save_document": t_save_document, "image": t_image, "keyboard": t_keyboard, "calculate": t_calculate, "jarvis": t_jarvis, "radio": t_radio,
-            "find_songs": t_find_songs, "places": t_places, "location": t_location, "ear": t_ear}
+            "find_songs": t_find_songs, "places": t_places, "location": t_location, "ear": t_ear, "make_skill": t_make_skill, "skill": t_skill}
 
-ACTION_TOOLS = {"ear", "location", "phone", "radio", "open", "close", "play", "window", "system", "message", "call", "save_document", "image", "keyboard", "search_in_browser", "jarvis", "timer", "reminder", "note", "media", "task"}
+ACTION_TOOLS = {"make_skill", "skill", "ear", "location", "phone", "radio", "open", "close", "play", "window", "system", "message", "call", "save_document", "image", "keyboard", "search_in_browser", "jarvis", "timer", "reminder", "note", "media", "task"}
 
 
 _LEAD = r"^\W*(?:(?:hey|ok|okay|hi|yo)[\s,]+)?(?:jarvis[\s,]+)?(?:please[\s,]+)?(?:(?:can|could|would|will) you[\s,]+(?:please[\s,]+)?)?(?:go ahead and[\s,]+)?"

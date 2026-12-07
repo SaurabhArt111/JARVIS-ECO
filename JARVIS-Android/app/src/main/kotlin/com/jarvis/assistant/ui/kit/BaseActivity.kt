@@ -41,8 +41,11 @@ abstract class BaseActivity : Activity() {
         val s = container.settings
         ui = Ui(this, Themes.palette(this, s), Themes.fontScale(s))
         Edge.enable(this, lightBars = !ui.pal.dark)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ui.pal.bg))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (seeThrough) android.graphics.Color.TRANSPARENT else ui.pal.bg))
     }
+
+    /** v1.4.1: true for windows that float over other apps (the assistant pill): no app-coloured background behind the content. */
+    protected var seeThrough = false
 
     // ------------------------------------------------------------------------------------------------ back
     /** Return true if the back press was used (a screen popped, a dialog closed...). */

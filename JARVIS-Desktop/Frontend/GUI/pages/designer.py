@@ -298,17 +298,44 @@ class _Stage(QWidget):
             r = QRectF(cx - 190, 0 if shape == "Notch" else 14, 380, 62)
             p.setBrush(QColor(pal["bg"])); p.drawPath(island_shape_path(r, shape if shape != "Taskbar" else "Pill", 22))
             return
-        if stream:
-            w, h = IS.stream_size(s * k)
-            fill, rim = IS.stream_paths(QRectF(cx - w / 2, 0, w, h))
-            gg = QLinearGradient(cx - w / 2, 0, cx + w / 2, 0)
-            gg.setColorAt(0, QColor("#1B181C")); gg.setColorAt(0.5, QColor("#434345")); gg.setColorAt(1, QColor("#1B181C"))
-            p.setBrush(gg); p.drawPath(fill); p.setBrush(QColor(235, 236, 236, 92)); p.drawPath(rim)
-            p.setPen(QPen(accent, 2.4, Qt.SolidLine, Qt.RoundCap))
+        def slim_bar(text):
+            """v5.9.1: the same slim bar the island now uses for video and for music ("Creating image…" style)."""
+            bw, bh = IS.gen_size(shape.lower(), s * k)
+            bw = max(bw, 240 * s)
+            if shape == "Taskbar":
+                br = QRectF(cx - bw / 2, H - 34 - bh + 2, bw, bh)
+            else:
+                br = QRectF(cx - bw / 2, 0 if shape == "Notch" else 14, bw, bh)
+            path = island_shape_path(br, shape, bh, 0.0, 1.0 if shape in ("Notch", "Taskbar") else 0.0)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(*TASKBAR_PREVIEW_RGB, 236) if (shape == "Taskbar" and Config.flag("IslandTaskbarSync", True)) else QColor(pal["bg"]))
+            p.drawPath(path)
+            cy = br.center().y()
+            x = br.left() + br.width() * 0.07 + 8 * s
             for i in range(4):
-                p.drawLine(QPointF(cx - w * 0.40 + i * 5.5, h * 0.76), QPointF(cx - w * 0.40 + i * 5.5, h * 0.76 - h * (0.25 + 0.12 * ((i * 2) % 4))))
-            p.setPen(QColor(236, 236, 240, 225)); p.setFont(theme.font(8.5))
-            p.drawText(QRectF(cx - w * 0.30, 0, w * 0.62, h), Qt.AlignVCenter | Qt.AlignLeft, "Peaky Blinders · YouTube")
+                amp = max(0.22, self.beat.v[(i * 5 + 3) % self.beat.n] * 2.2)
+                hh = min(bh * 0.46, bh * 0.46 * amp)
+                p.setPen(QPen(accent, 2.2 * s, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(x + i * 4.8 * s, cy + hh / 2), QPointF(x + i * 4.8 * s, cy - hh / 2))
+            p.setPen(QColor(pal["muted"])); p.setFont(theme.font(8.5))
+            tx = x + 4 * 4.8 * s + 9 * s
+            p.drawText(QRectF(tx, br.top(), br.right() - tx - 10, bh), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(text, Qt.ElideRight, int(br.right() - tx - 10)))
+
+        if stream:
+            if Config.get("IslandStreamStyle", "Bar") == "Classic":
+                w, h = IS.stream_size(s * k)
+                fill, rim = IS.stream_paths(QRectF(cx - w / 2, 0, w, h))
+                gg = QLinearGradient(cx - w / 2, 0, cx + w / 2, 0)
+                gg.setColorAt(0, QColor("#1B181C")); gg.setColorAt(0.5, QColor("#434345")); gg.setColorAt(1, QColor("#1B181C"))
+                p.setBrush(gg); p.drawPath(fill); p.setBrush(QColor(235, 236, 236, 92)); p.drawPath(rim)
+                p.setPen(QColor(236, 236, 240, 225)); p.setFont(theme.font(8.5))
+                p.drawText(QRectF(cx - w * 0.30, 0, w * 0.62, h), Qt.AlignVCenter | Qt.AlignLeft, "Peaky Blinders · YouTube")
+                return
+            slim_bar("Peaky Blinders · YouTube")
+            return
+        if self.kind == "Music" and shape in ("Notch", "Taskbar") and Config.get("IslandIdle", "Auto") != "Dot" and Config.flag("IslandNowPlayingBar", True):
+            slim_bar("Kesariya · Arijit Singh")
             return
         w, h = IS.idle_size(shape.lower(), wave, s * k)
         if shape == "Taskbar":
