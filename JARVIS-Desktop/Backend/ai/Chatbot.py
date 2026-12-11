@@ -167,6 +167,8 @@ def agent_prompt(world: str = "") -> str:
         "- Use today's date and the clock above to give reminder times as ISO (2026-10-16T15:30). To check whether a reminder exists, call reminder with action "
         "list (day + time) - never guess. For \"which song is playing\" call media now_playing. For \"what's on my PC\" call window list or system stats.\n"
         "- If a needed detail is missing (a reminder with no time, a message with no text), ask ONE short question that ends with a question mark and wait.\n"
+        "- A new reminder takes its words ONLY from the user's current request. If it says no subject (\"set the reminder at 11 am\"), ask what it is for - "
+        "never copy the text of an earlier reminder or message.\n"
         "- Unsure or time-sensitive facts (news, scores, prices, who currently ...): call web_search, then answer from the results.\n"
         "- Writing tasks (email, essay, notes, plan): write the full text yourself, then call save_document with it. Short answers stay in chat.\n"
         "- Images: call image with a rich prompt. You have not seen the result, so never describe it.\n\n"

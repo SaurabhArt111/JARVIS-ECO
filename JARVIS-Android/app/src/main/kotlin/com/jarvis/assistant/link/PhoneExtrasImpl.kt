@@ -167,7 +167,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         val (f, why) = location(fresh = true)
         if (f == null) return ActionResult.fail(why)
         val group = LocationGroups.pretty(code.ifBlank { c.settings.get(Keys.LOCATION_GROUP) }.ifBlank { LocationGroups.newCode() })
-        try { LocationGroups.derive(group) } catch (e: IllegalArgumentException) { return ActionResult.fail(e.message ?: "That group code isn't valid.") }
+        try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LocationGroups.derive(group) } } catch (e: IllegalArgumentException) { return ActionResult.fail(e.message ?: "That group code isn't valid.") }
         c.settings.set(Keys.LOCATION_GROUP, group)
         c.settings.set(Keys.LOCATION_SHARE_UNTIL, (System.currentTimeMillis() + minutes * 60_000L).toString())
         val n = if (base.isEmpty()) { c.link.post(mapOf("t" to "loc", "lat" to f.lat, "lon" to f.lon, "acc" to f.accM, "at" to f.atMs,
@@ -183,7 +183,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
     }
 
     suspend fun upload(group: String, f: GeoFix, minutes: Int): Int {
-        val (gid, key) = LocationGroups.derive(group)
+        val (gid, key) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LocationGroups.derive(group) }
         val me = LocationGroups.memberId(c.linkStore.identity.id, gid)
         val until = c.settings.get(Keys.LOCATION_SHARE_UNTIL).toLongOrNull() ?: (System.currentTimeMillis() + minutes * 60_000L)
         val payload = Json.stringify(mapOf("n" to c.settings.userName().ifBlank { android.os.Build.MODEL }, "lat" to Math.round(f.lat * 1e6) / 1e6, "lon" to Math.round(f.lon * 1e6) / 1e6,
@@ -208,7 +208,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         LocationShareService.stop(ctx)
         val group = c.settings.get(Keys.LOCATION_GROUP)
         if (group.isNotBlank()) try {
-            val (gid, _) = LocationGroups.derive(group)
+            val (gid, _) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LocationGroups.derive(group) }
             c.http.execute(HttpRequest("${LocationGroups.serverBase(c.serverUrl())}/api/loc/$gid/${LocationGroups.memberId(c.linkStore.identity.id, gid)}", "DELETE", headers(), byteArrayOf(), 10_000))
         } catch (_: Exception) { }
         return ActionResult.ok("Stopped sharing your location.", verified = true)
@@ -219,7 +219,7 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         if (group.isBlank()) return emptyList<Map<String, Any?>>() to "You're not in a live location group yet. Say 'share my location' to start one, or enter a code under PC link › Live location."
         val base = LocationGroups.serverBase(c.serverUrl())
         if (base.isEmpty()) return emptyList<Map<String, Any?>>() to "Set your JARVIS Server address first (Settings › PC link)."
-        val (gid, key) = try { LocationGroups.derive(group) } catch (e: Exception) { return emptyList<Map<String, Any?>>() to "That group code isn't valid." }
+        val (gid, key) = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LocationGroups.derive(group) } } catch (e: Exception) { return emptyList<Map<String, Any?>>() to "That group code isn't valid." }
         val me = LocationGroups.memberId(c.linkStore.identity.id, gid)
         return try {
             val r = c.http.execute(HttpRequest("$base/api/loc/$gid", headers = headers(), timeoutMs = 15_000))

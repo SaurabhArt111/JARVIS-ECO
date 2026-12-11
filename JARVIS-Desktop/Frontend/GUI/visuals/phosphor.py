@@ -31,6 +31,7 @@ precision mediump float;
 uniform vec2  uRes;
 uniform float uTime;
 uniform vec3  uBg;
+uniform float uOpaque;                              // v5.9.4: 0 = no background (premultiplied alpha), 1 = painted background
 uniform vec3  uBase;
 uniform float uSpread;
 uniform float uRadius;
@@ -64,7 +65,7 @@ void main() {
     }
     vec3 glow = tanh3(acc * uBase * uGain);
     float cover = max(max(glow.r, glow.g), glow.b);
-    gl_FragColor = vec4(uBg * (1.0 - cover) + glow, 1.0);
+    gl_FragColor = uOpaque > 0.5 ? vec4(uBg * (1.0 - cover) + glow, 1.0) : vec4(glow, cover);
 }
 """
 
@@ -128,14 +129,15 @@ class _PhosphorMixin:
             base = QColor(o.get("custom", "#9BD8FF"))
         else:
             base = QColor("#FFFFFF")
-        bgmode = o.get("background", "Black")
+        bgmode = o.get("background", "None")
         bg = QColor("#000000") if bgmode == "Black" else QColor(pal.get("panel", "#10141F")) if bgmode == "Theme" else QColor(pal.get("bg", "#0B0F17"))
+        opaque = 0.0 if (bgmode in ("None", "Transparent") or self.transparent) else 1.0
         gain = max(10.0, min(400.0, float(o.get("brightness", 176)))) / 100.0 / REF_EXPOSURE * (1.0 + 0.9 * self._boost)
         turb = max(0.0, min(200.0, float(o.get("turbulence", 49)))) / 100.0 + 0.35 * self._boost
         return {"uRes": (float(w), float(h)), "uTime": self._clock, "uBg": _rgb(bg), "uBase": _rgb(base),
                 "uSpread": max(0.0, min(100.0, float(o.get("spectrum", 100)))) / 100.0,
                 "uRadius": max(20.0, min(200.0, float(o.get("size", 200)))) / 100.0 * REF_RADIUS,
-                "uDist": max(2.0, min(20.0, float(o.get("distance", 12)))), "uTurb": turb, "uGain": gain}
+                "uDist": max(2.0, min(20.0, float(o.get("distance", 12)))), "uTurb": turb, "uGain": gain, "uOpaque": opaque}
 
 
 try:
@@ -152,6 +154,12 @@ if _HAVE_GL:
 
         def __init__(self, parent=None, transparent=False, interactive=True, pal=None, fps=30):
             super().__init__(parent)
+            # v5.9.4: an alpha channel + stack-on-top so the orb floats on the page with no black box (background "None")
+            fmt = QSurfaceFormat.defaultFormat()
+            fmt.setAlphaBufferSize(8)
+            self.setFormat(fmt)
+            self.setAttribute(Qt.WA_AlwaysStackOnTop, True)
+            self.setAttribute(Qt.WA_TranslucentBackground, True)
             self._init_common(transparent, interactive, pal)
             self._prog, self._gl, self.failed = None, None, False
             self._timer = QTimer(self)
@@ -196,6 +204,7 @@ if _HAVE_GL:
             r = self.devicePixelRatioF()
             w, h = int(self.width() * r), int(self.height() * r)
             gl.glViewport(0, 0, w, h)
+            gl.glDisable(0x0BE2)                         # GL_BLEND: write the premultiplied colour + alpha as they are
             p = self._prog
             p.bind()
             from PyQt5.QtGui import QVector2D, QVector3D
@@ -233,7 +242,7 @@ class PhosphorPainted(QWidget, _PhosphorMixin):
         u = self._uniforms(self.width(), self.height())
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         bg = QColor.fromRgbF(*u["uBg"])
-        if not self.transparent:
+        if u["uOpaque"] > 0.5:
             p.fillRect(self.rect(), bg)
         c = QPointF(self.width() / 2, self.height() / 2)
         R = min(self.width(), self.height()) * 0.30 * (u["uRadius"] / 6.0) ** 0.5

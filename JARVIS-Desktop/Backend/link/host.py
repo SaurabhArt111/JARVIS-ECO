@@ -52,7 +52,7 @@ class DesktopHost(QObject):
 
     # ------------------------------------------------------------------ windows, from the phone
     def _pc_windows(self, a, peer) -> dict:
-        """list | focus | minimize | maximize | restore | snap (where) | move (display) | close.
+        """list | focus | minimize | maximize | restore | snap (where) | float (on) | move (display) | close.
         close posts WM_CLOSE (exactly like the window's X button), so an app with unsaved work asks to save on the PC - never a forced kill.
         Protected windows (terminals, Jarvis, Windows system) are refused. The phone asks for the fingerprint before it sends "close"."""
         from Backend.system import WindowControl as WC
@@ -99,6 +99,11 @@ class DesktopHost(QObject):
             r = WC.snap(hwnd, where)
             ok = r[0] if isinstance(r, tuple) else bool(r)
             text = f"Snapped {title} {where}." if ok else f"Couldn't snap {title}."
+        elif act == "float":                            # v5.9.4: the phone's window sheet - small always-on-top window, or back to normal
+            on = str(a.get("on", True)).lower() not in ("false", "0", "off")
+            r = WC.float_window(hwnd, on)
+            ok = r[0] if isinstance(r, tuple) else bool(r)
+            text = (f"{title} is floating on top." if on else f"{title} is back to normal.") if ok else f"Couldn't float {title}."
         elif act == "move":
             r = WC.move_to_monitor(hwnd, int(a.get("display") or 1))
             ok = r[0] if isinstance(r, tuple) else bool(r)

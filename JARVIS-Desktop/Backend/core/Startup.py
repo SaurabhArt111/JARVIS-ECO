@@ -21,10 +21,8 @@ FLAG = "--startup"
 
 def _pythonw() -> str:
     """The windowless interpreter of the environment Jarvis runs in (no console flashing up at login)."""
-    exe = sys.executable
-    d, n = os.path.split(exe)
-    w = os.path.join(d, "pythonw.exe")
-    return w if n.lower() == "python.exe" and os.path.exists(w) else exe
+    from Backend.core.Launcher import windowless_python        # v5.9.4: JARVIS.exe, so Task Manager shows Jarvis, not pythonw.exe
+    return windowless_python()
 
 
 def command() -> str:

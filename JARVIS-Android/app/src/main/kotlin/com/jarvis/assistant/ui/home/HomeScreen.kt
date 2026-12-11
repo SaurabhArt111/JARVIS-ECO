@@ -53,19 +53,18 @@ class HomeScreen : Screen() {
 
         // ---- orb: tap to talk
         // v1.4.2: Settings › Appearance › Home orb - Classic (rings) or Phosphor (the GPU light ring, like the PC's Phosphor style)
-        val phosphor = app.settings.get("OrbStyle").equals("phosphor", true)
-        val classic = if (phosphor) null else OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); contentDescription = s(R.string.home_talk) }
-        val ph = if (phosphor) com.jarvis.assistant.ui.kit.PhosphorOrbView(activity, pal.panel).apply { contentDescription = s(R.string.home_talk) } else null
+        // v1.4.3: any orb style - Classic, Phosphor (no background now), Particles, Glass or Aura
+        val style = app.settings.get("OrbStyle", "classic").lowercase()
+        val orb = com.jarvis.assistant.ui.kit.Orbs.create(activity, style, pal.accent, pal.accent2, pal.err, darkPage = pal.dark)
+        orb.view.contentDescription = s(R.string.home_talk)
         val orbBox = FrameLayout(activity).apply {
-            if (classic != null) addView(classic, FrameLayout.LayoutParams(ui.dp(170), ui.dp(170), Gravity.CENTER))
-            if (ph != null) {
-                addView(ph, FrameLayout.LayoutParams(ui.dp(240), ui.dp(180), Gravity.CENTER))
-                // the GL surface takes touches itself: a clear layer on top keeps "tap the orb to talk"
-                addView(android.view.View(activity).apply { isClickable = true; setOnClickListener { talk() } }, FrameLayout.LayoutParams(MATCH, MATCH))
-            }
+            val (w, h) = when (style) { "phosphor" -> 240 to 180; "classic" -> 170 to 170; else -> 190 to 180 }
+            addView(orb.view, FrameLayout.LayoutParams(ui.dp(w), ui.dp(h), Gravity.CENTER))
+            // a clear layer on top keeps "tap the orb to talk" whatever the orb does with touches
+            addView(android.view.View(activity).apply { isClickable = true; contentDescription = s(R.string.home_talk); setOnClickListener { talk() } }, FrameLayout.LayoutParams(MATCH, MATCH))
             isClickable = true; setOnClickListener { talk() }
         }
-        orbBox.collectWhileAttached(app.engine.state) { classic?.mode = it; ph?.mode = it }
+        orbBox.collectWhileAttached(app.engine.state) { orb.mode = it }
         root.addView(ui.card(padV = 18, gap = 12, radius = 28) {
             addView(orbBox, LinearLayout.LayoutParams(MATCH, ui.dp(180)))
             addView(ui.row(10) {
@@ -122,7 +121,7 @@ class HomeScreen : Screen() {
                 if (bits.isNotEmpty()) pcCard.addView(ui.muted(bits.joinToString(" · "), 13f))
                 // v1.4.1: an even 4 x 2 grid of quick tiles (icon + short label) instead of buttons that wrapped one per line
                 val tiles = ArrayList<android.view.View>()
-                fun tile(label: String, icon: String, go: () -> Unit) {
+                fun tile(label: String, icon: String, more: com.jarvis.assistant.link.PcMenus.Kind? = null, go: () -> Unit) {
                     tiles += ui.column(gap = 6) {
                         gravity = android.view.Gravity.CENTER_HORIZONTAL
                         setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
@@ -134,15 +133,16 @@ class HomeScreen : Screen() {
                         }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
                         addView(ui.text(label, 11.5f, pal.text, maxLines = 2, center = true))
                         setOnClickListener { go() }
+                        if (more != null) setOnLongClickListener { com.jarvis.assistant.link.PcMenus.open(activity, ui, app, viewScope, more); true }
                     }
                 }
-                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>) = tile(label, icon) {
+                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>, more: com.jarvis.assistant.link.PcMenus.Kind? = null) = tile(label, icon, more) {
                     viewScope.launch { com.jarvis.assistant.link.LinkUi.received(activity, app.link.toolOnPc(tool, args).text) }
                 }
-                act(s(R.string.home_t_play), "play", "media", mapOf("action" to "toggle"))
-                act(s(R.string.home_t_vol), "volume-2", "system", mapOf("action" to "volume_up"))
-                act(s(R.string.home_t_lock), "lock", "system", mapOf("action" to "lock"))
-                tile(s(R.string.home_t_clip), "clipboard") {
+                act(s(R.string.home_t_play), "play", "media", mapOf("action" to "toggle"), com.jarvis.assistant.link.PcMenus.Kind.MEDIA)
+                act(s(R.string.home_t_vol), "volume-2", "system", mapOf("action" to "volume_up"), com.jarvis.assistant.link.PcMenus.Kind.VOLUME)
+                act(s(R.string.home_t_lock), "lock", "system", mapOf("action" to "lock"), com.jarvis.assistant.link.PcMenus.Kind.POWER)
+                tile(s(R.string.home_t_clip), "clipboard", com.jarvis.assistant.link.PcMenus.Kind.CLIPBOARD) {
                     activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
                 }
                 tile(s(R.string.home_t_file), "upload") {

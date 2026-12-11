@@ -18,11 +18,12 @@ import kotlin.math.sin
  * The JARVIS orb: a glowing core with rings. Idle breathes slowly; listening swells with the microphone level; thinking turns a bright arc; speaking pulses;
  * an error tints the rings. Animation only runs while the view is on screen, and not at all when the user has turned animations off in Android's settings.
  */
-class OrbView(context: Context) : View(context) {
-    var mode: EngineState = EngineState.IDLE
+class OrbView(context: Context) : View(context), Orb {
+    override val view: View get() = this
+    override var mode: EngineState = EngineState.IDLE
         set(v) { if (field != v) { field = v; invalidate() } }
     /** 0..1 microphone loudness (only used while listening). */
-    var level: Float = 0f
+    override var level: Float = 0f
         set(v) { smoothTarget = v.coerceIn(0f, 1f) }
 
     private var accent = Color.rgb(0x22, 0xD3, 0xEE)

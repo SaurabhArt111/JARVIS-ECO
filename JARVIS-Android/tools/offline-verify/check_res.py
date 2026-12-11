@@ -75,6 +75,17 @@ for root_dir, _, files in os.walk(os.path.join(app, "src")):
             t, n = m.group(1), m.group(2)
             if t in ("string", "drawable", "color", "xml", "mipmap", "layout", "dimen", "style", "id", "raw", "array", "anim", "bool", "integer", "plurals") and n not in declared.get(t, set()):
                 errors.append(f"{os.path.relpath(fp, app)}: R.{t}.{n} not declared")
+# string escaping the way aapt2 sees it (v1.4.3: an unescaped apostrophe broke the real Gradle build while these checks passed)
+import glob as _g
+for f in sorted(_g.glob(os.path.join(app, "src", "main", "res", "values*", "strings*.xml"))):
+    raw = open(f, encoding="utf-8").read()
+    for m in re.finditer(r'<string name="([^"]+)"[^>]*>(.*?)</string>', raw, re.S):
+        txt = re.sub(r"<[^>]+>", "", m.group(2))
+        quoted = len(txt) > 1 and txt.startswith('"') and txt.endswith('"')
+        if not quoted and re.search(r"(?<!\\)['\"]", txt):
+            errors.append(f"{os.path.basename(f)}: string {m.group(1)} has an unescaped ' or \" (write \\' / \\\")")
+        if re.search(r"\\u(?![0-9a-fA-F]{4})", txt):
+            errors.append(f"{os.path.basename(f)}: string {m.group(1)} has a bad \\u escape")
 if errors:
     print("\n".join(sorted(set(errors)))); print(f"{len(set(errors))} problem(s)"); sys.exit(1)
 print("resource/manifest checks passed")

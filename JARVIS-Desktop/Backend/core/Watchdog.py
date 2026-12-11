@@ -28,11 +28,8 @@ def _child_cmd() -> list:
     args = [a for a in sys.argv[1:] if a != "--no-watchdog"]
     if getattr(sys, "frozen", False):
         return [sys.executable] + args
-    exe = sys.executable
-    if sys.platform == "win32" and exe.lower().endswith("python.exe"):
-        w = exe[:-10] + "pythonw.exe"
-        exe = w if os.path.exists(w) else exe
-    return [exe, os.path.abspath(sys.argv[0])] + args
+    from Backend.core.Launcher import windowless_python        # v5.9.4: the restarted Jarvis is JARVIS.exe too
+    return [windowless_python(), os.path.abspath(sys.argv[0])] + args
 
 
 def heartbeat_path() -> Path:

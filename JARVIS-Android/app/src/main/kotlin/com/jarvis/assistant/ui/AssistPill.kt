@@ -29,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AssistPill(private val activity: Activity, private val c: AppContainer, private val scope: CoroutineScope, private val onDismiss: () -> Unit,
                  private val onFullChat: () -> Unit) : LiveBarView.Listener {
     private val pal = Themes.palette(activity, c.settings)
-    val view = LiveBarView(activity, pal.accent, pal.accent2).also { it.listener = this; it.setChipLabel(activity.getString(R.string.assist_full_chat)) }
+    val view = LiveBarView(activity, pal.accent, pal.accent2, com.jarvis.assistant.ui.kit.Orbs.forPill(c.settings)).also { it.listener = this; it.setChipLabel(activity.getString(R.string.assist_full_chat)) }
     private val turns = ArrayList<Pair<Boolean, String>>()
     private var loop: Job? = null
 

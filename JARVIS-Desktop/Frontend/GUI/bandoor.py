@@ -371,9 +371,14 @@ class _Screen(QWidget):
 
     # ---- input
     def mousePressEvent(self, e):
+        self.activateWindow(); self.setFocus()           # so Enter / digits / Ctrl+Shift+Alt+D reach the cover after any click
         if self.pill_rect().contains(e.pos()):
             r = self.pill_rect()
-            self.wantsMenu.emit(self, QPoint(int(r.right()), int(r.top()) - 8))
+            # v5.9.3: the left part of the pill ("Enter ↵") opens the PIN box directly; the rest opens the Options menu
+            if e.pos().x() < r.left() + 92:
+                self.wantsPin.emit(self)
+            else:
+                self.wantsMenu.emit(self, QPoint(int(r.right()), int(r.top()) - 8))
 
     def mouseMoveEvent(self, e):
         hov = self.pill_rect().contains(e.pos())
@@ -394,6 +399,16 @@ class _Screen(QWidget):
             if Qt.Key_0 <= k <= Qt.Key_9 or k in (Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter):
                 p.pin.setFocus()
                 QApplication.sendEvent(p.pin, e)
+            return
+        mods = e.modifiers()
+        if k == Qt.Key_D and mods & Qt.ControlModifier and mods & Qt.ShiftModifier and mods & Qt.AltModifier:
+            self.wantsPin.emit(self)                    # v5.9.3: Ctrl+Shift+Alt+D works on the cover itself too
+            return
+        if Qt.Key_0 <= k <= Qt.Key_9:                   # start typing the PIN straight away: the box opens with that digit in it
+            self.wantsPin.emit(self)
+            p = self.owner.panel
+            if p.isVisible():
+                p.pin.setFocus(); QApplication.sendEvent(p.pin, e)
             return
         if k in (Qt.Key_Return, Qt.Key_Enter):          # the shortcut shown on the pill
             self.wantsPin.emit(self)
@@ -510,9 +525,11 @@ def _draw_gear(p, c, r, col):
 class BandoorLock(QWidget):
     """Owns the covers; lives for the whole session (hidden while unlocked)."""
     changed = pyqtSignal(dict)            # Bandoor state, delivered on the GUI thread
+    pinRequested = pyqtSignal()           # Ctrl+Shift+Alt+D from the keyboard hook thread
 
     def __init__(self):
         super().__init__()
+        self.pinRequested.connect(self.show_pin)
         self.screens = []
         self._hooks = []
         self.panel = _PinPanel(None)
@@ -566,7 +583,12 @@ class BandoorLock(QWidget):
         info.setEnabled(False)
         m.adjustSize()
         pos = screen_widget.mapToGlobal(at) - QPoint(m.sizeHint().width(), m.sizeHint().height())
-        chosen = m.exec_(pos)
+        m.setWindowFlags(m.windowFlags() | Qt.WindowStaysOnTopHint)
+        self._menu_open = True
+        try:
+            chosen = m.exec_(pos)
+        finally:
+            self._menu_open = False
         if chosen is a_unlock:
             self._open_pin(screen_widget)
         elif chosen is a_off:
@@ -644,6 +666,10 @@ class BandoorLock(QWidget):
         if not Bandoor.locked():
             self._uncover()
             return
+        # v5.9.3: while the Options menu (or any popup / dialog of ours) is open, don't raise the cover or take the focus back. Doing that every
+        # 250 ms pushed the cover above the menu, so it flashed for a split second and vanished - and with it "Unlock with PIN…".
+        if getattr(self, "_menu_open", False) or QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return
         if self._screens_signature() != self._sig:     # resolution / scaling / arrangement changed without a screen signal
             self._recover()
             return
@@ -698,6 +724,13 @@ class BandoorLock(QWidget):
         self._hooks = []
         if not on:
             return
+        # v5.9.3: the PIN shortcut first, through the same hook - with the other combos suppressed, the global Ctrl+Shift+Alt+D hotkey could
+        # be swallowed and the PIN box never appeared
+        try:
+            from Backend.core import Config as _C
+            self._hooks.append(keyboard.add_hotkey(_C.BANDOOR_HOTKEY, lambda: self.pinRequested.emit(), suppress=True))
+        except Exception:
+            pass
         for combo in ("alt+tab", "alt+shift+tab", "alt+f4", "alt+esc", "ctrl+esc", "ctrl+shift+esc", "windows+d", "windows+tab", "windows+r",
                       "ctrl+windows+left", "ctrl+windows+right", "ctrl+windows+d", "windows+a", "windows+n", "windows+s", "windows+x", "windows+i",
                       "windows+e", "windows+p", "windows+shift+left", "windows+shift+right"):

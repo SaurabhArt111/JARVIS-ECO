@@ -67,7 +67,7 @@ SCHEMA = {
     "Phosphor": [          # v5.9.2 - defaults are the shader's own (white light, size 200, distance 12, turbulence 49, brightness 176)
         _o("color", "Colour", "choice", "White", "White: the original phosphor light with its natural rainbow tint. Accent: your app colour.", options=["White", "Accent", "Custom"]),
         _o("custom", "Custom colour", "color", "#9BD8FF"),
-        _o("background", "Background", "choice", "Black", "Black like the original, or your theme's colours.", options=["Black", "Theme", "App"]),
+        _o("background", "Background", "choice", "None", "None: only the glow, floating on the page. Black like the original, or your theme's colours.", options=["None", "Black", "Theme", "App"]),
         _o("size", "Ring size", "slider", 200, "", lo=20, hi=200, unit="%"),
         _o("distance", "Distance", "slider", 12, "How far away the ring sits - smaller is closer and bigger.", lo=2, hi=20, unit=""),
         _o("turbulence", "Turbulence", "slider", 49, "How much the light ripples and swirls.", lo=0, hi=200, unit="%"),

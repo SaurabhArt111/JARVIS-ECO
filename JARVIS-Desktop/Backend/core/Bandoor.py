@@ -38,6 +38,7 @@ def _load():
         pass
 
 
+
 def _save():
     try:
         STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -168,3 +169,13 @@ def unlock_remote(by: str) -> tuple:
     log.warning("Barndoor protocol ended from %s", by)
     _notify()
     return True, "Unlocked from your phone."
+
+
+# v5.9.3 safety: never come back sealed when there is no PIN at all (Barndoor PIN or Jarvis's security PIN) to open it with - that would lock the
+# owner out of their own PC for good.
+try:
+    if _state["locked"] and not has_pin():
+        _state["locked"] = False
+        log.warning("Barndoor was on, but no PIN is set - starting unlocked")
+except Exception:
+    pass

@@ -45,9 +45,9 @@ if not exist ".venv\Scripts\python.exe" %PY% -m venv .venv || goto :fail
 ".venv\Scripts\python.exe" -m pip install pytest >nul
 
 echo [5/5] Checking the important parts...
-".venv\Scripts\python.exe" -c "import PyQt5, websockets, cryptography, onnxruntime, sherpa_onnx; print('  core OK')" || goto :fail
-".venv\Scripts\python.exe" -c "import pyaudio; print('  microphone (PyAudio) OK')" || echo   PyAudio failed - the microphone won't work. Re-run, or: .venv\Scripts\pip install PyAudio
-".venv\Scripts\python.exe" -c "from winrt.windows.devices.geolocation import Geolocator; print('  Windows location OK')" || echo   Windows location package missing - the map will use your city instead.
+".venv\Scripts\python.exe" Backend\setup\check_install.py
+if errorlevel 1 goto :fail
+copy /y ".venv\Scripts\pythonw.exe" ".venv\Scripts\JARVIS.exe" >nul
 
 if not exist ".env" if exist ".env.example" copy ".env.example" ".env" >nul && echo   Created .env from .env.example - add your API keys there.
 echo.

@@ -36,18 +36,35 @@ object Dialogs {
     fun sheet(ctx: Context, ui: Ui, build: (LinearLayout, dismiss: () -> Unit) -> Unit): Dialog {
         val d = Dialog(ctx, R.style.Theme_Jarvis_Dialog)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val card = ui.column(padH = 18, padV = 10, gap = 12)
-        card.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(ui.pal.panel); val r = ui.dp(26).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        val dm = ctx.resources.displayMetrics
+        // v1.4.3: the sheet = a fixed handle bar + a body that scrolls (max ~85 % of the screen); drag the handle, or drag down from the top of
+        // the body, to close it
+        val shell = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ui.pal.panel); val r = ui.dp(26).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
         }
-        card.addView(android.view.View(ctx).apply { background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(ui.pal.muted, 120), 3) },
-            LinearLayout.LayoutParams(ui.dp(40), ui.dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.dp(2) })
+        lateinit var body: SheetScroll
+        val handle = android.widget.FrameLayout(ctx).apply {
+            setPadding(0, ui.dp(10), 0, ui.dp(8))
+            addView(android.view.View(ctx).apply { background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(ui.pal.muted, 140), 3) },
+                android.widget.FrameLayout.LayoutParams(ui.dp(44), ui.dp(5), Gravity.CENTER))
+            contentDescription = ctx.getString(R.string.ui_dismiss)
+            setOnTouchListener { _, e -> body.drag(e) }
+        }
+        shell.addView(handle, LinearLayout.LayoutParams(MATCH, ui.dp(28)))
+        val card = ui.column(padH = 18, padV = 2, gap = 12)
         build(card) { d.dismiss() }
         card.setPadding(card.paddingLeft, card.paddingTop, card.paddingRight, ui.dp(28))
-        d.setContentView(ui.scroll(card), ViewGroup.LayoutParams(MATCH, WRAP))
+        body = SheetScroll(ctx, (dm.heightPixels * 0.85f).toInt() - ui.dp(28), { shell }, { d.dismiss() })
+        body.isFillViewport = false
+        body.addView(card, ViewGroup.LayoutParams(MATCH, WRAP))
+        shell.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
+        d.setContentView(shell, ViewGroup.LayoutParams(MATCH, WRAP))
         d.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(minOf(ctx.resources.displayMetrics.widthPixels, ui.dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
+            setLayout(minOf(dm.widthPixels, ui.dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.BOTTOM)
             setWindowAnimations(android.R.style.Animation_InputMethod)
         }

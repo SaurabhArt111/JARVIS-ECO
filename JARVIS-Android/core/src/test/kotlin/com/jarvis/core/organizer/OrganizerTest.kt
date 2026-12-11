@@ -57,6 +57,15 @@ class OrganizerTest {
         assertTrue(env.scheduler.isScheduled(saved.id))
     }
 
+    /** v1.4.3: "set the reminder on 11 am" with no subject asks what it is for - it must never copy an earlier reminder's text. */
+    @Test fun aReminderWithoutASubjectAsksInsteadOfReusingOldText() {
+        sayOk("remind me to work on jarvis at 3 pm")
+        val q = sayOk("set the reminder on 11:00 a.m.")
+        assertEquals("What should I remind you about?", q.text)
+        assertTrue(expectsReply(q))
+        assertEquals(listOf("work on jarvis" to at(25, 15)), reminders().map { it.text to it.due })
+    }
+
     @Test fun addsAReminderRelativeToNow() {
         sayOk("remind me to check the oven in 20 minutes")
         assertEquals(at(25, 10, 20), reminders().single().due)

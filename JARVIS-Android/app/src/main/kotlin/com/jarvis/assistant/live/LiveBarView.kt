@@ -39,7 +39,7 @@ import kotlin.math.abs
  * A downward swipe on the pill closes it.
  */
 @SuppressLint("ViewConstructor")
-class LiveBarView(ctx: Context, private val accent: Int, private val accent2: Int) : LinearLayout(ctx) {
+class LiveBarView(ctx: Context, private val accent: Int, private val accent2: Int, orbStyle: String = "none") : LinearLayout(ctx) {
     interface Listener {
         fun onPlus()
         fun onMic()
@@ -69,6 +69,9 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         visibility = GONE
     }
     private val wave = WaveView(ctx, 15).apply { setColors(accent, accent2, 0x40FFFFFF) }
+    /** v1.4.3: the same orb as Home (or the one picked in Settings › Appearance) sits in the bar next to the waveform. */
+    private val orb: com.jarvis.assistant.ui.kit.Orb? = if (orbStyle == "none") null
+        else com.jarvis.assistant.ui.kit.Orbs.create(ctx, orbStyle, accent, accent2, 0xFFFF5C7A.toInt(), darkPage = true)
     private val chipView = LinearLayout(ctx)
     private val chipText = text(13.5f, white)
     private val micIcon = ImageView(ctx)
@@ -113,7 +116,11 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
             isClickable = true // receives the whole gesture, so a swipe down on the waveform closes the bar
         }
         pill.addView(roundButton("plus", R.string.live_plus, 0x1FFFFFFF) { listener?.onPlus() }, LayoutParams(dp(52), dp(52)))
-        pill.addView(wave, LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(14); rightMargin = dp(14) })
+        orb?.let { o ->
+            o.view.isClickable = false
+            pill.addView(o.view, LayoutParams(dp(if (orbStyle == "phosphor") 64 else 52), dp(52)).apply { leftMargin = dp(8) })
+        }
+        pill.addView(wave, LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(if (orb != null) 8 else 14); rightMargin = dp(14) })
         mic.apply {
             background = ripple(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(accent, accent2)).apply { cornerRadius = dp(26).toFloat() }, 26)
             isClickable = true; isFocusable = true
@@ -131,6 +138,10 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
     // ------------------------------------------------------------------------------------------------ state
     fun setPhase(phase: Phase, status: String?) {
         wave.active = phase == Phase.LISTENING || phase == Phase.SPEAKING
+        orb?.mode = when (phase) {
+            Phase.LISTENING -> com.jarvis.core.engine.EngineState.LISTENING; Phase.THINKING -> com.jarvis.core.engine.EngineState.THINKING
+            Phase.SPEAKING -> com.jarvis.core.engine.EngineState.SPEAKING; Phase.IDLE -> com.jarvis.core.engine.EngineState.IDLE
+        }
         val listening = phase == Phase.LISTENING
         micIcon.setImageResource(Icons.res(context, if (listening) "square" else "mic"))
         mic.contentDescription = context.getString(if (listening) R.string.live_mic_stop else R.string.live_mic)
@@ -147,7 +158,7 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         if (phase == Phase.IDLE && body.text.isNullOrBlank()) card.visibility = GONE
     }
 
-    fun setLevel(level: Float) { wave.level = level }
+    fun setLevel(level: Float) { wave.level = level; orb?.level = level }
 
     /** Shows [text] in the card ([user] text is drawn dimmer, like a live transcript). Blank hides the card. */
     fun setText(text: String?, user: Boolean = false) {

@@ -1,5 +1,41 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.4 / 1.4.3
+
+**Fixes**
+* Android build: six strings had an unescaped `'` or `"` (`map_no_server` and others), which aapt2 rejects. The offline checker
+  (`tools/offline-verify/check_res.py`) now catches these.
+* Android freeze (ANR) when sharing location: the group key (PBKDF2) was worked out on the main thread every time. It now runs in the
+  background, once per code. The join box only checks that the code looks right.
+* setup_desktop.bat step 5 now checks each part in its own Python process (`Backend/setup/check_install.py`) and says which one failed.
+  One bad native package (onnxruntime / sherpa-onnx) used to end the step with no message. Optional parts only give a warning.
+* Bottom sheets scroll when they are tall (up to ~85 % of the screen). Drag the handle, or drag down from the top of the list, to close.
+* A reminder with no subject ("set the reminder on 11 am") asks what it is for. The AI is told never to reuse an earlier reminder's text.
+
+**PC control from the phone**
+* Long-press Play/pause, Volume, Lock, Screenshot, Clipboard or File (on Home and in PC Link › Control) for more options:
+  previous / next / stop, a volume slider and mute, displays off / sleep / restart / shut down (restart and shut down ask first),
+  screenshot to the phone, the PC's clipboard to the phone.
+* Windows on your PC: ⋯ (or long-press a window) opens a sheet with every action: bring to front, minimise, maximise / restore,
+  snap to a half, a corner or the centre, float on top (small always-on-top window), move to any display, and close (fingerprint).
+* PC Link: once the PC is connected, Status moves to the last tab and Control opens first.
+
+**Looks**
+* Phosphor has no black box any more. Desktop: new Background "None" (the default) draws only the glow. Android: drawn
+  see-through, so only the light shows on the page.
+* Android orbs: Classic, Phosphor, Particles, Glass and Aura (Settings › Appearance › Home orb). The quick-assist bar and JARVIS Live
+  show an orb too (Settings › Appearance › Quick-assist bar orb: same as Home, any style, or none).
+* From source, Jarvis now runs as `JARVIS.exe` (a copy of the .venv's pythonw launcher), so Task Manager shows JARVIS instead of
+  pythonw.exe. The Python interpreter can still appear under it. `build_exe.bat` builds a real single JARVIS.exe.
+
+## Fix 5.9.3 - Barndoor lock-out
+* The Options menu vanished as soon as it opened: the cover re-raised itself every 250 ms above the menu. It now leaves any open menu or dialog alone.
+* Ctrl+Shift+Alt+D could be swallowed by Barndoor's own key blocking. It is now part of that same hook, and the cover handles it itself.
+* More ways to the PIN box: Enter, starting to type digits, or clicking the "Enter ↵" part of the pill. A click on the cover gives it the keyboard.
+* Safety: Jarvis never restarts in Barndoor mode when no PIN exists (Barndoor PIN or security PIN), since that would leave no way out.
+* Recovery if ever needed: Ctrl+Alt+Del → Task Manager → end Jarvis (pythonw.exe), or Safe Mode, then delete `Data\bandoor.json`.
+
+
 ## Update 5.9.2 / 1.4.2
 
 **Location**

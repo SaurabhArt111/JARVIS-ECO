@@ -57,13 +57,22 @@ object LocationGroups {
     fun normalize(code: String): String = code.uppercase().filter { it in ALPHABET }
     fun pretty(code: String): String = normalize(code).let { if (it.length == CODE_LEN) "${it.substring(0, 4)}-${it.substring(4, 8)}-${it.substring(8)}" else it }
 
-    /** (group id hex, 32-byte key). */
+    /** Cheap shape check (no key stretching) - safe on the main thread. */
+    fun isValid(code: String): Boolean = normalize(code).length == CODE_LEN
+
+    private val derived = java.util.concurrent.ConcurrentHashMap<String, Pair<String, ByteArray>>()
+
+    /** (group id hex, 32-byte key). Deliberately slow (PBKDF2) the first time per code, then remembered: call it off the main thread.
+     *  v1.4.3: it ran on the main thread when "Share" was tapped and froze the app (ANR). */
     fun derive(code: String): Pair<String, ByteArray> {
         val c = normalize(code)
         require(c.length == CODE_LEN) { "A group code has 12 letters and digits, like 7KQ4-M2XP-9RTA." }
+        derived[c]?.let { return it.first to it.second.copyOf() }
         val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         val out = f.generateSecret(PBEKeySpec(c.toCharArray(), SALT, ROUNDS, 48 * 8)).encoded
-        return out.copyOfRange(0, 16).hex() to out.copyOfRange(16, 48)
+        val r = out.copyOfRange(0, 16).hex() to out.copyOfRange(16, 48)
+        derived[c] = r
+        return r.first to r.second.copyOf()
     }
 
     fun memberId(deviceId: String, gid: String): String =

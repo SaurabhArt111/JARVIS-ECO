@@ -134,7 +134,7 @@ class LiveMapScreen : SettingsPage() {
                 addView(ui.iconButton("edit", s(R.string.map_join), ui.pal.text, 18) {
                     Dialogs.input(activity, ui, s(R.string.map_join), "7KQ4-M2XP-9RTA", code) { v ->
                         val t = LocationGroups.pretty(v.trim())
-                        try { LocationGroups.derive(t); settings.set(Keys.LOCATION_GROUP, t); fillShare(); refreshNow() } catch (e: Exception) { note.text = e.message ?: "?" }
+                        if (LocationGroups.isValid(t)) { settings.set(Keys.LOCATION_GROUP, t); fillShare(); refreshNow() } else note.text = s(R.string.map_bad_code)
                     }
                 })
             })

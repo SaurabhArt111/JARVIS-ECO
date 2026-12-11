@@ -284,9 +284,11 @@ def create_shortcut():
         return False, "Desktop shortcuts are only created on Windows."
     try:
         _png, ico = export()
+        from Backend.core.Launcher import windowless_python
         venv = ROOT / ".venv" / "Scripts" / "pythonw.exe"
-        py = Path(sys.executable)
-        target = venv if venv.exists() else (py.with_name("pythonw.exe") if py.with_name("pythonw.exe").exists() else py)
+        target = Path(windowless_python())
+        if venv.exists() and target.parent != venv.parent:          # started some other way: still point the shortcut at the .venv
+            target = venv.with_name("JARVIS.exe") if venv.with_name("JARVIS.exe").exists() else venv
         script = (
             "$d=[Environment]::GetFolderPath('Desktop'); $p=Join-Path $d 'Jarvis.lnk'; $i=2;"
             "while(Test-Path $p){$p=Join-Path $d ('Jarvis ('+$i+').lnk'); $i++};"

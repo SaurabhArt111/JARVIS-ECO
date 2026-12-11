@@ -33,17 +33,21 @@ class LinkScreen : SettingsPage() {
     private var busy = false
     private var pairAddress = ""
     /** The page is split into tabs (v1.1): one long scroll of every link tool was hard to use. */
-    private var tab = startTab?.also { startTab = null } ?: "status"
+    // v1.4.3: once the PC is connected, Status is the least needed tab - it moves to the end and Control opens first
+    private val tabs: List<String> get() = tabsFor(app.link.status.value.connected)
+    private var tab = startTab?.also { startTab = null } ?: tabs.first()
 
     /** v1.4.1: swipe left / right moves between the tabs. */
     override fun onSwipe(next: Boolean): Boolean {
-        val i = TABS.indexOf(tab) + if (next) 1 else -1
-        if (i !in TABS.indices) return false
-        tab = TABS[i]; host.rebuild(); return true
+        val t = tabs
+        val i = t.indexOf(tab) + if (next) 1 else -1
+        if (i !in t.indices) return false
+        tab = t[i]; host.rebuild(); return true
     }
 
     companion object {
         val TABS = listOf("status", "control", "share", "server", "settings")
+        fun tabsFor(connected: Boolean) = if (connected) TABS.drop(1) + "status" else TABS
         /** App icons sent by the PC, kept for the whole app session (they rarely change). */
         val winIcons = HashMap<String, android.graphics.Bitmap>()
         /** Open on this tab ("control", "share", …) - set by Home's one-tap buttons. */
@@ -100,14 +104,14 @@ class LinkScreen : SettingsPage() {
         }
 
         // ---- tabs
-        val tabs = TABS.map { it to s(when (it) { "status" -> R.string.link_tab_status; "control" -> R.string.link_tab_control; "share" -> R.string.link_tab_share
+        val tabs = this.tabs.map { it to s(when (it) { "status" -> R.string.link_tab_status; "control" -> R.string.link_tab_control; "share" -> R.string.link_tab_share
             "server" -> R.string.link_tab_server; else -> R.string.link_tab_settings }) }
         val strip = ui.row(8) { setPadding(0, ui.dp(10), 0, ui.dp(4)) }
         tabs.forEach { (k, label) -> strip.addView(ui.chip(label, tab == k) { if (tab != k) { tab = k; host.rebuild() } }) }
         val hs = ui.hscroll(strip)
         c.addView(hs)
         // keep the selected tab in view (the strip is wider than the screen)
-        hs.post { strip.getChildAt(TABS.indexOf(tab)).let { v -> if (v != null) hs.smoothScrollTo((v.left - ui.dp(24)).coerceAtLeast(0), 0) } }
+        hs.post { strip.getChildAt(this.tabs.indexOf(tab)).let { v -> if (v != null) hs.smoothScrollTo((v.left - ui.dp(24)).coerceAtLeast(0), 0) } }
         when (tab) {
             "control" -> { controlTab(c, st); return }
             "share" -> { shareTab(c); return }
@@ -262,11 +266,13 @@ class LinkScreen : SettingsPage() {
                     b("arrow_left", s(R.string.win_snap_left)) { act("snap", mapOf("where" to "left")) }
                     b("arrow_right", s(R.string.win_snap_right)) { act("snap", mapOf("where" to "right")) }
                     if (displays > 1) b("columns", s(R.string.win_move)) { act("move", mapOf("display" to (disp % displays) + 1)) }
-                    if (w["protected"] != true) b("x", s(R.string.win_close), ui.pal.err) {
-                        com.jarvis.assistant.platform.Biometric.confirm(activity, s(R.string.win_close_title), title.take(60)) { ok, why ->
-                            if (ok) act("close") else line.text = why
-                        }
+                    fun closeIt() = com.jarvis.assistant.platform.Biometric.confirm(activity, s(R.string.win_close_title), title.take(60)) { ok, why ->
+                        if (ok) act("close") else line.text = why
                     }
+                    if (w["protected"] != true) b("x", s(R.string.win_close), ui.pal.err) { closeIt() }
+                    // v1.4.3: every other option for this window in a bottom sheet (the ⋯ button, or long-press the card)
+                    fun more() = windowSheet(name.ifBlank { s(R.string.win_untitled) }, title, w, disp, displays, { a, x -> act(a, x) }, { closeIt() })
+                    b("more_horizontal", s(R.string.win_more)) { more() }
                     val card = ui.card(padH = 14, padV = 12, gap = 10) {
                         addView(ui.row(12) {
                             addView(appIcon(w["icon"]?.toString().orEmpty(), name))
@@ -281,6 +287,7 @@ class LinkScreen : SettingsPage() {
                     }
                     card.isClickable = true
                     card.setOnClickListener { act("focus") }
+                    card.setOnLongClickListener { more(); true }
                     card.contentDescription = "$name: $title"
                     list.addView(card)
                 }
@@ -289,6 +296,37 @@ class LinkScreen : SettingsPage() {
         }
         refresh.setOnClickListener { load() }
         load()
+    }
+
+    /** v1.4.3: the options sheet for one window on the PC. */
+    private fun windowSheet(name: String, title: String, w: Map<String, Any?>, disp: Int, displays: Int,
+                            act: (String, Map<String, Any?>) -> Unit, close: () -> Unit) {
+        Dialogs.sheet(activity, ui) { box, dismiss ->
+            box.addView(ui.text(name, 18f, bold = true, maxLines = 1))
+            box.addView(ui.muted(title, 13f, maxLines = 2))
+            fun item(icon: String, label: String, tint: Int = ui.pal.accent, go: () -> Unit) = box.addView(ui.row(14) {
+                setPadding(ui.dp(6), ui.dp(11), ui.dp(6), ui.dp(11)); isClickable = true; isFocusable = true; background = ui.ripple(null, 14)
+                addView(ui.icon(icon, 22, tint))
+                addView(ui.text(label, 15.5f, if (tint == ui.pal.err) ui.pal.err else ui.pal.text), LinearLayout.LayoutParams(0, WRAP, 1f))
+                setOnClickListener { dismiss(); go() }
+            })
+            fun go(a: String, x: Map<String, Any?> = emptyMap()) = act(a, x)
+            item("monitor", s(R.string.win_focus)) { go("focus") }
+            item("minus", s(R.string.win_min)) { go("minimize") }
+            if (w["maximized"] == true) item("minimize_2", s(R.string.win_restore)) { go("restore") } else item("maximize_2", s(R.string.win_max)) { go("maximize") }
+            box.addView(ui.muted(s(R.string.win_snap_to).uppercase(), 11.5f).apply { setPadding(ui.dp(6), ui.dp(8), 0, 0) })
+            val grid = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
+            for ((k, label) in listOf("left" to R.string.win_p_left, "right" to R.string.win_p_right, "top" to R.string.win_p_top, "bottom" to R.string.win_p_bottom,
+                    "top-left" to R.string.win_p_tl, "top-right" to R.string.win_p_tr, "bottom-left" to R.string.win_p_bl, "bottom-right" to R.string.win_p_br,
+                    "center" to R.string.win_p_center))
+                grid.addView(ui.chip(s(label), false) { dismiss(); go("snap", mapOf("where" to k)) })
+            box.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP))
+            item("layers", s(R.string.win_float)) { go("float", mapOf("on" to true)) }
+            item("square", s(R.string.win_unfloat)) { go("float", mapOf("on" to false)) }
+            if (displays > 1) for (d in 1..displays) if (d != disp) item("columns", s(R.string.win_move_to, d)) { go("move", mapOf("display" to d)) }
+            if (w["protected"] != true) item("x", s(R.string.win_close), ui.pal.err) { close() }
+            else box.addView(ui.muted(s(R.string.win_protected), 12.5f))
+        }
     }
 
     /** Barndoor protocol: seal the PC behind its full-screen lock, or open it again. */
@@ -525,16 +563,21 @@ class LinkScreen : SettingsPage() {
                 addView(ui.iconButton("send", s(R.string.link_run)) { run(input.text.toString()); input.setText("") })
             })
             val grid = com.jarvis.assistant.ui.kit.FlowLayout(activity, ui.dp(8))
-            fun chip(label: String, icon: String, go: () -> Unit) = grid.addView(ui.button(label, Ui.Kind.GHOST, icon) { go() })
-            chip(s(R.string.link_act_clip), "clipboard") {
+            // v1.4.3: long-press a button for its other options (bottom sheet)
+            fun chip(label: String, icon: String, more: com.jarvis.assistant.link.PcMenus.Kind? = null, go: () -> Unit) =
+                grid.addView(ui.button(label, Ui.Kind.GHOST, icon) { go() }.apply {
+                    if (more != null) setOnLongClickListener { com.jarvis.assistant.link.PcMenus.open(activity, ui, app, viewScope, more) { pickAndSend(result) }; true }
+                })
+            chip(s(R.string.link_act_clip), "clipboard", com.jarvis.assistant.link.PcMenus.Kind.CLIPBOARD) {
                 activity.startActivity(Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
             }
-            chip(s(R.string.link_act_file), "upload") { pickAndSend(result) }
-            chip(s(R.string.link_act_play), "play") { tool("media", mapOf("action" to "toggle")) }
-            chip(s(R.string.link_act_vol_down), "volume-1") { tool("system", mapOf("action" to "volume_down")) }
-            chip(s(R.string.link_act_vol_up), "volume-2") { tool("system", mapOf("action" to "volume_up")) }
-            chip(s(R.string.link_act_shot), "camera") { tool("system", mapOf("action" to "screenshot")) }
-            chip(s(R.string.link_act_lock), "lock") { tool("system", mapOf("action" to "lock")) }
+            chip(s(R.string.link_act_file), "upload", com.jarvis.assistant.link.PcMenus.Kind.FILE) { pickAndSend(result) }
+            chip(s(R.string.link_act_play), "play", com.jarvis.assistant.link.PcMenus.Kind.MEDIA) { tool("media", mapOf("action" to "toggle")) }
+            chip(s(R.string.link_act_vol_down), "volume-1", com.jarvis.assistant.link.PcMenus.Kind.VOLUME) { tool("system", mapOf("action" to "volume_down")) }
+            chip(s(R.string.link_act_vol_up), "volume-2", com.jarvis.assistant.link.PcMenus.Kind.VOLUME) { tool("system", mapOf("action" to "volume_up")) }
+            chip(s(R.string.link_act_shot), "camera", com.jarvis.assistant.link.PcMenus.Kind.SCREENSHOT) { tool("system", mapOf("action" to "screenshot")) }
+            chip(s(R.string.link_act_lock), "lock", com.jarvis.assistant.link.PcMenus.Kind.POWER) { tool("system", mapOf("action" to "lock")) }
+            grid.addView(ui.muted(s(R.string.pcm_hint), 12f))
             addView(grid, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(result)
         })

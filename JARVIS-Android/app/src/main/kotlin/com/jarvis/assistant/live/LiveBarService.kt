@@ -115,14 +115,15 @@ class LiveBarService : Service(), LiveBarView.Listener {
     // ------------------------------------------------------------------------------------------------ window
     private fun attach(): Boolean {
         val pal = Themes.palette(this, c.settings)
-        val v = LiveBarView(this, pal.accent, pal.accent2).also { it.listener = this }
+        val v = LiveBarView(this, pal.accent, pal.accent2, com.jarvis.assistant.ui.kit.Orbs.forPill(c.settings)).also { it.listener = this }
         val dm = resources.displayMetrics
         val maxW = (560 * dm.density).toInt()
         val lp = WindowManager.LayoutParams(
             if (dm.widthPixels > maxW) maxW else WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,   // v1.4.3: the orb styles need it (the Phosphor orb draws with the GPU)
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
