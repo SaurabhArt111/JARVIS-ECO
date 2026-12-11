@@ -19,6 +19,7 @@ from Frontend.GUI import appicon, icons, theme
 from Frontend.GUI.flow import FlowLayout
 from Frontend.GUI.pages.designer import IslandDesigner, OrbOptionsCard
 from Frontend.GUI.visuals.glass import GlassOrb
+from Frontend.GUI.visuals.phosphor import PhosphorOrb
 from Frontend.GUI.pages.settings import Segmented
 from Frontend.GUI.widgets import AuraOrb, Card, ParticleOrb, ReactorOrb, Spinner
 
@@ -27,6 +28,7 @@ ORBS = [
     ("Reactor", "Reactor", "Arc-reactor rings and ticks that spin and pulse.", ReactorOrb),
     ("Particles", "Particles", "A 3D sphere of glowing dots that breathes.", ParticleOrb),
     ("Aura", "Aura", "A soft, calm gradient glow.", AuraOrb),
+    ("Phosphor", "Phosphor", "A glowing ring of phosphor light that swirls with your voice (GPU).", PhosphorOrb),
 ]
 STATES = ["Idle", "Listening", "Thinking", "Speaking"]
 
@@ -85,6 +87,7 @@ ICON_INFO = {
     "Glass": ("Glass", "A crystal orb with a ribbon of light."),
     "Reactor": ("Reactor", "Arc-reactor rings and ticks."),
     "Particles": ("Particles", "A sphere of glowing dots."),
+    "Phosphor": ("Phosphor", "A swirling ring of light."),
     "Aura": ("Aura", "A soft, calm glow."),
     "Classic": ("Classic", "The original Jarvis icon."),
     "Custom": ("My own image", "Use any picture. It is cropped to a square."),

@@ -73,6 +73,7 @@ class LinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
+        PhoneBeacon.acquire(this)          // v1.4.2: the PC can find this phone ("Find my phone") while it is linked
         super.onCreate()
         c = JarvisApp.container
         getSystemService(NotificationManager::class.java)?.createNotificationChannel(
@@ -168,6 +169,7 @@ class LinkService : Service() {
     }
 
     override fun onDestroy() {
+        PhoneBeacon.release()
         if (running) shutDown()
         super.onDestroy()
     }

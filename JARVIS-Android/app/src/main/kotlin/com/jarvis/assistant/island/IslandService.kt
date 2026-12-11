@@ -58,7 +58,15 @@ class IslandService : Service() {
             shutDown()
             return START_NOT_STICKY
         }
+        val fresh = controller == null
         val ctl = controller ?: createController().also { controller = it; it.start() }
+        if (fresh) {
+            // v1.4.2: right after a cold start the display cutout / insets are often not known yet, so the first layout put the island nowhere
+            // and it only appeared after "Preview". Lay it out again once the window system has settled.
+            val h = android.os.Handler(mainLooper)
+            h.postDelayed({ controller?.relayout() }, 600)
+            h.postDelayed({ controller?.relayout() }, 1800)
+        }
         IslandState.running = true
         when (intent?.action) {
             Intents.ACTION_ISLAND_PREVIEW -> ctl.preview()

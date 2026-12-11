@@ -80,7 +80,11 @@ class VoicePackStore(context: Context, private val settings: Settings, private v
         val ALL = listOf(KWS, ASR, TTS)
         /** "HEY JARVIS" etc. as the keyword model's BPE tokens (same table as the desktop). */
         val KEYWORDS = mapOf("hey_jarvis" to "▁HE Y ▁JA R VI S", "ok_jarvis" to "▁O K ▁JA R VI S", "hi_jarvis" to "▁HI ▁JA R VI S", "jarvis" to "▁JA R VI S")
-        val SENSITIVITY = mapOf("low" to (1.5f to 0.35f), "medium" to (2.0f to 0.25f), "high" to (2.5f to 0.15f))
+        val SENSITIVITY = mapOf("low" to (1.5f to 0.32f), "medium" to (2.4f to 0.2f), "high" to (3.0f to 0.12f), "max" to (3.6f to 0.08f))
+        /** v1.4.2: the phrases, spelled out; turned into the model's own tokens from its tokens.txt (see [keywordsFile]). Sound-alikes help Indian /
+         *  British / American accents ("jarvis" is often heard as "jarves", "jervis"). */
+        val PHRASES = linkedMapOf("hey_jarvis" to "HEY JARVIS", "ok_jarvis" to "OK JARVIS", "okay_jarvis" to "OKAY JARVIS", "hi_jarvis" to "HI JARVIS",
+            "jarvis" to "JARVIS", "hey_jervis" to "HEY JERVIS", "hey_jarves" to "HEY JARVES", "hey_jarvas" to "HEY JARVAS", "a_jarvis" to "A JARVIS")
         val GITHUB_HOSTS = setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com")
     }
 
@@ -160,7 +164,24 @@ class VoicePackStore(context: Context, private val settings: Settings, private v
     fun keywordsFile(): File {
         val (boost, thr) = SENSITIVITY[settings.get(Keys.WAKE_SENSITIVITY).lowercase()] ?: SENSITIVITY.getValue("medium")
         val f = File(root, "keywords.txt")
-        f.writeText(KEYWORDS.entries.joinToString("") { (name, toks) -> "$toks :$boost #$thr @$name\n" })
+        // v1.4.2: tokens come from the model's own vocabulary. The hand-written token strings could contain pieces the model doesn't know, and such a
+        // keyword is silently ignored - one reason "Hey Jarvis" was missed. Greedy longest-match over tokens.txt; hand-written list as a fallback.
+        val vocab = try {
+            File(dir(KWS).walk().firstOrNull { it.name == "tokens.txt" }?.path ?: "").readLines().mapNotNull { it.trim().substringBefore(' ').takeIf { t -> t.isNotEmpty() } }.toSet()
+        } catch (_: Exception) { emptySet() }
+        fun tokenize(phrase: String): String? {
+            val out = ArrayList<String>()
+            for (w in phrase.uppercase().split(' ').filter { it.isNotBlank() }) {
+                var rest = "▁$w"
+                while (rest.isNotEmpty()) {
+                    val piece = (rest.length downTo 1).map { rest.substring(0, it) }.firstOrNull { it in vocab } ?: return null
+                    out += piece; rest = rest.substring(piece.length)
+                }
+            }
+            return out.joinToString(" ")
+        }
+        val lines = if (vocab.size > 50) PHRASES.mapNotNull { (name, ph) -> tokenize(ph)?.let { "$it :$boost #$thr @$name\n" } } else emptyList()
+        f.writeText(lines.joinToString("").ifEmpty { KEYWORDS.entries.joinToString("") { (name, toks) -> "$toks :$boost #$thr @$name\n" } })
         return f
     }
 }
@@ -192,7 +213,9 @@ object Sherpa {
             val d = store.folderOf(VoicePackStore.TTS) ?: return null
             if (!libraryLoaded()) return null
             OfflineTts(null, OfflineTtsConfig(model = OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = "$d/${VoicePackStore.TTS.marker}",
-                tokens = "$d/tokens.txt", dataDir = "$d/espeak-ng-data"), numThreads = threads()), maxNumSentences = 1)).also { tts = it }
+                tokens = "$d/tokens.txt", dataDir = "$d/espeak-ng-data",
+                // v1.4.2: a calmer delivery - less random emphasis (noise), a touch slower; "Alan" sounded hard and too forceful
+                noiseScale = 0.52f, noiseScaleW = 0.7f, lengthScale = 1.06f), numThreads = threads()), maxNumSentences = 1)).also { tts = it }
         }
     }
 
@@ -362,7 +385,7 @@ class JarvisSpeaker(context: Context, private val settings: Settings, private va
                         if (gen != generation) return@withContext true
                         val a = tts.generate(p, 0, speed)
                         if (a.samples.isEmpty()) continue
-                        play(a.samples, a.sampleRate, gen)
+                        play(if (settings.flag("VoiceSoft", true)) soften(a.samples, a.sampleRate) else a.samples, a.sampleRate, gen)
                     }
                     true
                 } catch (e: Throwable) {
@@ -374,6 +397,33 @@ class JarvisSpeaker(context: Context, private val settings: Settings, private va
                 }
             }
         }
+    }
+
+    /** v1.4.2 "softer voice": rounds off the harsh top end (gentle low-pass blended in), evens the loudness to a comfortable level
+     *  instead of near full scale, and fades each sentence in and out so it never starts with a click. Settings key VoiceSoft (on). */
+    private fun soften(x: FloatArray, rate: Int): FloatArray {
+        if (x.isEmpty()) return x
+        val y = FloatArray(x.size)
+        val rc = 1.0 / (2 * Math.PI * 5200.0)
+        val dt = 1.0 / rate
+        val a = (dt / (rc + dt)).toFloat()
+        var lp = 0f
+        var peak = 1e-6f
+        for (i in x.indices) {
+            lp += a * (x[i] - lp)
+            val v = 0.55f * lp + 0.45f * x[i]
+            y[i] = v
+            val m = kotlin.math.abs(v); if (m > peak) peak = m
+        }
+        val g = (0.62f / peak).coerceAtMost(1.6f)
+        val fade = (rate * 0.012).toInt().coerceAtMost(y.size / 4)
+        for (i in y.indices) {
+            var v = y[i] * g
+            if (i < fade) v *= i.toFloat() / fade
+            if (i > y.size - fade) v *= (y.size - i).toFloat() / fade
+            y[i] = v
+        }
+        return y
     }
 
     private fun play(samples: FloatArray, rate: Int, gen: Int) {

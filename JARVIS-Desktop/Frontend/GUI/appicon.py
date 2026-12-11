@@ -24,7 +24,7 @@ from Backend.core import Config
 from Backend.core.Config import DATA_DIR, GRAPHICS_DIR, ROOT, log
 
 APPICON_DIR = DATA_DIR / "Icons"
-STYLES = ["Orb", "Glass", "Reactor", "Particles", "Aura", "Classic", "Custom"]
+STYLES = ["Orb", "Glass", "Reactor", "Particles", "Aura", "Phosphor", "Classic", "Custom"]
 SHAPES = ["Round", "Square"]
 SIZES = (16, 20, 24, 32, 48, 64, 128, 256)
 _BASE = 512
@@ -150,7 +150,21 @@ def _aura(p, S, a, b):
     p.setBrush(g); p.drawEllipse(c, S * 0.12, S * 0.12)
 
 
-_ORB_FN = {"Glass": _glass, "Reactor": _reactor, "Particles": _particles, "Aura": _aura}
+def _phosphor(p, S, a, b):
+    """Two warm / cool crescents of light on a faint ring (the Phosphor orb)."""
+    from PyQt5.QtGui import QConicalGradient, QPen
+    c = QPointF(S / 2, S / 2)
+    R = S * 0.3
+    g = QRadialGradient(c, R * 1.3); g.setColorAt(0.6, QColor(0, 0, 0, 0)); g.setColorAt(0.82, QColor(90, 150, 220, 90)); g.setColorAt(1, QColor(0, 0, 0, 0))
+    p.setPen(Qt.NoPen); p.setBrush(g); p.drawEllipse(c, R * 1.3, R * 1.3)
+    for ang, tint in ((40, QColor(255, 205, 140)), (220, QColor(200, 240, 255))):
+        cg = QConicalGradient(c, ang)
+        cg.setColorAt(0.0, QColor(tint.red(), tint.green(), tint.blue(), 250)); cg.setColorAt(0.2, QColor(tint.red(), tint.green(), tint.blue(), 70))
+        cg.setColorAt(0.32, QColor(0, 0, 0, 0)); cg.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.setPen(QPen(cg, S * 0.07, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush); p.drawEllipse(c, R, R)
+
+
+_ORB_FN = {"Glass": _glass, "Reactor": _reactor, "Particles": _particles, "Aura": _aura, "Phosphor": _phosphor}
 
 
 def custom_path() -> Path:

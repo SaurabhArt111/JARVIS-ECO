@@ -143,4 +143,31 @@
     <string name="diag_send_log">Send the log and errors to my JARVIS Server</string>
     <string name="diag_log_title">Log from JARVIS Android %1$s</string>
     <string name="diag_sending">Sending…</string>
+    <string name="assist_tap_mic">Tap the mic to ask more · ✕ to close</string>
+    <string name="voice_soft">Softer voice</string>
+    <string name="voice_soft_sub">Calmer, less harsh Jarvis voice at a comfortable loudness. Off = the original voice.</string>
+    <string name="wake_when">Listen for “Hey Jarvis”</string>
+    <string name="wake_when_always">Always</string>
+    <string name="wake_when_screen">Screen on</string>
+    <string name="wake_when_charging">Charging</string>
+    <string name="wake_when_sub">A wake word needs the microphone open to hear it (Android shows the mic dot). “Screen on” / “Charging” release the mic the rest of the time.</string>
+    <string name="map_no_server">Your JARVIS Server isn\'t reachable, so other people in the group can\'t be shown. Your PC still appears directly over the link.</string>
+    <string name="pairreq_title">Pair with %1$s?</string>
+    <string name="pairreq_text">Your PC on this Wi-Fi asked to pair with JARVIS. Tap to answer.</string>
+    <string name="pairreq_body">%1$s on this Wi-Fi wants to pair with this phone. After pairing it can send you files, see your notifications if you allow it, and run what you allow under PC link. Only pair if you just pressed “Find my phone” on your own PC.</string>
+    <string name="pairreq_yes">Pair</string>
+    <string name="sheet_title">PC controls</string>
+    <string name="sheet_pc">Your PC</string>
+    <string name="sheet_prev">Previous</string>
+    <string name="sheet_play">Play/pause</string>
+    <string name="sheet_next">Next</string>
+    <string name="sheet_mute">Mute</string>
+    <string name="sheet_volume">PC volume</string>
+    <string name="sheet_volume_n">PC volume · %1$d%%</string>
+    <string name="sheet_lock">Lock</string>
+    <string name="sheet_more">All PC controls</string>
+    <string name="orb_style">Home orb</string>
+    <string name="orb_classic">Classic</string>
+    <string name="orb_phosphor">Phosphor</string>
+    <string name="orb_style_sub">Phosphor: a swirling ring of light that reacts to your voice. It uses the graphics chip, so it takes a little more battery.</string>
 </resources>

@@ -32,6 +32,30 @@ object Dialogs {
         return d
     }
 
+    /** v1.4.2: a sheet that slides up from the bottom (PC controls, quick menus). Swipe-free: tap outside or a button to close. */
+    fun sheet(ctx: Context, ui: Ui, build: (LinearLayout, dismiss: () -> Unit) -> Unit): Dialog {
+        val d = Dialog(ctx, R.style.Theme_Jarvis_Dialog)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val card = ui.column(padH = 18, padV = 10, gap = 12)
+        card.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(ui.pal.panel); val r = ui.dp(26).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        card.addView(android.view.View(ctx).apply { background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(ui.pal.muted, 120), 3) },
+            LinearLayout.LayoutParams(ui.dp(40), ui.dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.dp(2) })
+        build(card) { d.dismiss() }
+        card.setPadding(card.paddingLeft, card.paddingTop, card.paddingRight, ui.dp(28))
+        d.setContentView(ui.scroll(card), ViewGroup.LayoutParams(MATCH, WRAP))
+        d.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(minOf(ctx.resources.displayMetrics.widthPixels, ui.dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setWindowAnimations(android.R.style.Animation_InputMethod)
+        }
+        d.setCanceledOnTouchOutside(true)
+        d.show()
+        return d
+    }
+
     fun message(ctx: Context, ui: Ui, title: String, body: String, button: String = "OK", onDone: (() -> Unit)? = null): Dialog = show(ctx, ui) { c, dismiss ->
         c.addView(ui.title(title, 19f)); c.addView(ui.text(body, 14.5f, ui.pal.text, selectable = true))
         c.addView(ui.button(button, Ui.Kind.PRIMARY) { dismiss(); onDone?.invoke() })

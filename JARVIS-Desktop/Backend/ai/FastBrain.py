@@ -50,6 +50,9 @@ _RULES = [
     ("volume_set", re.compile(_P + r"(?:(?:set|make|put|change|turn)\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(?P<n>\d{1,3})\s*(?:%|percent)?\W*$", re.I)),
     ("volume", re.compile(_P + r"(?:turn\s+(?:the\s+)?volume\s+|volume\s+)(?P<dir>up|down)\W*$", re.I)),
     ("volume", re.compile(_P + r"(?P<dir>increase|raise|decrease|lower|reduce)\s+(?:the\s+)?volume\W*$", re.I)),
+    # v5.9.2: "connect to phone", "pair my phone", "link with my android" -> the phone link (it used to look for an app called "appropriate software")
+    ("phone_link", re.compile(_P + r"(?:connect|link|pair|sync|hook up)(?:\s+up)?\s+(?:to\s+|with\s+)?(?:my\s+|the\s+)?(?:phone|mobile|android|cell(?:phone)?)(?:\s+.{0,40})?$", re.I)),
+    ("phone_link", re.compile(_P + r"(?:find|search for|look for)\s+(?:my\s+)?(?:phone|mobile|android)(?:\s+(?:to pair|on (?:the |this )?(?:wifi|wi-fi|network)))\W*$", re.I)),
     # v5.9.1: "make a skill that converts currencies" - Jarvis writes it, you approve it (Backend/ai/SkillMaker.py)
     ("make_skill", re.compile(_P + r"(?:make|create|build|write|add)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:skill|feature|function|ability)\s*(?:that|which|to|for|:|-)?\s*(?P<req>.{4,})$", re.I)),
     # v5.9.1: Jarvis's own microphone ("off mic", "mic on", "mute your mic") - also what the phone sends for "desktop jarvis off mic"
@@ -110,6 +113,34 @@ def _agenda_text(ctx, day_word: str) -> Result:
     return Result(text, icon="calendar", card=card, kind="action")
 
 
+def _phone_link_status(ctx):
+    """What the phone link is doing right now, plus the Phone page (pairing / Find my phone) opened."""
+    from Backend.ai import Tools
+    try:
+        Tools.execute("jarvis", {"action": "goto_page", "value": "phone"}, ctx)
+    except Exception:
+        pass
+    try:
+        from Backend import link
+        m = link.manager()
+        st = m.status() if m is not None else {}
+    except Exception:
+        st = {}
+    peers = st.get("peers") or []
+    online = [p for p in peers if p.get("online")]
+    if online:
+        p = online[0]
+        how = "on the same Wi-Fi" if p.get("route") == "lan" else "through your server"
+        text = f"Your phone {p.get('name', '')} is connected {how}. Everything between them is end-to-end encrypted."
+    elif peers:
+        text = (f"{peers[0].get('name', 'Your phone')} is paired but not connected right now. Open JARVIS on the phone (same Wi-Fi) and it reconnects; "
+                "I opened the Phone page.")
+    else:
+        text = ("No phone is paired yet. I opened the Phone page: press “Find my phone” with JARVIS open on the phone (same Wi-Fi) - "
+                "or “Pair a phone” and type the PIN on the phone.")
+    return Tools.Outcome(True, text, Result(text, icon="smartphone", kind="action"))
+
+
 def instant(text: str, ctx):
     """A finished Result for an unmistakable command, or None. Never calls an AI."""
     from Backend.ai import Tools
@@ -143,6 +174,8 @@ def instant(text: str, ctx):
             if kind == "volume":
                 up = g["dir"].lower() in ("up", "increase", "raise")
                 return _out(Tools.execute("system", {"action": "volume_up" if up else "volume_down"}, ctx))
+            if kind == "phone_link":
+                return _out(_phone_link_status(ctx))
             if kind == "make_skill":
                 return _out(Tools.execute("make_skill", {"request": g["req"]}, ctx))
             if kind == "mic":

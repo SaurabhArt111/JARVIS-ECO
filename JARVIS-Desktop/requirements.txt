@@ -28,6 +28,8 @@ winrt-Windows.Media.Control; sys_platform == "win32"
 winrt-Windows.Foundation; sys_platform == "win32"
 winrt-Windows.Foundation.Collections; sys_platform == "win32"
 winrt-Windows.Storage.Streams; sys_platform == "win32"
+# v5.9.2: this PC's real position (Windows location service) - without it the map can only guess from the internet address
+winrt-Windows.Devices.Geolocation; sys_platform == "win32"
 huggingface_hub
 # Siri-style low-power wake word (free, offline): say "Hey Jarvis". Jarvis runs openWakeWord's models with ONNX Runtime itself - the
 # openwakeword package (and the scikit-learn / SciPy it pulls in, which crashed .exe builds) is NOT needed; the models download on demand.
@@ -36,7 +38,8 @@ onnxruntime
 # dropped the phonemizer the Piper voices need. The models themselves are downloaded by Jarvis.
 sherpa-onnx>=1.12.26,<2
 # Porcupine wake word - only used when PORCUPINE_ACCESS_KEY is set (Settings > Voice); harmless otherwise
-pvporcupine
+# Kept below 4: the bundled Jarvis.ppn keyword file is a Porcupine 3.x file (4.x refuses it). Make a v4 .ppn in the Picovoice console to upgrade.
+pvporcupine<4
 # Development (tests): pip install pytest
 # Optional - uncomment to enable
 # pvrecorder                    # not needed: Jarvis feeds Porcupine from its own microphone stream

@@ -642,7 +642,7 @@
     <string name="ui_island_hide_in_app_sub">The island steps aside when you are inside JARVIS itself</string>
     <string name="ui_contact_ai">AI name check for contacts</string>
     <string name="ui_contact_ai_sub">If speech recognition mishears a name, the AI sees only that name and the few similar contact names (no numbers) to correct it</string>
-    <string name="ui_perm_restricted">If a permission below is greyed out or says "Restricted setting", Android is blocking apps installed from a file. Open App info, tap the three-dot menu at the top right, choose "Allow restricted settings", then come back and grant the permission.</string>
+    <string name="ui_perm_restricted">If a permission below is greyed out or says \"Restricted setting\", Android is blocking apps installed from a file. Open App info, tap the three-dot menu at the top right, choose \"Allow restricted settings\", then come back and grant the permission.</string>
     <string name="ui_perm_open_app_info">Open App info</string>
     <string name="ui_perm_restricted_manual">Open Settings → Apps → JARVIS → ⋮ → Allow restricted settings</string>
 </resources>

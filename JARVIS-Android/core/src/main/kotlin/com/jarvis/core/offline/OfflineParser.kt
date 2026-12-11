@@ -117,6 +117,18 @@ class OfflineParser(
         if (R_READ_NOTIF.containsMatchIn(t)) return inv("read_notifications")
         R_REPLY.find(raw)?.let { m -> return inv("reply_notification", "app" to m.groupValues[1].trim(), "text" to m.groupValues[2].trim()) }
         // ---- reminders & notes
+        // v1.4.2: answer / hang up / reject the call, and the other volumes ("call volume to 80", "ring volume up")
+        if (R_CALL_TOP.containsMatchIn(t)) return inv("call_history", "focus" to "top")
+        if (R_CALL_MISSED.containsMatchIn(t)) return inv("call_history", "focus" to "missed")
+        if (R_CLEAR_RECENTS.matches(t)) return inv("navigate", "action" to "clear_recents")
+        if (R_ANSWER.matches(t)) return inv("call", "action" to "answer")
+        if (R_HANGUP.matches(t)) return inv("call", "action" to "hang_up")
+        R_STREAM_SET.matchEntire(t)?.let { m -> return inv("system", "action" to "volume_set", "stream" to com.jarvis.core.tools.impl.normStream(m.groupValues[1]), "value" to m.groupValues[2]) }
+        R_STREAM_STEP.matchEntire(t)?.let { m ->
+            val g = m.groupValues.drop(1).filter { it.isNotEmpty() }
+            val up = g.any { it in setOf("up", "increase", "raise", "louder") }
+            return inv("system", "action" to "volume_${if (up) "up" else "down"}", "stream" to com.jarvis.core.tools.impl.normStream(g.first { it.matches(Regex("call|ring|ringer|ringtone|alarm|notification|media|music|system")) }))
+        }
         if (organizer.related(raw)) return listOf(Step.Organize(raw))
         // ---- volume / brightness / mute
         if (R_TOGGLE_MUTE.matches(t)) return inv("system", "action" to "toggle_mute")
@@ -273,6 +285,14 @@ class OfflineParser(
         private val R_MUTE = r("""^(?:mute|silence)(?: (?:the )?(?:volume|sound|audio|phone))?$|^(?:volume|sound) mute$|^turn off (?:the )?(?:sound|volume)$""")
         private val R_UNMUTE = r("""^unmute(?: (?:the )?(?:volume|sound|audio))?$|^(?:volume|sound) unmute$|^turn on (?:the )?(?:sound|volume)$""")
         private val R_ADJUST = r("""^(?:adjust|change|modify|fix|control)\s+(?:the\s+|my\s+)?(volume|brightness|sound)$""")
+        private const val STREAMS = "(call|ring|ringer|ringtone|alarm|notification|media|music|system)"
+        private val R_CALL_TOP = r("""\b(?:who (?:do|did) i (?:call|talk to)(?: the)? most|most (?:called|frequent) (?:contacts?|people|person)|call (?:history|stats|statistics|analysis))\b""")
+        private val R_CALL_MISSED = r("""\b(?:missed calls?|who called me|did anyone call)\b""")
+        private val R_CLEAR_RECENTS = r("""^(?:please )?(?:clear|close|remove|kill)(?: all)?(?: my| the)? (?:recents?|recent apps|recent applications|background apps|all apps|apps in recents?|opened apps|open apps)(?: please)?$|^clear all$""")
+        private val R_ANSWER = r("""^(?:please )?(?:answer|pick up|pick|receive|accept|attend)(?: up)?(?: the| this| my)?(?: phone)?(?: call| phone)?(?: please)?$""")
+        private val R_HANGUP = r("""^(?:please )?(?:hang up|hangup|end|cut|disconnect|reject|decline|drop|stop)(?: up)?(?: the| this| my)?(?: phone)?(?: call)(?: please)?$|^(?:hang up|hangup|cut it|end it)$""")
+        private val R_STREAM_SET = r("""^(?:set |change |make |put |turn )?(?:the |my )?$STREAMS(?: volume| sound)?(?: to| at)?\s+(\d{1,3})\s*(?:%|percent)?$""")
+        private val R_STREAM_STEP = r("""^(?:turn |make )?(?:the |my )?$STREAMS (?:volume )?(up|down)$|^(increase|decrease|raise|lower|reduce) (?:the |my )?$STREAMS(?: volume)?$""")
         private val R_SET_LEVEL = r("""^(?:set )?(?:the )?(volume|brightness|sound)(?: to| at)?\s+(\d{1,3})\s*(?:%|percent)?$""")
         private val R_SET_LEVEL2 = r("""^(?:set|change|turn)\s+(?:the\s+)?(volume|brightness|sound)\s+(?:to|at)\s+(\d{1,3})""")
         private val R_LEVEL_STEP = r("""^(?:turn |make it |bring )?(?:the )?(?:volume|sound|brightness)\s+(up|down)$|^(increase|decrease|raise|lower|reduce)\s+(?:the )?(?:volume|sound|brightness)$|^(louder|quieter|brighter|dimmer)$""")

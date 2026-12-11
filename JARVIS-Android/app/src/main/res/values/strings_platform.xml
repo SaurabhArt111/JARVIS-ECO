@@ -5,9 +5,9 @@
     <string name="perm_microphone_title">Microphone</string>
     <string name="perm_microphone_why">Lets you talk to JARVIS and, if you turn it on, listen for the wake word. Audio is processed on this phone for wake-word detection; speech-to-text uses Android\'s own recogniser.</string>
     <string name="perm_notifications_title">Notifications</string>
-    <string name="perm_notifications_why">Needed to show reminders, timers and the "JARVIS is listening" status. Without it a reminder can still ring, but you may not see it.</string>
+    <string name="perm_notifications_why">Needed to show reminders, timers and the \"JARVIS is listening\" status. Without it a reminder can still ring, but you may not see it.</string>
     <string name="perm_contacts_title">Contacts</string>
-    <string name="perm_contacts_why">Lets JARVIS find "Mom" or "Priya" in your contacts when you ask it to call or message someone. Contacts are looked up on this phone and are not uploaded.</string>
+    <string name="perm_contacts_why">Lets JARVIS find \"Mom\" or \"Priya\" in your contacts when you ask it to call or message someone. Contacts are looked up on this phone and are not uploaded.</string>
     <string name="perm_call_phone_title">Phone calls</string>
     <string name="perm_call_phone_why">Lets JARVIS start a call directly and answer or end calls when you ask. Without it, JARVIS opens the dialer with the number filled in and you press call.</string>
     <string name="perm_overlay_title">Display over other apps</string>

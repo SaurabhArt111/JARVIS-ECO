@@ -429,7 +429,7 @@ class DefaultAssistantEngine(
         return AssistantReply(ans.ifEmpty { "I didn't catch that — could you say it again?" }, kind = ReplyKind.CHAT, icon = "message")
     }
 
-    private val fastTools = setOf("call", "open", "alarm", "timer", "system", "media", "navigate", "read_notifications", "calculate")
+    private val fastTools = setOf("call", "call_history", "open", "alarm", "timer", "system", "media", "navigate", "read_notifications", "calculate")
     private val fastWords = Regex("(?i)\\b(?:and then|then|after that|and also|if|unless|why|how|what|explain|tell me about|should|best|recommend)\\b")
 
     /** A single, clear command that the offline parser understands fully, using one of the quick tools: done without the AI. Else null. */

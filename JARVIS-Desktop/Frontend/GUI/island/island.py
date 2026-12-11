@@ -1682,6 +1682,10 @@ class DynamicIsland(QWidget):
         w.addAction("Reminders", lambda: self._ask_widget("calendar"))
         w.addAction("System", lambda: self.show_widget({"type": "system"}, 12))
         w.addAction("Weather", lambda: self._ask_widget("weather"))
+        from Frontend.GUI import phone_menu
+        pm = m.addMenu("Phone")
+        pm.setStyleSheet(m.styleSheet())
+        phone_menu.fill(pm, self.engine, self.openMainRequested.emit, source="island")
         m.addSeparator()
         muted = self.engine.muted or not Config.flag("IslandSpeak", False)
         m.addAction("Allow Jarvis to speak here" if muted else "Keep replies silent", lambda: self._voice_toggled(muted))

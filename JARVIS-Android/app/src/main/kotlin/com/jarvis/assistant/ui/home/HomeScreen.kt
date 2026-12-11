@@ -52,12 +52,20 @@ class HomeScreen : Screen() {
         })
 
         // ---- orb: tap to talk
-        val orb = OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); contentDescription = s(R.string.home_talk) }
+        // v1.4.2: Settings › Appearance › Home orb - Classic (rings) or Phosphor (the GPU light ring, like the PC's Phosphor style)
+        val phosphor = app.settings.get("OrbStyle").equals("phosphor", true)
+        val classic = if (phosphor) null else OrbView(activity).apply { setColors(pal.accent, pal.accent2, pal.err); contentDescription = s(R.string.home_talk) }
+        val ph = if (phosphor) com.jarvis.assistant.ui.kit.PhosphorOrbView(activity, pal.panel).apply { contentDescription = s(R.string.home_talk) } else null
         val orbBox = FrameLayout(activity).apply {
-            addView(orb, FrameLayout.LayoutParams(ui.dp(170), ui.dp(170), Gravity.CENTER))
+            if (classic != null) addView(classic, FrameLayout.LayoutParams(ui.dp(170), ui.dp(170), Gravity.CENTER))
+            if (ph != null) {
+                addView(ph, FrameLayout.LayoutParams(ui.dp(240), ui.dp(180), Gravity.CENTER))
+                // the GL surface takes touches itself: a clear layer on top keeps "tap the orb to talk"
+                addView(android.view.View(activity).apply { isClickable = true; setOnClickListener { talk() } }, FrameLayout.LayoutParams(MATCH, MATCH))
+            }
             isClickable = true; setOnClickListener { talk() }
         }
-        orbBox.collectWhileAttached(app.engine.state) { orb.mode = it }
+        orbBox.collectWhileAttached(app.engine.state) { classic?.mode = it; ph?.mode = it }
         root.addView(ui.card(padV = 18, gap = 12, radius = 28) {
             addView(orbBox, LinearLayout.LayoutParams(MATCH, ui.dp(180)))
             addView(ui.row(10) {
@@ -97,8 +105,12 @@ class HomeScreen : Screen() {
                     addView(ui.text(paired.name, 16f, bold = true))
                     addView(ui.muted(if (on != null) s(if (on.route == "lan") R.string.link_route_lan else R.string.link_route_relay) else s(R.string.link_state_offline, paired.name), 13f))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(ui.icon("chevron-right", 18, pal.muted))
+                if (on != null) addView(ui.iconButton("more-vertical", s(R.string.sheet_title), pal.text, 20) {
+                    com.jarvis.assistant.link.PcSheet.show(activity, ui, app, viewScope) { open(it) }
+                }) else addView(ui.icon("chevron-right", 18, pal.muted))
                 isClickable = true; setOnClickListener { open("link") }
+                // v1.4.2: long press = the PC controls sheet
+                setOnLongClickListener { if (on != null) { com.jarvis.assistant.link.PcSheet.show(activity, ui, app, viewScope) { open(it) }; true } else false }
             })
             if (on != null) {
                 val p = on.presence

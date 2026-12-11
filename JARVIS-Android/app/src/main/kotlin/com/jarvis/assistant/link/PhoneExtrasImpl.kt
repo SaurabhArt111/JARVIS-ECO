@@ -162,15 +162,22 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
     // ============================================================ live location groups
     override suspend fun shareLocation(minutes: Int, code: String): ActionResult {
         val base = LocationGroups.serverBase(c.serverUrl())
-        if (base.isEmpty()) return ActionResult.fail("Set your JARVIS Server address first (Settings › PC link › Server) - live location travels through it, end-to-end encrypted.")
+        // v1.4.2: no server (or not reachable) is fine for your own PC - the position goes straight over the encrypted link. Others need the server.
+        if (base.isEmpty() && !c.link.connected()) return ActionResult.fail("Live location needs your PC connected or a JARVIS Server (Settings › PC link › Server) for other people.")
         val (f, why) = location(fresh = true)
         if (f == null) return ActionResult.fail(why)
         val group = LocationGroups.pretty(code.ifBlank { c.settings.get(Keys.LOCATION_GROUP) }.ifBlank { LocationGroups.newCode() })
         try { LocationGroups.derive(group) } catch (e: IllegalArgumentException) { return ActionResult.fail(e.message ?: "That group code isn't valid.") }
         c.settings.set(Keys.LOCATION_GROUP, group)
         c.settings.set(Keys.LOCATION_SHARE_UNTIL, (System.currentTimeMillis() + minutes * 60_000L).toString())
-        val n = upload(group, f, minutes)
-        if (n < 0) return ActionResult.fail("The server didn't accept the location. Check the server address in Settings › PC link.")
+        val n = if (base.isEmpty()) { c.link.post(mapOf("t" to "loc", "lat" to f.lat, "lon" to f.lon, "acc" to f.accM, "at" to f.atMs,
+            "until" to (System.currentTimeMillis() + minutes * 60_000L))); -2 } else upload(group, f, minutes)
+        if (n < 0) {
+            if (!c.link.connected()) return ActionResult.fail("The server didn't accept the location. Check the server address in Settings › PC link.")
+            LocationShareService.start(ctx)
+            return ActionResult.ok("Sharing your live location with ${c.link.pcName().ifBlank { "your PC" }} for $minutes minutes, directly over the link. " +
+                (if (base.isEmpty()) "Add a JARVIS Server to share with other people too." else "The server isn't reachable, so other people won't see it until it is."), verified = true)
+        }
         LocationShareService.start(ctx)
         return ActionResult.ok("Sharing your live location for $minutes minutes. Group code $group - give it to the people who should see you; they enter it in JARVIS (PC link › Live location). $n in the group now.", verified = true)
     }

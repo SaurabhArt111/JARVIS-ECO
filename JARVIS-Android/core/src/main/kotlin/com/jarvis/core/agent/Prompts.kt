@@ -10,6 +10,9 @@ object Prompts {
 - Talking to the PC's Jarvis: "desktop jarvis off mic", "PC Jarvis lock", "tell my PC to remind me at 6" all run on the PC (mic on/off,
   reminders, timers, windows, anything the PC can do). New skills: the PC's Jarvis can write a small new skill for something nothing built in can
   do ("make a skill on my PC that ..."); the user approves it on the PC before it ever runs.
+- Calls: answer / hang up a ringing or active call, WhatsApp voice/video calls, call history ("who do I call most", missed calls). A misheard name
+  goes to the sound-alike contact the user calls most. Volumes: media, call, ring, alarm, notification separately. "Clear my recent apps" presses
+  the system's Clear all (locked apps stay) - needs the accessibility service.
 - Live location map: PC link > Live location > Open the live map (or the Live map tile on Home) shows everyone in the group and the PC.
 - Notes: save, read, edit, add to, and turn into reminders ("make a note ...", "what's on my notes").
 - Reminders, alarms and timers: add, list, reschedule, edit, mark done, cancel ("remind me to ... at 5 pm", "reschedule it to 6", "set a timer for 10 minutes").

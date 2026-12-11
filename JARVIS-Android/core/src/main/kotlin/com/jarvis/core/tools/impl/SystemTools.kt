@@ -16,14 +16,28 @@ import com.jarvis.core.tools.ToolSpec
 import kotlin.math.abs
 
 // ===================================================================================================== navigate
+/** "call volume" / "ringtone" / "media" -> the stream names DeviceControl knows; "" when none is named. */
+internal fun normStream(s: String): String {
+    val t = s.lowercase()
+    return when {
+        Regex("call|voice|in.call|calling|earpiece").containsMatchIn(t) -> "call"
+        Regex("ring|ringer|ringtone").containsMatchIn(t) -> "ring"
+        Regex("alarm").containsMatchIn(t) -> "alarm"
+        Regex("notif").containsMatchIn(t) -> "notification"
+        Regex("system|touch|keypad").containsMatchIn(t) -> "system"
+        Regex("media|music|video|song|normal").containsMatchIn(t) -> "media"
+        else -> ""
+    }
+}
+
 /** System navigation (home / back / recents / notification shade / quick settings / lock / screenshot). Android allows this only through the accessibility service. */
 class NavigateTool : Tool {
     override val spec = ToolSpec(
         "navigate",
         "Press a system navigation action on the phone: home, back, recents, notifications (pull down the shade), quick_settings, lock (lock the screen), screenshot, power_menu. " +
-            "Needs JARVIS's accessibility service. Android does NOT let any assistant close other apps: for 'close X' use recents and tell the user to swipe it away.",
-        mapOf("action" to T.p("home | back | recents | notifications | quick_settings | lock | screenshot | power_menu",
-            enum = listOf("home", "back", "recents", "notifications", "quick_settings", "lock", "screenshot", "power_menu"))),
+            "Needs JARVIS's accessibility service. To close ALL apps use clear_recents (presses the system's Clear all; locked apps stay). Closing one named app isn't possible: open recents and tell the user to swipe it away.",
+        mapOf("action" to T.p("home | back | recents | clear_recents (close all unlocked recent apps) | notifications | quick_settings | lock | screenshot | power_menu",
+            enum = listOf("home", "back", "recents", "clear_recents", "notifications", "quick_settings", "lock", "screenshot", "power_menu"))),
         listOf("action"), Capability.SYSTEM_NAVIGATION, LockClass.ADMIN, needs = listOf(Requirement.ACCESSIBILITY),
     )
 
@@ -44,6 +58,10 @@ class NavigateTool : Tool {
         }
 
         suspend fun perform(svc: Services, action: String): Outcome {
+            if (action in setOf("clear_recents", "clear_recent_apps", "close_all", "close_all_apps", "clear_all_apps", "clear_recent")) {
+                val r = svc.navigator.clearRecents()
+                return if (r.ok) Outcome(true, r.message, T.reply(r.message, "x"), verified = false) else T.failed(r, "I couldn't clear the recent apps.", "x")
+            }
             if (action in setOf("close", "close_app", "quit", "kill", "exit")) {
                 return Outcome(false,
                     "Android doesn't allow an assistant to close other apps. Offer to open the recent-apps screen (navigate action recents) so the user can swipe the app away.",
@@ -80,6 +98,7 @@ class SystemTool : Tool {
         mapOf(
             "action" to T.p("e.g. volume_set, mute, brightness_up, flashlight_on, battery, stats, open_settings"),
             "value" to T.p("Number 0-100 for volume/brightness, on/off, or the settings page"),
+            "stream" to T.p("Which volume: media (default), call, ring, alarm, notification, system", enum = listOf("media", "call", "ring", "alarm", "notification", "system")),
         ),
         listOf("action"), Capability.DEVICE_CONTROL, LockClass.OPEN,
     )
@@ -152,11 +171,13 @@ class SystemTool : Tool {
             else com.jarvis.core.model.AssistantReply.error(text, "volume-x"), verified = true)
         }
         if (isVolume || isBright) {
-            val kind = if (isVolume) "volume" else "brightness"
+            // v1.4.2: which volume - asked for ("call volume", "ringtone volume"), or the call stream automatically while a call is on
+            val stream = if (!isVolume) "media" else normStream(args.str("stream", "type").ifBlank { act.removePrefix("volume").trim('_') }).ifEmpty { dev.activeStream() }
+            val kind = if (!isVolume) "brightness" else if (stream == "media") "volume" else "$stream volume"
             val icon = if (isVolume) "volume-2" else "sun"
-            val suffix = act.substringAfter('_', "")
-            val read = { if (isVolume) dev.volume() else dev.brightness() }
-            val apply: (Int) -> ActionResult = { v -> if (isVolume) dev.setVolume(v) else dev.setBrightness(v) }
+            val suffix = act.substringAfter('_', "").substringAfterLast('_')
+            val read = { if (isVolume) dev.streamVolume(stream) else dev.brightness() }
+            val apply: (Int) -> ActionResult = { v -> if (isVolume) dev.setStreamVolume(stream, v) else dev.setBrightness(v) }
             val nums = Regex("\\d{1,3}").find(value)?.value?.toIntOrNull()
             val target: Int? = when {
                 suffix == "up" -> null
@@ -165,7 +186,7 @@ class SystemTool : Tool {
                 else -> null
             }
             if (suffix == "up" || suffix == "down") {
-                val r = if (isVolume) dev.changeVolume(if (suffix == "up") 10 else -10) else run {
+                val r = if (isVolume) dev.changeStreamVolume(stream, if (suffix == "up") 10 else -10) else run {
                     val cur = dev.brightness() ?: return T.fail("I can't read the screen brightness.", icon)
                     dev.setBrightness((cur + if (suffix == "up") 10 else -10).coerceIn(0, 100))
                 }

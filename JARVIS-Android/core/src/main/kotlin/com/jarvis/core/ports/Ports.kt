@@ -151,7 +151,12 @@ interface ContactNameChecker {
 interface ContactsGateway {
     /** Resolves a spoken name against the device contacts (fuzzy: case, diacritics, nicknames). Never hard-codes people. */
     suspend fun search(name: String, limit: Int = 5): ContactSearch
+    /** v1.4.2: call history summary for the last [days] days (needs the optional call-log permission): who, how often, missed. Null = not allowed. */
+    suspend fun callStats(days: Int = 30): CallStats? = null
 }
+
+data class CallStat(val name: String, val number: String, val calls: Int, val incoming: Int, val outgoing: Int, val missed: Int, val totalSec: Long, val lastMs: Long)
+data class CallStats(val days: Int, val people: List<CallStat>, val total: Int, val missed: Int, val totalSec: Long)
 
 interface CallGateway {
     /** Places the call with ACTION_CALL when CALL_PHONE is granted, otherwise opens the dialer pre-filled (ACTION_DIAL). Says which one happened. */
@@ -204,6 +209,12 @@ data class NetworkInfo(val connected: Boolean, val type: String, val metered: Bo
 data class DeviceReport(val lines: List<Pair<String, String>>)
 
 interface DeviceControl {
+    /** v1.4.2: one volume stream - "media", "call", "ring", "alarm", "notification", "system". "media" is the classic [volume]. */
+    fun streamVolume(stream: String): Int? = if (stream == "media") volume() else null
+    fun setStreamVolume(stream: String, percent: Int): ActionResult = if (stream == "media") setVolume(percent) else ActionResult.fail("I can't change the $stream volume on this device.")
+    fun changeStreamVolume(stream: String, deltaPercent: Int): ActionResult = if (stream == "media") changeVolume(deltaPercent) else ActionResult.fail("I can't change the $stream volume on this device.")
+    /** The stream plain "volume" means right now: "call" during a call, else "media". */
+    fun activeStream(): String = "media"
     fun volume(): Int?
     fun setVolume(percent: Int): ActionResult
     fun changeVolume(deltaPercent: Int): ActionResult
@@ -224,6 +235,8 @@ enum class GlobalAction { HOME, BACK, RECENTS, NOTIFICATIONS, QUICK_SETTINGS, LO
 
 /** System navigation. Android offers this only through an enabled Accessibility Service; otherwise [ActionResult.missing] has ACCESSIBILITY. */
 interface SystemNavigator {
+    /** v1.4.2: opens recent apps and presses the system's own "Clear all" (apps you locked in recents stay, as with your own tap). */
+    suspend fun clearRecents(): ActionResult = ActionResult.fail("Clearing recent apps isn't available on this phone.")
     suspend fun perform(action: GlobalAction): ActionResult
 }
 

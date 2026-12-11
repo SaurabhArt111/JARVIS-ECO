@@ -40,6 +40,8 @@ class WakePage : SettingsPage() {
         c.group(s(R.string.ui_wake_detect), s(R.string.ui_wake_detect_note)) {
             choice(s(R.string.ui_wake_engine), Keys.WAKE_ENGINE, listOf("auto" to s(R.string.ui_ai_auto), "openwakeword" to s(R.string.voice_wake_jarvis), "speech" to s(R.string.ui_wake_engine_speech), "off" to s(R.string.ui_off)), "auto", s(R.string.ui_wake_engine_sub))
             steps(s(R.string.ui_wake_sens), Keys.WAKE_SENSITIVITY, listOf("low" to s(R.string.ui_wake_sens_low), "medium" to s(R.string.ui_wake_sens_medium), "high" to s(R.string.ui_wake_sens_high), "max" to s(R.string.ui_wake_sens_max)), "medium", s(R.string.ui_wake_sens_sub))
+            segmented(s(R.string.wake_when), "WakeWhen", listOf("always" to s(R.string.wake_when_always), "screen_on" to s(R.string.wake_when_screen), "charging" to s(R.string.wake_when_charging)),
+                "always", s(R.string.wake_when_sub)) { com.jarvis.assistant.service.AssistantForegroundService.refresh(activity) }
             textRow(s(R.string.ui_wake_words), Keys.WAKE_WORDS, "jarvis", s(R.string.ui_wake_words_sub), { v -> if (v.split(',').any { it.trim().length in 1..1 }) s(R.string.ui_wake_words_bad) else null })
         }
     }

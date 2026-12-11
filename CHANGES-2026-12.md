@@ -1,5 +1,51 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.2 / 1.4.2
+
+**Location**
+* The PC dot was in Delhi because Windows location wasn't available (its Python package wasn't installed), so it fell back to the internet
+  address, which points at the provider's hub. Order now: Windows location → your phone's GPS while it's on the same Wi-Fi → Settings › General ›
+  Default weather city (e.g. Surat) → internet address, with a large "rough" circle and a note saying which one it is.
+  `winrt-Windows.Devices.Geolocation` is now in requirements.txt.
+* No raw `HTTPConnectionPool…localhost:8787` errors: the map says the server isn't reachable and that phone ↔ PC still works directly.
+* Sharing works without a server: phone → PC goes straight over the encrypted link. The server is only needed to reach other people.
+  The phone map's first fix is a fresh GPS reading.
+
+**Android 1.4.2**
+* The Dynamic Island comes back by itself when JARVIS is reopened (no more off/on + Preview). It is laid out again once the screen
+  cutout is known.
+* The quick JARVIS pill no longer closes by itself after answering. You close it (✕, tap outside, back). `AssistAutoClose` restores the old way.
+* "+" on the pill works: it opens the chat sheet. It used to restart and close the pill.
+* "yes call", "haan call", "ok go ahead" count as yes; "yes call" used to cancel the WhatsApp call.
+* Softer voice (Settings › Voice, on by default): calmer Piper settings, the harsh top end rounded off, comfortable loudness, no clicks.
+* Wake word: the phrases are now built from the model's own vocabulary; before, unknown pieces made a phrase silently never fire. Sound-alikes
+  (jervis, jarves) are added, "max" sensitivity works, and "Listen for Hey Jarvis: Always / Screen on / Charging" releases the mic when you want.
+* Calls: "pick up / answer the call", "hang up / cut the call" run at once. Volumes per stream: call, ring, alarm, notification, media
+  ("set call volume to 80"); plain "volume up" during a call changes the call volume.
+* "Clear my recent apps" presses the system's Clear all; locked apps stay (accessibility service).
+* Call history: "who do I call the most", "missed calls". With the call-log permission (asked with phone calls), close name
+  matches are ordered by how often you call them, and a misheard name goes to the sound-alike you call far more than anyone else.
+* PC controls bottom sheet (⋯ on Home's PC card, or long-press it): media, a PC volume slider, mute, lock, clipboard, Barndoor, live map and
+  the open windows (bring to front / minimise).
+* Pairing request from the PC: "Pair with <PC>?" (dialog, or a notification when JARVIS isn't open). It pairs only if you tap Pair.
+* Home orb: Classic or **Phosphor** (Settings › Appearance).
+
+**Desktop 5.9.2**
+* **Phosphor** orb style (Customize › Home orb and the app icon): the supplied shader on the GPU, reacting to listening / speaking / thinking,
+  with options for colour, background, size, distance, turbulence, brightness, spectrum and speed. Without OpenGL it falls back to a painted version
+  (`PhosphorGL = Off` forces it).
+* **Find my phone** (Phone page): lists phones with JARVIS open on this Wi-Fi. Pick one, and it gets a pairing request (no PIN typing).
+* "connect to phone" / "pair my phone" now opens the Phone page and says what the link is doing, instead of searching for an app.
+* Island modules scroll up/down (clipboard history keeps 40, tasks, downloads with a scroll thumb). Pages change with a sideways swipe or
+  Shift+wheel.
+* A "Phone" submenu in the tray menu and the island's right-click menu: ring, send clipboard, battery, where is it, Walls with Ear, Barndoor.
+
+**Setup scripts:** `JARVIS-Desktop/setup_desktop.bat` installs Python 3.13 if needed, the VC++ runtime (onnxruntime / sherpa-onnx /
+PyAudio), the .venv and packages, and checks the microphone and location parts. `JARVIS-Server/setup_server.bat` installs Node.js LTS and runs npm
+install. `JARVIS-Android/setup_android_build.bat` installs JDK 17 and builds the APK (the SDK comes from Android Studio). The phone app itself
+needs no C/C++ setup; its voice models download in the app. `pvporcupine` is pinned below 4 to match the bundled Jarvis.ppn.
+
+
 ## Update 5.9.1 / 1.4.1
 
 **Crashes from your reports**

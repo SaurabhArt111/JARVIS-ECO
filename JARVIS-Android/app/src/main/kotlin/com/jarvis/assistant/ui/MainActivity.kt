@@ -2,6 +2,7 @@ package com.jarvis.assistant.ui
 
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import com.jarvis.assistant.R
 import com.jarvis.assistant.platform.Intents
 import com.jarvis.assistant.ui.chat.ChatScreen
@@ -48,10 +49,15 @@ class MainActivity : BaseActivity(), PageOpener {
         super.onResume()
         host.onActivityResumed()
         com.jarvis.assistant.link.LinkService.startIfPaired(this)     // from the visible app: Android allows starting the link service
+        // v1.4.2: bring the Dynamic Island back after JARVIS was closed / killed - no more switching it off and on in Settings
+        if (container.settings.flag(com.jarvis.core.settings.Keys.ISLAND_ENABLED, false)) try { container.islandSwitch.sync() } catch (_: Exception) { }
         if (container.settings.flag(com.jarvis.core.settings.Keys.LINK_ENABLED, true) && container.linkStore.peers().isNotEmpty()) {
             container.link.start(); container.link.kickNow()           // reconnect even if the system refused or stopped the service
         }
         if (resumeListening) { resumeListening = false; window.decorView.post { startListeningFromForeground() } }
+        com.jarvis.assistant.link.PhoneBeacon.acquire(this)
+        com.jarvis.assistant.link.PhoneBeacon.foreground = true
+        inviteJob = uiScope.launch { com.jarvis.assistant.link.PhoneBeacon.invites.collect { askPair(it) } }
     }
 
     override fun onThemeOrSizeChanged() { host.rebuild() }
@@ -75,8 +81,38 @@ class MainActivity : BaseActivity(), PageOpener {
     override fun onBackAtRoot() { moveTaskToBack(true) }
 
     // ------------------------------------------------------------------------------------------------ intents
+    // ---- v1.4.2: "Find my phone" on the PC -> "Pair with <PC>?" here
+    private var inviteJob: kotlinx.coroutines.Job? = null
+    private val uiScope = kotlinx.coroutines.MainScope()
+
+    private fun askPair(inv: com.jarvis.assistant.link.PhoneBeacon.Invite) {
+        com.jarvis.assistant.ui.kit.Dialogs.confirm(this, ui, getString(R.string.pairreq_title, inv.pcName), getString(R.string.pairreq_body, inv.pcName), getString(R.string.pairreq_yes)) {
+            uiScope.launch {
+                val r = container.link.pair(inv.address, inv.pin)
+                com.jarvis.assistant.link.LinkUi.received(this@MainActivity, r.text)
+                if (r.ok) { container.link.start(); host.rebuild() }
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.jarvis.assistant.link.PhoneBeacon.foreground = false
+        com.jarvis.assistant.link.PhoneBeacon.release()
+        inviteJob?.cancel(); inviteJob = null
+    }
+
+    override fun onDestroy() { uiScope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy() }
+
     private fun handle(i: Intent?) {
         i ?: return
+        i.getStringExtra(com.jarvis.assistant.link.PhoneBeacon.EXTRA_PIN)?.let { pin ->
+            val inv = com.jarvis.assistant.link.PhoneBeacon.Invite(i.getStringExtra(com.jarvis.assistant.link.PhoneBeacon.EXTRA_PC).orEmpty(),
+                i.getStringExtra(com.jarvis.assistant.link.PhoneBeacon.EXTRA_ADDR).orEmpty(), pin)
+            i.removeExtra(com.jarvis.assistant.link.PhoneBeacon.EXTRA_PIN)
+            window.decorView.post { askPair(inv) }
+            return
+        }
         when {
             i.getBooleanExtra(Intents.EXTRA_RESUME_LISTENING, false) -> { i.removeExtra(Intents.EXTRA_RESUME_LISTENING); resumeListening = true }
             i.hasExtra(Intents.EXTRA_OPEN_PAGE) -> { openPage(i.getStringExtra(Intents.EXTRA_OPEN_PAGE).orEmpty()); i.removeExtra(Intents.EXTRA_OPEN_PAGE) }

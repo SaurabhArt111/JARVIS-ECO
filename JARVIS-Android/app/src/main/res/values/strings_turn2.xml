@@ -23,7 +23,7 @@
     <string name="voice_pack_sub">The same wake word, speech recognition and voice as JARVIS on your PC, running on this phone - fast and offline.</string>
     <string name="voice_pack_ready">Installed</string>
     <string name="voice_pack_missing">Not downloaded (%1$d MB)</string>
-    <string name="voice_pack_body">Downloads about %1$s MB once (Wi-Fi recommended): "Hey Jarvis" wake word (17 MB), Moonshine speech recognition (107 MB) and the Piper "Alan" voice (67 MB). Everything runs on the phone; no audio is sent anywhere.</string>
+    <string name="voice_pack_body">Downloads about %1$s MB once (Wi-Fi recommended): \"Hey Jarvis\" wake word (17 MB), Moonshine speech recognition (107 MB) and the Piper \"Alan\" voice (67 MB). Everything runs on the phone; no audio is sent anywhere.</string>
     <string name="voice_pack_licence">Models from the sherpa-onnx project (Apache 2.0), Moonshine (MIT) and Piper voices (CC BY 4.0 / MIT). Downloaded from GitHub only.</string>
     <string name="voice_engine">Speech recognition</string>
     <string name="voice_engine_auto">Jarvis (offline)</string>
@@ -49,7 +49,7 @@
     <string name="loc_section">Live location</string>
     <string name="loc_section_sub">Share where you are with family or friends for a set time, like WhatsApp live location. End-to-end encrypted through your JARVIS Server.</string>
     <string name="loc_permission">Allow location</string>
-    <string name="loc_permission_sub">Needed for "where am I", nearby places and live location.</string>
+    <string name="loc_permission_sub">Needed for \"where am I\", nearby places and live location.</string>
     <string name="loc_code">Group code</string>
     <string name="loc_code_sub">Empty = a new group is made when you share. Give the code only to people who should see you.</string>
     <string name="loc_share_hour">Share my location for 1 hour</string>

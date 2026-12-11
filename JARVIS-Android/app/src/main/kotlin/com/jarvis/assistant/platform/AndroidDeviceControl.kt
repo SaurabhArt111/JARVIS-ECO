@@ -67,6 +67,44 @@ class AndroidDeviceControl(context: Context, private val log: JarvisLog = Jarvis
         return applyIndex((cur + step).coerceIn(0, maxIdx()))
     }
 
+    // v1.4.2: the other streams (call, ring, alarm, notification, system)
+    private fun streamOf(name: String) = when (name) {
+        "call" -> AudioManager.STREAM_VOICE_CALL; "ring" -> AudioManager.STREAM_RING; "alarm" -> AudioManager.STREAM_ALARM
+        "notification" -> AudioManager.STREAM_NOTIFICATION; "system" -> AudioManager.STREAM_SYSTEM; else -> AudioManager.STREAM_MUSIC
+    }
+
+    override fun activeStream(): String = try {
+        if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) "call" else "media"
+    } catch (_: Exception) { "media" }
+
+    override fun streamVolume(stream: String): Int? = try {
+        val st = streamOf(stream); val max = audio.getStreamMaxVolume(st).coerceAtLeast(1)
+        (audio.getStreamVolume(st) * 100f / max).roundToInt()
+    } catch (_: Exception) { null }
+
+    override fun setStreamVolume(stream: String, percent: Int): ActionResult {
+        if (stream == "media") return setVolume(percent)
+        val st = streamOf(stream)
+        return try {
+            val max = audio.getStreamMaxVolume(st).coerceAtLeast(1)
+            val min = if (st == AudioManager.STREAM_VOICE_CALL || st == AudioManager.STREAM_ALARM) 1 else 0     // Android refuses 0 for these
+            val want = (percent.coerceIn(0, 100) * max / 100f).roundToInt().coerceIn(min, max)
+            audio.setStreamVolume(st, want, 0)
+            val got = audio.getStreamVolume(st)
+            val p = (got * 100f / max).roundToInt()
+            if (got == want) ActionResult.ok("${stream.replaceFirstChar { it.uppercase() }} volume is $p%.", verified = true)
+            else ActionResult(false, "I asked for ${percent}% but the $stream volume is at $p%.", verified = true)
+        } catch (e: SecurityException) {
+            ActionResult.fail("Android needs Do Not Disturb access before JARVIS can change the $stream volume.", Requirement.DND_ACCESS)
+        } catch (e: Exception) { ActionResult.fail("I couldn't change the $stream volume (${e.javaClass.simpleName}).") }
+    }
+
+    override fun changeStreamVolume(stream: String, deltaPercent: Int): ActionResult {
+        if (stream == "media") return changeVolume(deltaPercent)
+        val cur = streamVolume(stream) ?: return ActionResult.fail("I can't read the $stream volume.")
+        return setStreamVolume(stream, (cur + deltaPercent).coerceIn(0, 100))
+    }
+
     override fun isMuted(): Boolean = try { audio.isStreamMute(stream) || audio.getStreamVolume(stream) == 0 } catch (_: Exception) { false }
 
     override fun setMuted(muted: Boolean): ActionResult = try {

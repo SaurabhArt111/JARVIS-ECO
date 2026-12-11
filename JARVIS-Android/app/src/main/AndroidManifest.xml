@@ -13,7 +13,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />      <!-- reminders, timers, listening status (Android 13+) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />           <!-- "call Mom": looked up on the phone, never uploaded -->
     <uses-permission android:name="android.permission.CALL_PHONE" />              <!-- optional: place the call directly instead of opening the dialer -->
-    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />      <!-- optional: answer / end a call on request -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />           <!-- optional: "who do I call most", better guesses for misheard names -->      <!-- optional: answer / end a call on request -->
 
     <!-- special access: the user grants these on a system screen (see the Permissions screen) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />     <!-- island overlay; lets Android open apps for you while JARVIS is in the background -->

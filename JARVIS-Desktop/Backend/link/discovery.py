@@ -10,6 +10,7 @@ import threading
 import time
 
 DISC_PORT = 47801
+PHONE_PORT = 47802          # v5.9.2: phones listen here while JARVIS is open / linked, so the PC can find them and invite them to pair
 
 
 def broadcast_addresses() -> list:
@@ -57,6 +58,7 @@ class Discovery:
         self._sock = None
         self.relays = {}                     # url -> (name, last_seen)
         self.phones = {}                     # device id -> (addr, last_seen)
+        self.found_phones = {}               # v5.9.2: device id -> {"name","model","addr","paired","seen"} (answers to find_phones)
         self._thread = None
 
     def beacon(self) -> bytes:
@@ -130,8 +132,42 @@ class Discovery:
                     self._sock.sendto(self.beacon(), addr)
                 except OSError:
                     pass
+            elif t == "phone_here" and isinstance(msg.get("id"), str) and len(msg["id"]) <= 64:
+                self.found_phones[msg["id"]] = {"name": str(msg.get("name", "Phone"))[:60], "model": str(msg.get("model", ""))[:60], "addr": addr[0],
+                                                "paired": bool(msg.get("paired")), "seen": now}
             elif t == "relay" and isinstance(msg.get("url"), str) and msg["url"].startswith(("ws://", "wss://")):
                 self.relays[msg["url"][:200]] = (str(msg.get("name", ""))[:60], now)
+
+    # ------------------------------------------------------------------ v5.9.2: the PC looks for phones
+    def find_phones(self):
+        """Ask every JARVIS phone on this network to say hello (they answer with "phone_here" to our discovery port)."""
+        if not self._sock:
+            return
+        me = self.identity()
+        data = json.dumps({"jl": 1, "t": "find_phone", "id": me["id"], "name": me["name"], "port": self.port}).encode()
+        for addr in broadcast_addresses():
+            try:
+                self._sock.sendto(data, (addr, PHONE_PORT))
+            except OSError:
+                pass
+
+    def phones_seen(self, within: float = 15.0) -> list:
+        now = time.time()
+        return sorted([dict(v, id=k) for k, v in self.found_phones.items() if now - v["seen"] < within], key=lambda d: d["name"].lower())
+
+    def invite(self, phone_id: str, pin: str) -> bool:
+        """Send that one phone (unicast, not broadcast) an invitation to pair with this PC's current PIN; the phone asks its user first."""
+        ph = self.found_phones.get(phone_id)
+        if not ph or not self._sock:
+            return False
+        me = self.identity()
+        data = json.dumps({"jl": 1, "t": "pair_invite", "id": me["id"], "name": me["name"], "port": self.port, "pin": pin}).encode()
+        try:
+            for _ in range(3):
+                self._sock.sendto(data, (ph["addr"], PHONE_PORT))
+            return True
+        except OSError:
+            return False
 
     def found_relays(self) -> list:
         now = time.time()

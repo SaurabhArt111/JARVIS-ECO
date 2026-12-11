@@ -268,6 +268,10 @@ class Runtime(QObject):
                          ("Type to Jarvis", self.island.toggle_input), ("Toggle Dynamic Island", self._toggle_island),
                          ("Microphone on / off", lambda: self.engine.set_mic(not self.engine.hub.enabled))):
             a = QAction(text, m); a.triggered.connect(lambda _=False, f=fn: f()); m.addAction(a)
+        # v5.9.2: the phone, one click away (refilled each time the menu opens, so it shows what is connected now)
+        from Frontend.GUI import phone_menu
+        pm = m.addMenu("Phone")
+        pm.aboutToShow.connect(lambda: phone_menu.fill(pm, self.engine, lambda: (self.show_main(), self._go_phone())))
         m.addSeparator()
         q = QAction("Quit", m); q.triggered.connect(self.quit); m.addAction(q)
         self._menu = m
@@ -276,6 +280,13 @@ class Runtime(QObject):
         self.tray.activated.connect(lambda r: self.show_main() if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
         self.tray.show()
         self.app.setQuitOnLastWindowClosed(False)
+
+    def _go_phone(self):
+        try:
+            from Frontend.GUI.main_window import KEYS
+            self.win.go(KEYS.index("phone"))
+        except Exception:
+            pass
 
     def _tray_state(self, s):
         self.tray.setToolTip(f"{Config.assistant_name()} - {s}")

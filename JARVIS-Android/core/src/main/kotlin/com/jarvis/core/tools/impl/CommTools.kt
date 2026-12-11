@@ -234,6 +234,42 @@ class CallTool : Tool {
 }
 
 // ===================================================================================================== read_notifications
+/** v1.4.2: "who do I call the most?", "how many missed calls this week?", "how long did I talk to Mom this month?" - from the call log. */
+class CallHistoryTool : Tool {
+    override val spec = ToolSpec(
+        "call_history", "Summarise the phone's call history: who the user calls most, missed calls, total talk time, or the calls with one person. " +
+            "Needs the optional call-log permission (asked with phone calls).",
+        mapOf("days" to T.p("How many days back (default 30)", "integer"), "person" to T.p("Only this person (optional)"),
+            "focus" to T.p("top | missed | person | total", enum = listOf("top", "missed", "person", "total"))),
+        emptyList(), Capability.COMMUNICATION, LockClass.PERSONAL, isAction = false,
+    )
+
+    private fun dur(sec: Long) = if (sec >= 3600) "${sec / 3600} h ${sec % 3600 / 60} min" else "${(sec / 60).coerceAtLeast(if (sec > 0) 1 else 0)} min"
+
+    override suspend fun execute(args: Args, ctx: ToolContext): Outcome {
+        val days = (args.int("days") ?: 30).coerceIn(1, 365)
+        val st = ctx.services.contacts.callStats(days)
+            ?: return T.fail("I need permission to read your call history for that (allow Phone in JARVIS's permissions).", "phone", listOf(Requirement.CALL_PHONE))
+        if (st.total == 0) return T.info("No calls in the last $days days.", T.reply("No calls in the last $days days.", "phone"))
+        val person = args.str("person", "contact", "name").lowercase()
+        val focus = args.str("focus").lowercase().ifBlank { if (person.isNotEmpty()) "person" else "top" }
+        val text = when (focus) {
+            "person" -> {
+                val p = st.people.firstOrNull { it.name.lowercase().contains(person) } ?: return T.info("No calls with $person in the last $days days.", T.reply("No calls with $person in the last $days days.", "phone"))
+                "${p.name}: ${p.calls} call(s) in $days days (${p.outgoing} made, ${p.incoming} received, ${p.missed} missed), ${dur(p.totalSec)} in total."
+            }
+            "missed" -> {
+                val who = st.people.filter { it.missed > 0 }.sortedByDescending { it.missed }.take(5)
+                "${st.missed} missed call(s) in the last $days days" + (if (who.isNotEmpty()) ": " + who.joinToString(", ") { "${it.name} (${it.missed})" } else "") + "."
+            }
+            "total" -> "${st.total} calls in the last $days days, ${dur(st.totalSec)} on the phone, ${st.missed} missed."
+            else -> "Your most-called in the last $days days: " + st.people.take(5).joinToString(", ") { "${it.name} (${it.calls})" } +
+                ". ${st.total} calls in total, ${dur(st.totalSec)} talking."
+        }
+        return T.info(text, T.reply(text, "phone"))
+    }
+}
+
 class ReadNotificationsTool : Tool {
     override val spec = ToolSpec(
         "read_notifications", "Read the notifications currently on the phone (newest first). Filter by app or words. Needs notification access.",

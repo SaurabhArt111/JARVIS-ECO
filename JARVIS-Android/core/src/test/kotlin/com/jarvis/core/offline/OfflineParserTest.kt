@@ -164,4 +164,24 @@ class OfflineParserTest {
         val ex = kotlinx.coroutines.runBlocking { executor.execute(step.tool, step.args, locked) }
         assertFalse(ex.outcome.ok); assertTrue(env.apps.launched.isEmpty())
     }
+
+    // v1.4.2
+    @org.junit.Test fun callsVolumesAndRecents() {
+        assertEquals("answer", args("pick up the call")["action"])
+        assertEquals("answer", args("answer the phone")["action"])
+        assertEquals("hang_up", args("hang up")["action"])
+        assertEquals("hang_up", args("cut the call")["action"])
+        assertEquals("call", args("set call volume to 80")["stream"])
+        assertEquals("80", args("set call volume to 80")["value"])
+        assertEquals("ring", args("ringtone volume up")["stream"])
+        assertEquals("volume_up", args("increase alarm volume")["action"])
+        assertEquals("clear_recents", args("clear my recent apps")["action"])
+        assertEquals("top", args("who do i call the most")["focus"])
+    }
+
+    @org.junit.Test fun aYesMayCarryTheAction() {
+        val T = com.jarvis.core.tools.impl.YesNo
+        for (y in listOf("yes call", "yes", "ok go ahead", "yes please call", "haan call", "yeah call him", "sure")) org.junit.Assert.assertTrue(y, T.isYes(y))
+        for (n in listOf("no", "no thanks", "cancel", "yes no")) org.junit.Assert.assertFalse(n, T.isYes(n))
+    }
 }

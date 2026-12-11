@@ -67,8 +67,10 @@ class AssistPill(private val activity: Activity, private val c: AppContainer, pr
         while (true) {
             val heard = listen()
             if (heard == null) {
-                if (turns.isEmpty()) { view.setPhase(LiveBarView.Phase.IDLE, activity.getString(R.string.live_idle)); return }
-                delay(400); close(); return
+                // v1.4.2: never close by itself once something was said - the answer stays until you close it (✕, tap outside, back)
+                view.setPhase(LiveBarView.Phase.IDLE, activity.getString(if (turns.isEmpty()) R.string.live_idle else R.string.assist_tap_mic))
+                if (turns.isNotEmpty() && c.settings.flag("AssistAutoClose", false)) { delay(400); close() }
+                return
             }
             turns.add(true to heard)
             view.setHistory(turns)
@@ -79,7 +81,11 @@ class AssistPill(private val activity: Activity, private val c: AppContainer, pr
             view.setPhase(LiveBarView.Phase.SPEAKING, null)
             withTimeoutOrNull(60_000) { delay(300); c.engine.state.first { it != EngineState.SPEAKING && it != EngineState.THINKING } }
             val asked = reply?.text?.trimEnd()?.endsWith("?") == true
-            if (!asked && followUps >= 1) { view.setPhase(LiveBarView.Phase.IDLE, null); delay(5_000); close(); return }
+            if (!asked && followUps >= 1) {
+                view.setPhase(LiveBarView.Phase.IDLE, activity.getString(R.string.assist_tap_mic))
+                if (c.settings.flag("AssistAutoClose", false)) { delay(5_000); close() }
+                return
+            }
             followUps++
             delay(250)
         }

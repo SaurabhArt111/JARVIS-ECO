@@ -182,12 +182,16 @@ class LiveMapScreen : SettingsPage() {
 
         poll?.cancel()
         poll = viewScope.launch {
+            var first = true
             while (isActive) {
-                if (app.extras.locationPermitted()) me = app.extras.location(fresh = false).first ?: me
+                // the first fix is a fresh GPS reading (an old cached network fix can be far off); later ones may reuse a recent one
+                if (app.extras.locationPermitted()) me = app.extras.location(fresh = first).first ?: me
+                first = false
                 if (settings.get(Keys.LOCATION_GROUP).isNotBlank()) {
                     val (ms, why) = app.extras.groupMembers(settings.get(Keys.LOCATION_GROUP))
                     members = ms
-                    if (ms.isEmpty() && why.isNotBlank()) note.text = why
+                    if (ms.isEmpty() && why.isNotBlank()) note.text = if (Regex("(?i)connect|timeout|unreachable|failed to|refused|resolve").containsMatchIn(why))
+                        s(R.string.map_no_server) else why
                 }
                 if (app.link.connected() && System.currentTimeMillis() - lastPc > 120_000) { lastPc = System.currentTimeMillis(); pc = app.extras.pcLocation().first ?: pc }
                 render()

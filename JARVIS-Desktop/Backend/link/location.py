@@ -30,17 +30,74 @@ UA = {"User-Agent": "JARVIS-Desktop/5.5 (personal assistant; location lookup)"}
 
 # ================================================================================================ positions
 def here(timeout: float = 6.0, ask: bool = True) -> dict:
-    """This PC's position: the Windows location service when it is allowed (Settings > Privacy > Location), else an estimate from the IP address."""
+    """This PC's position, best source first (v5.9.2):
+       1. the Windows location service (Settings > Privacy > Location; needs the winrt geolocation package - setup_desktop.bat installs it)
+       2. your phone's GPS while it is on the SAME Wi-Fi as the PC (so it is in the same building) - metres, not a city away
+       3. the city you set as "Default weather city" (Settings > General), looked up once
+       4. an estimate from the internet address - often the provider's hub in another city (why Gujarat showed up as Delhi)."""
     pos = _windows_location(timeout)
     if pos:
         return pos
+    near = _phone_nearby()
+    if near:
+        return near
     if ask:
         _ask_location_on()
+    city = _home_city(timeout)
+    if city:
+        city["hint"] = (f"This is the city set in Settings (\"{city.get('city', '')}\"), not an exact position: Windows location is off." +
+                        (" I opened Settings > Privacy > Location on the PC." if ask else ""))
+        return city
     pos = _ip_location(timeout) or {}
     if pos:
-        pos["hint"] = ("Windows location is off, so this is a rough estimate from the internet address." +
-                       (" I opened Settings > Privacy > Location on the PC." if ask else ""))
+        pos["hint"] = ("Windows location is off, so this is a rough estimate from the internet address (it can be another city)." +
+                       (" I opened Settings > Privacy > Location on the PC." if ask else "") +
+                       " Set your city in Settings > General > Default weather city for a better guess.")
     return pos
+
+
+def _phone_nearby():
+    """The phone's own recent fix while it is connected over the local network: the PC is within Wi-Fi range of it."""
+    try:
+        from Backend import link
+        m = link.manager()
+        for conn in (getattr(m, "conns", None) or {}).values() if m is not None else []:
+            if getattr(conn, "route", "") != "lan":
+                continue
+            loc = (getattr(conn, "presence", {}) or {}).get("loc") or {}
+            if loc.get("lat") is not None and time.time() * 1000 - float(loc.get("at") or 0) < 30 * 60 * 1000:
+                return {"lat": float(loc["lat"]), "lon": float(loc["lon"]), "acc": max(60.0, float(loc.get("acc") or 0)), "src": "phone-nearby",
+                        "at": int(loc.get("at") or 0), "hint": "From your phone's GPS (it's on the same Wi-Fi, so the PC is nearby)."}
+    except Exception:
+        pass
+    return None
+
+
+_city_cache = {}
+
+
+def _home_city(timeout):
+    """Geocode Settings > General > Default weather city once (Open-Meteo's free geocoder); cached per name."""
+    name = (Config.get("WeatherCity", "") or "").strip()
+    if not name:
+        return None
+    if name in _city_cache:
+        return dict(_city_cache[name], at=int(time.time() * 1000))
+    try:
+        import requests
+        q = name.split(",")[0].strip()
+        j = requests.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": q, "count": 5, "language": "en"}, timeout=timeout, headers=UA).json()
+        res = j.get("results") or []
+        rest = name.lower()
+        pick = next((r for r in res if (r.get("country") or "").lower() in rest or (r.get("admin1") or "").lower() in rest), res[0] if res else None)
+        if pick:
+            d = {"lat": float(pick["latitude"]), "lon": float(pick["longitude"]), "acc": 8000.0, "src": "city",
+                 "city": ", ".join(x for x in (pick.get("name"), pick.get("admin1"), pick.get("country")) if x)}
+            _city_cache[name] = d
+            return dict(d, at=int(time.time() * 1000))
+    except Exception as e:
+        log.info("city lookup failed: %s", e)
+    return None
 
 
 _asked_at = 0.0
@@ -64,7 +121,10 @@ def _ask_location_on():
 def _windows_location(timeout):
     try:
         import asyncio
-        from winrt.windows.devices.geolocation import Geolocator          # winrt-Windows.Devices.Geolocation (optional)
+        try:
+            from winrt.windows.devices.geolocation import Geolocator      # pip: winrt-Windows.Devices.Geolocation (setup_desktop.bat installs it)
+        except Exception:
+            from winsdk.windows.devices.geolocation import Geolocator     # the older all-in-one "winsdk" package
     except Exception:
         return None
     try:
@@ -87,7 +147,7 @@ def _ip_location(timeout):
             j = requests.get(url, timeout=timeout, headers=UA).json()
             lat, lon, city = f(j)
             if lat is not None and lon is not None:
-                return {"lat": float(lat), "lon": float(lon), "acc": 5000.0, "src": "ip", "city": city or "", "at": int(time.time() * 1000)}
+                return {"lat": float(lat), "lon": float(lon), "acc": 40000.0, "src": "ip", "city": city or "", "at": int(time.time() * 1000)}
         except Exception as e:
             log.info("IP location via %s failed: %s", url, e)
     return None
@@ -293,7 +353,8 @@ def describe(pos: dict, who: str = "") -> str:
     if not pos or pos.get("lat") is None:
         return pos.get("error") or "I couldn't get a location."
     addr = reverse(pos["lat"], pos["lon"])
-    src = {"phone": "from the phone's GPS", "windows": "from Windows location", "ip": "roughly, from the internet connection"}.get(pos.get("src"), "")
-    acc = f", within about {int(pos['acc'])} m" if pos.get("acc") and pos.get("src") != "ip" else ""
+    src = {"phone": "from the phone's GPS", "windows": "from Windows location", "ip": "roughly, from the internet connection - can be another city",
+           "phone-nearby": "from your phone's GPS on the same Wi-Fi", "city": "the city set in Settings, not an exact position"}.get(pos.get("src"), "")
+    acc = f", within about {int(pos['acc'])} m" if pos.get("acc") and pos.get("src") not in ("ip", "city") else ""
     place = addr or f"{pos['lat']:.5f}, {pos['lon']:.5f}"
     return f"{who + ' is' if who else 'You are'} near {place} ({src}{acc})."

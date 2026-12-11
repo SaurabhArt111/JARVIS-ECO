@@ -48,7 +48,10 @@ class AssistantActivity : BaseActivity(), SheetHooks, PageOpener {
             p.start()
             return
         }
+        showSheet(listen = intent.getBooleanExtra(EXTRA_LISTEN, false))
+    }
 
+    private fun showSheet(listen: Boolean) {
         val screenH = resources.displayMetrics.heightPixels
         val sheet = FrameLayout(this).apply {
             val radius = ui.dpf(24f)
@@ -71,16 +74,21 @@ class AssistantActivity : BaseActivity(), SheetHooks, PageOpener {
         setContentView(scrim)
         setBackEnabled(true)
         host.openTab("chat")
-        if (intent.getBooleanExtra(EXTRA_LISTEN, false) && container.permissions.state(Requirement.MICROPHONE) == PermState.GRANTED) {
+        if (listen && container.permissions.state(Requirement.MICROPHONE) == PermState.GRANTED) {
             window.decorView.post { (host.current as? ChatScreen)?.startListeningNow() }
         }
     }
 
-    /** "+" on the pill: the full chat sheet, in a fresh activity instance. */
+    /** "+" / "Full chat" on the pill: the chat sheet, in THIS activity. v1.4.2: it used to start a new instance of this singleTop activity,
+     *  which Android handed back to this one (the pill restarted) and then finish() closed everything - so "+" seemed to do nothing. */
     private fun openSheet() {
-        pill?.stop()
-        startActivity(Intent(this, AssistantActivity::class.java).putExtra(EXTRA_SHEET, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
+        val p = pill ?: return
+        p.stop()
+        pill = null
+        seeThrough = false
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        showSheet(listen = false)
     }
 
     override fun onDestroy() { pill?.stop(); pillScope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy() }

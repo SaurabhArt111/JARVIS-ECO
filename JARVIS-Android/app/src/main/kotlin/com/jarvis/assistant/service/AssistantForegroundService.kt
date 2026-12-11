@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -65,6 +66,27 @@ class AssistantForegroundService : Service() {
         super.onCreate()
         c = JarvisApp.container
         scope = CoroutineScope(SupervisorJob() + MainThread + c.appLog.coroutineHandler)
+        // v1.4.2: "Listen for Hey Jarvis: while the screen is on" - the microphone is released when the screen goes off
+        val f = android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }
+        try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenRx, f, RECEIVER_NOT_EXPORTED) else registerReceiver(screenRx, f) } catch (_: Exception) { }
+    }
+
+    private val screenRx = object : android.content.BroadcastReceiver() {
+        override fun onReceive(ctx: android.content.Context, i: Intent) { applyWakeWhen() }
+    }
+
+    /** WakeWhen: always | screen_on | charging. Pauses the wake word (mic released) outside those times. */
+    private fun applyWakeWhen() {
+        val w = wake ?: return
+        val mode = c.settings.get("WakeWhen").ifBlank { "always" }
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        val bm = getSystemService(android.os.BatteryManager::class.java)
+        val allowed = when (mode) {
+            "screen_on" -> pm?.isInteractive != false
+            "charging" -> bm?.isCharging == true
+            else -> true
+        }
+        if (allowed) w.resume(REASON_WHEN) else w.pause(REASON_WHEN)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,6 +113,7 @@ class AssistantForegroundService : Service() {
         // START_STICKY restarts arrive with a null intent; the explicit start is ACTION_LISTEN_START
         if (!enterForeground()) return START_NOT_STICKY
         ensureWake().start()
+        applyWakeWhen()
         return START_STICKY
     }
 
@@ -102,6 +125,7 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(screenRx) } catch (_: Exception) { }
         wake?.shutdown()
         if (com.jarvis.assistant.voice.MicArbiter.wake === wake) com.jarvis.assistant.voice.MicArbiter.wake = null
         wake = null
@@ -309,7 +333,14 @@ class AssistantForegroundService : Service() {
         const val ACTION_TALK = "${Intents.PKG}.action.LISTEN_TALK"
         const val ACTION_TOGGLE_PAUSE = "${Intents.PKG}.action.LISTEN_TOGGLE_PAUSE"
         private const val REVIVE_CODE = 4401
+        private const val REASON_WHEN = "when"
         private const val LISTEN_TIMEOUT_MS = 30_000L
         private const val MAX_FOLLOW_UPS = 3
+
+        /** Re-reads WakeWhen when the wake service is already running (it never starts the service). */
+        fun refresh(ctx: android.content.Context) {
+            if (!ListeningState.running) return
+            try { ctx.startForegroundService(Intent(ctx, AssistantForegroundService::class.java).setAction(Intents.ACTION_LISTEN_START)) } catch (_: Exception) { }
+        }
     }
 }

@@ -495,7 +495,7 @@ class ParticleOrb(_OrbBase):
 
 # ===================================================================================== factory
 def make_orb(style=None, transparent=False, interactive=True, pal=None):
-    """Create the centre visual: Glass | Reactor | Particles | Aura. transparent=True = no backdrop at all (island Orb mode)."""
+    """Create the centre visual: Glass | Reactor | Particles | Aura | Phosphor. transparent=True = no backdrop at all (island Orb mode)."""
     from Backend.core import Config
     from Frontend.GUI.visuals.glass import GlassOrb
     style = (style or Config.get("OrbStyle", "Glass")).lower()
@@ -505,4 +505,7 @@ def make_orb(style=None, transparent=False, interactive=True, pal=None):
         return AuraOrb(transparent=transparent, interactive=interactive, pal=pal)
     if style == "reactor":
         return ReactorOrb(transparent=transparent, interactive=interactive, pal=pal)
+    if style == "phosphor":
+        from Frontend.GUI.visuals.phosphor import PhosphorOrb
+        return PhosphorOrb(transparent=transparent, interactive=interactive, pal=pal)
     return GlassOrb(pal=pal, interactive=interactive)

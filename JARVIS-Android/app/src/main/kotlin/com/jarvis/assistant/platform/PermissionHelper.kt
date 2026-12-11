@@ -153,7 +153,8 @@ class PermissionHelper(context: Context, private val settings: Settings) : Permi
         Requirement.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
         Requirement.CONTACTS -> arrayOf(Manifest.permission.READ_CONTACTS)
         // ANSWER_PHONE_CALLS rides along: it is what lets "answer"/"hang up" work; calling itself only needs CALL_PHONE
-        Requirement.CALL_PHONE -> arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS)
+        // v1.4.2: READ_CALL_LOG rides along too (optional): "who do I call most" and picking the person you usually call when a name is misheard
+        Requirement.CALL_PHONE -> arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG)
         else -> emptyArray()
     }
 

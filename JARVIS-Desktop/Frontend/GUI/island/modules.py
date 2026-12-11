@@ -226,6 +226,7 @@ class FocusModule(Module):
 # ================================================================================================= To-do
 class TodoModule(Module):
     key = "todo"
+    scrolls = True
     opened = pyqtSignal()
 
     def __init__(self, pal, engine=None, parent=None):
@@ -243,9 +244,8 @@ class TodoModule(Module):
         left.addWidget(self.add_edit)
         op = _btn("Open tasks", pal, False, "external-link", 28); op.clicked.connect(self.opened.emit); left.addSpacing(6); left.addWidget(op, 0, Qt.AlignLeft)
         h.addLayout(left)
-        self.list = QVBoxLayout(); self.list.setSpacing(6)
-        wrap = QWidget(); wrap.setLayout(self.list); wrap.setAttribute(Qt.WA_TranslucentBackground)
-        h.addWidget(wrap, 1)
+        sa, self.list = _vscroll(pal); self.list.setSpacing(6)
+        h.addWidget(sa, 1)
         self.refresh()
 
     def _add(self):
@@ -271,7 +271,7 @@ class TodoModule(Module):
         due_today = [t for t in open_ if (t.get("due") or "")[:10] <= today and t.get("due")]
         self.big.setText(f"{len(done_today)}/{len(done_today) + len(due_today)}" if due_today or done_today else str(len(open_)))
         self.cap.setText("Tasks done today" if due_today or done_today else ("open tasks" if open_ else "Nothing to do"))
-        for t in open_[:4]:
+        for t in open_[:60]:
             b = QPushButton("  " + t["title"]); b.setCursor(Qt.PointingHandCursor); b.setFixedHeight(36)
             b.setIcon(icons.icon("circle", self.pal["muted"], 16))
             b.setToolTip("Mark as done")
@@ -281,8 +281,6 @@ class TodoModule(Module):
             self.list.addWidget(b)
         if not open_:
             self.list.addWidget(_label("All done - nice work.", self.pal, 10.5, False, "muted"))
-        elif len(open_) > 4:
-            self.list.addWidget(_label(f"+{len(open_) - 4} more", self.pal, 9, False, "muted"))
         self.list.addStretch(1)
 
 
@@ -394,9 +392,26 @@ class ShelfModule(Module):
         self.update()
 
 
+def _vscroll(pal):
+    """v5.9.2: a transparent vertical scroll area for module lists (clipboard, tasks) - scroll with the wheel / touchpad instead of a cut-off list."""
+    from PyQt5.QtWidgets import QFrame, QScrollArea
+    sa = QScrollArea(); sa.setWidgetResizable(True); sa.setFrameShape(QFrame.NoFrame)
+    sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    inner = QWidget(); inner.setAttribute(Qt.WA_TranslucentBackground); inner.setObjectName("modscroll")
+    lay = QVBoxLayout(inner); lay.setContentsMargins(0, 0, 4, 0); lay.setSpacing(5)
+    sa.setWidget(inner)
+    thumb = theme.col("text", 60, pal).name(QColor.HexArgb)
+    sa.setStyleSheet("QScrollArea{background:transparent;} QWidget#modscroll{background:transparent;}"
+                     f"QScrollBar:vertical{{background:transparent; width:5px; margin:2px 0;}} QScrollBar::handle:vertical{{background:{thumb}; border-radius:2px; min-height:24px;}}"
+                     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical{height:0;} QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical{background:none;}")
+    sa.viewport().setAutoFillBackground(False)
+    return sa, lay
+
+
 # ================================================================================================= Clipboard
 class ClipboardModule(Module):
     key = "clipboard"
+    scrolls = True
 
     def __init__(self, pal, engine=None, parent=None):
         super().__init__(pal, engine, parent)
@@ -405,14 +420,14 @@ class ClipboardModule(Module):
         top.addWidget(_label("Click to copy again · kept in memory only, never saved", pal, 9, False, "muted")); top.addStretch(1)
         cl = _btn("Clear", pal, False, None, 24); cl.clicked.connect(lambda: (CLIPS.clear(), self.refresh())); top.addWidget(cl)
         v.addLayout(top)
-        self.list = QVBoxLayout(); self.list.setSpacing(5); v.addLayout(self.list, 1)
+        sa, self.list = _vscroll(pal); v.addWidget(sa, 1)
         self.refresh()
 
     def refresh(self):
         clear_layout(self.list)
         if not CLIPS:
             self.list.addWidget(_label("Nothing copied yet. Copy some text and it shows up here.", self.pal, 10.5, False, "muted", wrap=True))
-        for text in CLIPS[:5]:
+        for text in CLIPS[:40]:
             one = " ".join(text.split())
             b = QPushButton(one[:200]); b.setCursor(Qt.PointingHandCursor); b.setFixedHeight(32); b.setToolTip(text[:600])
             b.setStyleSheet(f"QPushButton{{background:{theme.col('text', 16, self.pal).name(QColor.HexArgb)}; color:{self.pal['text']}; border:none;"
@@ -499,14 +514,17 @@ def downloads_dirs() -> list:
 
 
 class DownloadsModule(Module):
-    """Files arriving in Downloads, live: name, size so far, speed, and the ones that just finished (click to open)."""
+    """Files arriving in Downloads, live: name, size so far, speed, and the ones that just finished (click to open). Scroll for more (v5.9.2)."""
     key = "downloads"
+    scrolls = True
+    ROW = 52
 
     def __init__(self, pal, engine=None, parent=None):
         super().__init__(pal, engine, parent)
         self.seen = {}            # path -> (size, time, speed)
         self.active, self.done = [], []
         self.hits = []
+        self.off = 0.0
         self.setCursor(Qt.PointingHandCursor)
         self.t = QTimer(self); self.t.timeout.connect(self.refresh); self.t.setInterval(1000)
 
@@ -552,9 +570,21 @@ class DownloadsModule(Module):
             log.debug("downloads scan failed", exc_info=True)
         live = {a["path"] for a in active}
         self.seen = {k: v for k, v in self.seen.items() if k in live}
-        self.active = sorted(active, key=lambda a: -a["speed"])[:4]
-        self.done = sorted(done, key=lambda x: -x["at"])[: max(0, 4 - len(self.active))]
+        self.active = sorted(active, key=lambda a: -a["speed"])[:10]
+        self.done = sorted(done, key=lambda x: -x["at"])[: max(0, 24 - len(self.active))]
+        self.off = min(self.off, self._max_off())
         self.update()
+
+    def _max_off(self):
+        n = len(self.active) + len(self.done)
+        return max(0.0, 24 + n * self.ROW - self.height() + 6)
+
+    def wheelEvent(self, e):
+        dy = e.angleDelta().y()
+        if dy == 0 or self._max_off() <= 0:
+            e.ignore(); return
+        self.off = max(0.0, min(self._max_off(), self.off - dy / 2.0))
+        self.update(); e.accept()
 
     def mousePressEvent(self, e):
         for r, path in self.hits:
@@ -588,7 +618,14 @@ class DownloadsModule(Module):
             p.setPen(QColor(pal["muted"])); p.setFont(theme.font(11))
             p.drawText(QRectF(0, 0, BODY_W, BODY_H), Qt.AlignCenter | Qt.TextWordWrap, "Downloads show up here while they arrive.\nClick to open the Downloads folder.")
             return
-        for kind, it in rows[:4]:
+        p.setClipRect(QRectF(0, 22, self.width(), self.height() - 22))
+        y -= self.off
+        for kind, it in rows:
+            if y > self.height():
+                break
+            if y + 46 < 22:
+                y += self.ROW
+                continue
             r = QRectF(6, y, BODY_W - 12, 46)
             self.tile(p, r, 12, 14)
             self.hits.append((r, it["path"]))
@@ -621,7 +658,12 @@ class DownloadsModule(Module):
                 ago = int(time.time() - it["at"])
                 p.setPen(QColor(GREEN)); p.drawText(QRectF(tx, r.y() + 23, r.width() - 60, 16), Qt.AlignLeft | Qt.AlignVCenter,
                                                     f"Done  ·  {_human(it['size'])}  ·  " + ("just now" if ago < 60 else f"{ago // 60} min ago"))
-            y += 52
+            y += self.ROW
+        if self._max_off() > 0:                           # a slim scroll thumb
+            track = self.height() - 30
+            th = max(18, track * self.height() / (self.height() + self._max_off()))
+            ty = 26 + (track - th) * (self.off / self._max_off())
+            p.setClipping(False); p.setPen(Qt.NoPen); p.setBrush(theme.col("text", 60, pal)); p.drawRoundedRect(QRectF(self.width() - 5, ty, 3, th), 1.5, 1.5)
         if self.active:
             QTimer.singleShot(50, self.update)
 
@@ -818,7 +860,15 @@ class ModuleDeck(QWidget):
         self.go(self.stack.currentIndex() + d)
 
     def wheelEvent(self, e):
-        self.step(-1 if e.angleDelta().y() > 0 or e.angleDelta().x() > 0 else 1)
+        dx, dy = e.angleDelta().x(), e.angleDelta().y()
+        page = self.stack.currentWidget()
+        sideways = abs(dx) > abs(dy) or bool(e.modifiers() & Qt.ShiftModifier)
+        if not sideways and getattr(page, "scrolls", False):
+            e.accept(); return                            # v5.9.2: up/down belongs to the list on this page (clipboard, tasks, downloads)
+        self._wheel_acc = getattr(self, "_wheel_acc", 0) + (dx if sideways and dx else dy)
+        if abs(self._wheel_acc) >= 120:                   # one notch / a real swipe, not every touchpad tick
+            self.step(-1 if self._wheel_acc > 0 else 1)
+            self._wheel_acc = 0
         e.accept()
 
     def keyPressEvent(self, e):

@@ -103,8 +103,9 @@ internal object T {
         return if (DOMAIN.matches(t)) "https://$t" else null
     }
 
-    val AFFIRM = Regex("^(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|confirm|confirmed|send it|send|please do|correct|that'?s right|affirmative)$", RegexOption.IGNORE_CASE)
-    val NEGATE = Regex("^(?:no|nope|nah|don'?t|do not|negative|stop|cancel|never ?mind)$", RegexOption.IGNORE_CASE)
+    // v1.4.2: a yes may carry the action ("yes call", "yes please send it", "ok go ahead and call") - it used to count as a no
+    val AFFIRM = Regex("^(?:(?:yes|yeah|yep|yup|ya|haan|han|ji|sure|ok|okay|alright|fine|right)(?:[ ,]+(?:please|sure|go ahead|do it|call(?: (?:him|her|them|it))?|send(?: it)?|dial|ring|confirm|start|open|play|yes))*(?:[ ,]+please)?|go ahead(?: and \\w+(?: \\w+)?)?|do it|confirm|confirmed|send it|send|call|call (?:him|her|them)|dial|please do|correct|that'?s right|affirmative)$", RegexOption.IGNORE_CASE)
+    val NEGATE = Regex("^(?:no|nope|nah|nahi|don'?t|do not|negative|stop|cancel|never ?mind)(?:[ ,]+(?:thanks|thank you|don'?t|cancel|leave it|wait))*$", RegexOption.IGNORE_CASE)
     fun isYes(s: String) = AFFIRM.matches(s.trim(' ', '.', '!', '?', ','))
     fun isNo(s: String) = NEGATE.matches(s.trim(' ', '.', '!', '?', ','))
 
@@ -123,4 +124,10 @@ internal object T {
         val hits = options.indices.filter { i -> val o = options[i].lowercase(); o == a || (a.length >= 2 && o.contains(a)) }
         return if (hits.size == 1) hits[0] else null
     }
+}
+
+/** Public view of the yes / no understanding (used by tests and the UI). */
+object YesNo {
+    fun isYes(s: String) = T.isYes(s)
+    fun isNo(s: String) = T.isNo(s)
 }

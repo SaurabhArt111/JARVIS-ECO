@@ -48,6 +48,12 @@ class PhonePage(QWidget):
         self.pair_btn.setProperty("kind", "primary"); self.pair_btn.setCursor(Qt.PointingHandCursor)
         self.pair_btn.setToolTip("Pair a phone\nShows a PIN. On the phone: JARVIS › Settings › PC link › Pair, then type the PIN.")
         self.pair_btn.clicked.connect(self._pair)
+        # v5.9.2: or let the PC find the phone on this Wi-Fi and send it the invitation
+        self.find_btn = QPushButton("  Find my phone"); self.find_btn.setIcon(icons.icon("search", theme.C["text"], 16))
+        self.find_btn.setProperty("kind", "ghost"); self.find_btn.setCursor(Qt.PointingHandCursor)
+        self.find_btn.setToolTip("Find my phone\nLooks for phones with JARVIS open on this Wi-Fi. Pick one and it gets a pairing request - no PIN to type.")
+        self.find_btn.clicked.connect(self._find_phones)
+        head.addWidget(self.find_btn)
         head.addWidget(self.pair_btn)
         root.addLayout(head)
 
@@ -330,9 +336,19 @@ class PhonePage(QWidget):
                             d = f" · {km:.1f} km away" if km >= 1 else f" · {km * 1000:.0f} m away"
                         people.append(f"{mm['name']}{d} · updated {_ago((mm.get('at') or 0) / 1000)}")
             except Exception as e:
-                people.append(str(e)[:120])
-            if pc.get("src") == "ip":
-                people.append("This PC's dot is rough (Windows location is off: Settings > Privacy & security > Location).")
+                msg = str(e)
+                if any(k in msg for k in ("HTTPConnectionPool", "Max retries", "Connection refused", "timed out", "NewConnectionError", "ConnectTimeout")):
+                    people.append("Group sharing needs your JARVIS Server, and it isn't reachable right now. Your phone and this PC still see each other directly over the link.")
+                else:
+                    people.append("Couldn't load the group: " + msg[:100])
+            src = pc.get("src")
+            if src == "ip":
+                people.append("This PC's dot is a rough guess from the internet address (it can be another city). Turn on Windows location "
+                              "(Settings > Privacy & security > Location), connect your phone on this Wi-Fi, or set Settings > General > Default weather city.")
+            elif src == "city":
+                people.append(f"This PC's dot is the city from Settings ({pc.get('city', '')}), not an exact spot.")
+            elif src == "phone-nearby":
+                people.append("This PC's dot comes from your phone's GPS (it's on the same Wi-Fi).")
             self._mapData.emit(marks, "\n".join(people))
         threading.Thread(target=work, daemon=True).start()
 
@@ -402,6 +418,20 @@ class PhonePage(QWidget):
             QTimer.singleShot(6000, self._check_firewall)
         else:
             self.toast.emit("warn", "Windows Firewall", "Couldn't open the prompt. Run JARVIS once as administrator, or allow it in Windows Security › Firewall.")
+
+    def _find_phones(self):
+        m = self._m()
+        if m is None:
+            return
+        from Frontend.GUI.find_phone import FindPhoneDialog
+        dlg = FindPhoneDialog(self, m, on_pin=self._show_pin)
+        dlg.exec_()
+
+    def _show_pin(self, pin):
+        self.pin.setText(f"{pin[:3]} {pin[3:]}")
+        self.pair_card.show()
+        self._tick()
+        self._log("Pairing request sent to a phone")
 
     def _pair(self):
         m = self._m()
