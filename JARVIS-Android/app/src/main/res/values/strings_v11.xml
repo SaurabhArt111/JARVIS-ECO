@@ -193,7 +193,6 @@
     <string name="pcm_open_downloads">Open Downloads on the PC</string>
     <string name="pcm_hint">Tip: long-press a button for more options.</string>
     <string name="win_more">More options</string>
-    <string name="win_focus">Bring to front</string>
     <string name="win_restore">Restore</string>
     <string name="win_snap_to">Snap to</string>
     <string name="win_p_left">Left half</string>
