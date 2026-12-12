@@ -31,13 +31,27 @@ import kotlin.math.sinh
 import kotlin.math.tan
 
 /**
+ * v1.4.5: satellite photos with roads and place names (Esri World Imagery + reference layers), or the OpenStreetMap street map.
  * v1.4.1: a small slippy map (OpenStreetMap raster tiles) for live location - no Google Play services or map SDK needed.
  * Drag to move, pinch or double-tap to zoom. Markers are drawn on top: a coloured dot with an initial and a name tag, plus an accuracy
  * circle. Tiles are fetched over HTTPS with a proper User-Agent (the OSM tile policy) and kept in memory; the attribution is always shown.
  * Only map pictures come from the tile server - positions never leave the app this way.
  */
 class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) : View(ctx) {
-    data class Marker(val id: String, val name: String, val lat: Double, val lon: Double, val accM: Double, val color: Int, val me: Boolean = false, val sub: String = "")
+    /** [icon] (e.g. "smartphone", "monitor"): drawn as a white round badge with that icon, like a map pin - else a coloured dot with an initial and a name tag. */
+    data class Marker(val id: String, val name: String, val lat: Double, val lon: Double, val accM: Double, val color: Int, val me: Boolean = false, val sub: String = "", val icon: String = "")
+
+    /** v1.4.5: "satellite" (photo + roads + place names) or "map" (OpenStreetMap). */
+    var style: String = "satellite"
+        set(v) { field = v; invalidate() }
+    private val layers: List<String> get() = if (style == "map") listOf("osm") else listOf("sat", "roads", "labels")
+    private fun url(layer: String, z: Int, x: Int, y: Int) = when (layer) {
+        "sat" -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x"
+        "roads" -> "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/$z/$y/$x"
+        "labels" -> "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/$z/$y/$x"
+        else -> "https://tile.openstreetmap.org/$z/$x/$y.png"
+    }
+    private val icons = HashMap<String, android.graphics.drawable.Drawable?>()
 
     var markers: List<Marker> = emptyList()
         set(v) { field = v; invalidate() }
@@ -48,7 +62,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
     private var cy = 0.5
     private var fitted = false
     private val density = ctx.resources.displayMetrics.density
-    private val tiles = object : LruCache<String, Bitmap>(16 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
+    private val tiles = object : LruCache<String, Bitmap>(28 * 1024 * 1024) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
     private val loading = HashSet<String>()
     private val failed = HashMap<String, Long>()
     private val main = Handler(Looper.getMainLooper())
@@ -84,6 +98,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         val zx = ln((width * 0.6) / (spanX * TILE * density)) / ln(2.0)
         val zy = ln((height * 0.55) / (spanY * TILE * density)) / ln(2.0)
         zoom = min(16.0, min(zx, zy)).coerceIn(3.0, 17.0)
+        if (markers.any { it.icon.isNotEmpty() }) cy -= 24 * density / worldPx()     // pins stand above their spot
         fitted = true
         invalidate()
     }
@@ -137,7 +152,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
 
     // ------------------------------------------------------------------ drawing
     override fun onDraw(c: Canvas) {
-        c.drawColor(if (dark) Color.rgb(14, 22, 36) else Color.rgb(226, 232, 238))
+        c.drawColor(if (style == "map") (if (dark) Color.rgb(14, 22, 36) else Color.rgb(226, 232, 238)) else Color.rgb(28, 34, 30))
         val z = floor(zoom).toInt().coerceIn(2, 19)
         val n = 1 shl z
         val scale = 2.0.pow(zoom - z) * density
@@ -151,10 +166,12 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         for (ty in y0..y1) for (tx in x0..x1) {
             val wx = ((tx % n) + n) % n
             dst.set((left + tx * tpx).toFloat(), (top + ty * tpx).toFloat(), (left + (tx + 1) * tpx).toFloat() + 0.5f, (top + (ty + 1) * tpx).toFloat() + 0.5f)
-            val bmp = tile(z, wx, ty) ?: parentTile(z, wx, ty, dst, c)
-            if (bmp != null) c.drawBitmap(bmp, null, dst, paint)
+            for (layer in layers) {
+                val bmp = tile(layer, z, wx, ty) ?: parentTile(layer, z, wx, ty, dst, c)
+                if (bmp != null) c.drawBitmap(bmp, null, dst, paint)
+            }
         }
-        if (dark) c.drawColor(Color.argb(70, 4, 10, 22))                    // calmer tiles in the dark theme
+        if (dark && style == "map") c.drawColor(Color.argb(70, 4, 10, 22))   // calmer street map in the dark theme
         // markers: accuracy circles first, then dots
         for (m in markers) {
             val (x, y) = screenOf(m.lat, m.lon)
@@ -166,6 +183,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         }
         for (m in markers.sortedBy { it.me }) {
             val (x, y) = screenOf(m.lat, m.lon)
+            if (m.icon.isNotEmpty()) { drawBadge(c, m, x, y); continue }
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(60, 0, 0, 0); c.drawCircle(x, y + 2 * density, 15 * density, paint)
             paint.color = Color.WHITE; c.drawCircle(x, y, 15 * density, paint)
@@ -184,7 +202,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         }
         // attribution (required by the tile licence)
         text.textAlign = Paint.Align.RIGHT; text.textSize = 10f * density; text.isFakeBoldText = false
-        val attr = "© OpenStreetMap contributors"
+        val attr = if (style == "map") "© OpenStreetMap contributors" else "Esri, Maxar, Earthstar Geographics"
         val aw = text.measureText(attr)
         paint.style = Paint.Style.FILL; paint.color = Color.argb(170, 255, 255, 255)
         c.drawRect(width - aw - 10 * density, height - 17 * density, width.toFloat(), height.toFloat(), paint)
@@ -193,24 +211,45 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         text.isFakeBoldText = true
     }
 
+    /** The mockup's pin: a white disc with a dark ring and the device icon in the accent colour, and a small dot on the exact spot below it. */
+    private fun drawBadge(c: Canvas, m: Marker, x: Float, y: Float) {
+        val r = 21f * density
+        val cy = y - r - 7f * density                                      // the badge stands above the spot it marks
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(90, 0, 0, 0); c.drawCircle(x, cy + 2.5f * density, r + 3f * density, paint)
+        paint.color = Color.rgb(16, 52, 48); c.drawCircle(x, cy, r + 3f * density, paint)             // the dark ring
+        paint.color = Color.WHITE; c.drawCircle(x, cy, r, paint)
+        paint.color = Color.rgb(16, 52, 48)
+        val tip = android.graphics.Path().apply { moveTo(x - 6f * density, cy + r); lineTo(x + 6f * density, cy + r); lineTo(x, y - 1.5f * density); close() }
+        c.drawPath(tip, paint)
+        paint.color = Color.argb(200, 0, 0, 0); c.drawCircle(x, y, 2.6f * density, paint)
+        val d = icons.getOrPut(m.icon) { try { context.getDrawable(com.jarvis.assistant.ui.kit.Icons.res(context, m.icon))?.mutate() } catch (_: Exception) { null } }
+        if (d != null) {
+            d.setTint(m.color)
+            val s = (12f * density).toInt()
+            d.setBounds((x - s).toInt(), (cy - s).toInt(), (x + s).toInt(), (cy + s).toInt())
+            d.draw(c)
+        }
+    }
+
     /** While a tile loads, a scaled piece of its parent keeps the map from flashing empty. */
-    private fun parentTile(z: Int, x: Int, y: Int, dst: RectF, c: Canvas): Bitmap? {
+    private fun parentTile(layer: String, z: Int, x: Int, y: Int, dst: RectF, c: Canvas): Bitmap? {
         if (z <= 2) return null
-        val p = tiles.get("${z - 1}/${x / 2}/${y / 2}") ?: return null
+        val p = tiles.get("$layer/${z - 1}/${x / 2}/${y / 2}") ?: return null
         val src = android.graphics.Rect((x % 2) * 128, (y % 2) * 128, (x % 2) * 128 + 128, (y % 2) * 128 + 128)
         c.drawBitmap(p, src, dst, paint)
         return null
     }
 
-    private fun tile(z: Int, x: Int, y: Int): Bitmap? {
-        val key = "$z/$x/$y"
+    private fun tile(layer: String, z: Int, x: Int, y: Int): Bitmap? {
+        val key = "$layer/$z/$x/$y"
         tiles.get(key)?.let { return it }
         if (key in loading || (failed[key] ?: 0L) > System.currentTimeMillis()) return null
         loading += key
         pool.execute {
             var bmp: Bitmap? = null
             try {
-                val conn = URL("https://tile.openstreetmap.org/$key.png").openConnection() as HttpURLConnection
+                val conn = URL(url(layer, z, x, y)).openConnection() as HttpURLConnection
                 conn.setRequestProperty("User-Agent", "JARVIS-Android/1.4 (personal assistant; live location map)")
                 conn.connectTimeout = 8000; conn.readTimeout = 10000
                 if (conn.responseCode == 200) bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }

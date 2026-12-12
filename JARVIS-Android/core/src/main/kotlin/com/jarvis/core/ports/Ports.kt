@@ -238,6 +238,8 @@ interface SystemNavigator {
     /** v1.4.2: opens recent apps and presses the system's own "Clear all" (apps you locked in recents stay, as with your own tap). */
     suspend fun clearRecents(): ActionResult = ActionResult.fail("Clearing recent apps isn't available on this phone.")
     suspend fun perform(action: GlobalAction): ActionResult
+    /** v1.4.5: opens WhatsApp, searches [name] and taps the matching chat or group (only when the user turned this on). */
+    suspend fun openWhatsAppChat(name: String): ActionResult = ActionResult.fail("Opening a WhatsApp group by name needs the JARVIS accessibility service.")
 }
 
 // ---------------------------------------------------------------------------------------------------- media

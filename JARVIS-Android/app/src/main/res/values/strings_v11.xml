@@ -233,4 +233,20 @@
     <string name="pcm_map_ring">Share my location</string>
     <string name="show_desc">Show descriptions</string>
     <string name="show_desc_sub">Off: the explanation of each setting and button is a tip instead. Long-press it, hover it with a mouse, or tap the small i.</string>
+    <string name="wa_find_chats">Find chats in WhatsApp</string>
+    <string name="wa_find_chats_sub">For “open the Chhichhore group in WhatsApp”: JARVIS opens WhatsApp, searches the name and taps the chat. Only when you ask, through the accessibility service above. Contacts open without this.</string>
+    <string name="map_center_me">Show me</string>
+    <string name="map_layers">Satellite or street map</string>
+    <string name="map_row_phone">Phone\'s live location</string>
+    <string name="map_row_pc">PC\'s live location</string>
+    <string name="map_row_person">%1$s\'s live location</string>
+    <string name="map_pc_rough_row">Rough spot, from its internet address</string>
+    <string name="map_not_shared_seen">Not shared · seen %1$s</string>
+    <string name="map_finding">Finding your location…</string>
+    <string name="map_need_permission">Location permission needed</string>
+    <string name="loc_permission_short">Allow</string>
+    <string name="map_share_short">Share</string>
+    <string name="map_directions_short">Directions</string>
+    <string name="map_group_row">Group</string>
+    <string name="map_group_manage">Code</string>
 </resources>

@@ -48,6 +48,15 @@ class ChatTimelineTest {
         assertEquals(err, m.last().reply)
     }
 
+    /** v1.4.5: an error reply that is never stored keeps its place in time instead of sinking below newer messages. */
+    @Test fun anUnstoredErrorKeepsItsPlaceInTime() {
+        val err = AssistantReply.error("no such app")
+        val h = listOf(stored(10, "user", "later q", atMs = now), stored(11, "assistant", "later a", atMs = now + 1))
+        val l = listOf(live(1, 0, "user", "early q", atMs = now - 60_000), LiveMessage(2, 0, "assistant", err.text, now - 59_000, err))
+        val texts = ChatTimeline.merge(h, l, now, zone).filterIsInstance<TimelineItem.Message>().map { it.text }
+        assertEquals(listOf("early q", err.text, "later q", "later a"), texts)
+    }
+
     @Test fun identicalQuestionsAskedTwiceShowTwiceUntilBothAreStored() {
         val h = listOf(stored(1, "user", "hi"), stored(2, "assistant", "hello"))
         val l = listOf(live(1, 0, "user", "hi"), live(2, 0, "assistant", "hello"), live(3, 2, "user", "hi"))

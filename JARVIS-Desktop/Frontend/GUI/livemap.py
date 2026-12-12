@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """A small live-location map for the Phone page (v5.9.1): OpenStreetMap tiles, drag to move, wheel to zoom, double-click to zoom in.
 
+v5.9.5 (after the user's mockup): satellite photos with roads and place names (Esri World Imagery + reference layers) by default,
+white round pins with the device's icon, and round buttons on the map (show me · show everyone · satellite/street map).
+
 Markers: the PC, the phone (from its live "loc" frames or a fresh request) and everyone in the live location group (end-to-end encrypted
 through the JARVIS Server - only map pictures come from the tile server). Tiles load on worker threads; decoding happens on the GUI thread.
 """
@@ -8,9 +11,9 @@ import math
 import threading
 import time
 
-from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal, pyqtSlot
-from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPen
-from PyQt5.QtWidgets import QWidget
+from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
+from PyQt5.QtWidgets import QToolButton, QVBoxLayout, QWidget
 
 TILE = 256.0
 UA = {"User-Agent": "JARVIS-Desktop/5.9 (personal assistant; live location map)"}
@@ -45,6 +48,19 @@ class LiveMap(QWidget):
         self._drag = None
         self._fitted = False
         self.tileArrived.connect(self._on_tile)
+        from Backend.core import Config
+        self.style = Config.get("MapStyle", "satellite")
+        # round white buttons in the top-right corner, like the mockup
+        from Frontend.GUI import icons
+        self._ctl = QWidget(self)
+        lay = QVBoxLayout(self._ctl); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(10)
+        for icon, tip, fn in (("navigation", "Show my phone", self._show_me), ("rotate-ccw", "Show everyone", self.refit),
+                              ("layers", "Satellite or street map", self._toggle_style)):
+            b = QToolButton(); b.setIcon(icons.icon(icon, "#14181C", 18)); b.setIconSize(QSize(18, 18)); b.setFixedSize(40, 40)
+            b.setToolTip(tip); b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet("QToolButton{background:rgba(255,255,255,240);border:none;border-radius:20px}QToolButton:hover{background:white}")
+            b.clicked.connect(fn); lay.addWidget(b)
+        self._ctl.adjustSize()
 
     # ------------------------------------------------------------------ data
     def set_markers(self, markers):
@@ -62,10 +78,44 @@ class LiveMap(QWidget):
         sx, sy = max(1e-9, max(xs) - min(xs)), max(1e-9, max(ys) - min(ys))
         z = min(math.log2(self.width() * 0.6 / (sx * TILE)), math.log2(self.height() * 0.55 / (sy * TILE)))
         self.zoom = max(3.0, min(16.0, z))
+        if any(m.get("icon") for m in self.markers):
+            self.cy -= 24 / self._world()          # pins stand ~48 px above their spot: move the view up by half of that
         self._fitted = True
         self.update()
 
+    # ------------------------------------------------------------------ buttons
+    def refit(self):
+        self._fitted = False
+        self.fit()
+        self.update()
+
+    def _show_me(self):
+        m = next((m for m in self.markers if m.get("icon") == "smartphone"), None) or (self.markers[0] if self.markers else None)
+        if m:
+            self.cx, self.cy, self.zoom, self._fitted = lon_x(m["lon"]), lat_y(m["lat"]), 17.0, True
+            self.update()
+
+    def _toggle_style(self):
+        from Backend.core import Config
+        self.style = "map" if self.style != "map" else "satellite"
+        try:
+            Config.save({"MapStyle": self.style})
+        except Exception:
+            pass
+        self.update()
+
+    def _layers(self):
+        return ["osm"] if self.style == "map" else ["sat", "roads", "labels"]
+
+    @staticmethod
+    def _url(layer, z, x, y):
+        base = "https://server.arcgisonline.com/ArcGIS/rest/services/"
+        return {"sat": f"{base}World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                "roads": f"{base}Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+                "labels": f"{base}Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"}.get(layer, f"https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+
     def resizeEvent(self, e):
+        self._ctl.move(self.width() - self._ctl.width() - 12, 12)
         super().resizeEvent(e)
         if not self._fitted:
             self.fit()
@@ -105,8 +155,8 @@ class LiveMap(QWidget):
         self._zoom_at(e.pos().x(), e.pos().y(), 1.0)
 
     # ------------------------------------------------------------------ tiles
-    def _tile(self, z, x, y):
-        key = f"{z}/{x}/{y}"
+    def _tile(self, layer, z, x, y):
+        key = f"{layer}/{z}/{x}/{y}"
         if key in self._tiles:
             return self._tiles[key]
         if key in self._loading or self._failed.get(key, 0) > time.time():
@@ -117,7 +167,7 @@ class LiveMap(QWidget):
             data = b""
             try:
                 import requests
-                r = requests.get(f"https://tile.openstreetmap.org/{key}.png", headers=UA, timeout=10)
+                r = requests.get(self._url(layer, z, x, y), headers=UA, timeout=10)
                 if r.status_code == 200:
                     data = r.content
             except Exception:
@@ -136,7 +186,7 @@ class LiveMap(QWidget):
         if img.isNull():
             self._failed[key] = time.time() + 15
             return
-        if len(self._tiles) > 400:
+        if len(self._tiles) > 900:
             self._tiles.clear()
         self._tiles[key] = img
         self.update()
@@ -150,11 +200,28 @@ class LiveMap(QWidget):
             dx += 1
         return QPointF(self.width() / 2 + dx * w, self.height() / 2 + (lat_y(lat) - self.cy) * w)
 
+    def _badge(self, p, m):
+        """The mockup's pin: white disc, dark ring, the device icon in the accent colour, a point down to the exact spot."""
+        from Frontend.GUI import icons
+        c = self._screen(m["lat"], m["lon"])
+        r = 19.0
+        cy = c.y() - r - 7
+        ring = QColor(16, 52, 48)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 90)); p.drawEllipse(QPointF(c.x(), cy + 2.5), r + 3, r + 3)
+        tip = QPainterPath(); tip.moveTo(c.x() - 6, cy + r); tip.lineTo(c.x() + 6, cy + r); tip.lineTo(c.x(), c.y() - 1.5); tip.closeSubpath()
+        p.setBrush(ring); p.drawPath(tip); p.drawEllipse(QPointF(c.x(), cy), r + 3, r + 3)
+        p.setBrush(QColor("white")); p.drawEllipse(QPointF(c.x(), cy), r, r)
+        p.setBrush(QColor(0, 0, 0, 200)); p.drawEllipse(c, 2.6, 2.6)
+        pm = icons.pixmap(m["icon"], m.get("color", "#22D3EE"), 20)
+        p.drawPixmap(QRectF(c.x() - 10, cy - 10, 20, 20), pm, QRectF(pm.rect()))
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.fillRect(self.rect(), QColor(14, 22, 36))
+        sat = self.style != "map"
+        p.fillRect(self.rect(), QColor(28, 34, 30) if sat else QColor(14, 22, 36))
         z = max(2, min(19, int(math.floor(self.zoom))))
         n = 1 << z
         tpx = TILE * 2 ** (self.zoom - z)
@@ -162,11 +229,16 @@ class LiveMap(QWidget):
         top = self.height() / 2 - self.cy * n * tpx
         for ty in range(max(0, int(math.floor(-top / tpx))), min(n - 1, int(math.floor((self.height() - top) / tpx))) + 1):
             for tx in range(int(math.floor(-left / tpx)), int(math.floor((self.width() - left) / tpx)) + 1):
-                img = self._tile(z, tx % n, ty)
-                if img is not None:
-                    p.drawImage(QRectF(left + tx * tpx, top + ty * tpx, tpx + 0.5, tpx + 0.5), img)
-        p.fillRect(self.rect(), QColor(4, 10, 22, 60))
+                for layer in self._layers():
+                    img = self._tile(layer, z, tx % n, ty)
+                    if img is not None:
+                        p.drawImage(QRectF(left + tx * tpx, top + ty * tpx, tpx + 0.5, tpx + 0.5), img)
+        if not sat:
+            p.fillRect(self.rect(), QColor(4, 10, 22, 60))
         for m in self.markers:
+            if m.get("icon"):
+                self._badge(p, m)
+                continue
             c = self._screen(m["lat"], m["lon"])
             col = QColor(m.get("color", "#22D3EE"))
             acc = float(m.get("acc") or 0)
@@ -188,7 +260,7 @@ class LiveMap(QWidget):
             p.setPen(Qt.NoPen); p.setBrush(QColor(16, 24, 40, 235)); p.drawRoundedRect(tag, 10, 10)
             p.setPen(QColor("#EAF1FF")); p.drawText(tag, Qt.AlignCenter, label)
         p.setFont(QFont("Segoe UI", 7))
-        attr = "© OpenStreetMap contributors"
+        attr = "Esri, Maxar, Earthstar Geographics" if sat else "© OpenStreetMap contributors"
         aw = p.fontMetrics().horizontalAdvance(attr) + 10
         p.fillRect(QRectF(self.width() - aw, self.height() - 16, aw, 16), QColor(255, 255, 255, 170))
         p.setPen(QColor(40, 44, 52))

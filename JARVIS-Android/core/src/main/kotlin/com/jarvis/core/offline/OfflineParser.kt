@@ -176,6 +176,9 @@ class OfflineParser(
         // ---- calls & messages
         R_MSG1.matchEntire(raw)?.let { m -> return inv("message", "app" to m.groupValues[1].lowercase(), "to" to m.groupValues[2].trim(), "text" to m.groupValues[3].trim()) }
         R_MSG2.matchEntire(raw)?.let { m -> return inv("message", "app" to m.groupValues[1].lowercase(), "to" to m.groupValues[2].trim(), "text" to m.groupValues[3].trim()) }
+        // v1.4.5: open a WhatsApp chat / group (before "open <app>", which read "chhichhore group chat in whatsapp" as an app name)
+        R_WA_CHAT1.matchEntire(t)?.let { m -> val n = m.groupValues[1].trim(); if (n.isNotEmpty() && n !in WA_NOT_NAMES) return inv("open_chat", "name" to n, "group" to (Regex("\\bgroup\\b").containsMatchIn(t))) }
+        R_WA_CHAT2.matchEntire(t)?.let { m -> val n = m.groupValues[1].trim(); if (n.isNotEmpty() && n !in WA_NOT_NAMES) return inv("open_chat", "name" to n, "group" to (Regex("\\bgroup\\b").containsMatchIn(t))) }
         R_CALL.matchEntire(t)?.let { m -> val who = m.groupValues[1].trim(); if (who.isNotEmpty() && who !in setOf("me", "it", "back")) return inv("call", "contact" to who) }
         // ---- open / play / search
         R_OPEN.matchEntire(t)?.let { m ->
@@ -317,6 +320,12 @@ class OfflineParser(
         private val R_AI_MODE = r("""^(?:switch to|use|go|turn on|enable|set ai to)\s+(?:the\s+)?(local|offline|cloud|online|auto|automatic)(?: ai| mode| model)?$""")
         private val R_MIC_OFF = r("""^(?:turn off|switch off|disable|stop) (?:the |my )?(?:mic|microphone|listening)$|^stop listening$""")
         private val R_MIC_ON = r("""^(?:turn on|switch on|enable|start) (?:the |my )?(?:mic|microphone|listening)$|^start listening$""")
+        private const val WA = """(?:whats\s*app|wa)(?:\s+business)?"""
+        /** "open whatsapp chhichhore chat", "open whatsapp chat with priya", "open whatsapp group chhichhore" */
+        private val R_WA_CHAT1 = Regex("""^(?:open|show|go to|start)\s+(?:the\s+|my\s+)?$WA\s+(?:(?:chat|conversation)\s+(?:with|of|for)\s+|group\s+(?:chat\s+)?)?(?:the\s+)?(.+?)(?:\s+(?:group\s+)?(?:chat|group|conversation))?$""", RegexOption.IGNORE_CASE)
+        /** "open chhichhore group chat in whatsapp", "open my chat with priya on whatsapp" */
+        private val R_WA_CHAT2 = Regex("""^(?:open|show|go to)\s+(?:the\s+|my\s+)?(?:(?:chat|conversation)\s+with\s+)?(.+?)(?:\s+(?:group\s+)?(?:chat|group|conversation))?\s+(?:in|on)\s+$WA$""", RegexOption.IGNORE_CASE)
+        private val WA_NOT_NAMES = setOf("business", "web", "settings", "status", "camera", "app", "calls", "updates", "communities", "chats", "chat", "group")
         private val R_MSG1 = Regex("""^(?:send|write)\s+(?:a\s+)?(?:(whatsapp|telegram|sms|text)\s+)?(?:message\s+)?to\s+(.+?)\s+(?:saying|that says|:)\s*(.+)$""", RegexOption.IGNORE_CASE)
         private val R_MSG2 = Regex("""^(whatsapp|telegram|text|sms)\s+(.+?)\s+(?:saying|that says|:)\s*(.+)$""", RegexOption.IGNORE_CASE)
         private val R_CALL = r("""^(?:call|phone|dial|ring)\s+(.+)$""")

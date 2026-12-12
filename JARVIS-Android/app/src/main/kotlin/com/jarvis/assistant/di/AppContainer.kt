@@ -134,7 +134,11 @@ class AppContainer(val app: Application) {
             // delegating wrappers: the real gateways attach later (when the user enables the listener / accessibility service)
             notifications = DelegatingNotifications { notificationGateway },
             device = device,
-            navigator = object : SystemNavigator { override suspend fun perform(action: GlobalAction) = navigator.perform(action) },
+            navigator = object : SystemNavigator {
+                override suspend fun perform(action: GlobalAction) = navigator.perform(action)
+                override suspend fun clearRecents() = navigator.clearRecents()                 // v1.4.5: these two weren't passed on
+                override suspend fun openWhatsAppChat(name: String) = navigator.openWhatsAppChat(name)
+            },
             media = AndroidMediaGateway(app, activityStarter, appLauncher, appLog),
             speaker = jarvisSpeaker, documents = documents, memory = memory,
             web = DefaultWebSearch(http, settings, appLog), weather = OpenMeteoWeather(http, settings, appLog),

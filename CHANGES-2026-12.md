@@ -1,5 +1,27 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.6 / 1.4.5
+
+**Live location, redesigned after the mockup (phone and PC)**
+* A big satellite map with roads and place names (Esri World Imagery; the street map is one tap away), white round pins with the
+  phone / PC / person icon, and round buttons in the corner: show me, show everyone, satellite or street map.
+* Under it, one row per live location: "Phone's live location · Updated just now · Stop sharing", "PC's live location", each group
+  member with Directions, and the group code. Share opens 15 min / 1 h / 8 h.
+
+**Android**
+* Chat order: a reply that is never stored (an error) used to sink below newer messages. Everything is in time order now.
+* "open WhatsApp Chhichhore chat", "open the Chhichhore group in WhatsApp", "open my chat with Priya on WhatsApp" open the chat and
+  never call. Contacts open through WhatsApp's chat link. Groups (no link exists) are found inside WhatsApp by the accessibility
+  service, only with Settings › Integrations › "Find chats in WhatsApp" on.
+* "Start a WhatsApp call with X?" now understands "yes call Rishabh Maurya" (calls the corrected name) instead of cancelling.
+* Island pull-down: 1:1 with the finger, a tick when it will open, a quick flick opens it, and the content fades in as it grows.
+* Fix: "clear recent apps" wasn't passed through to the accessibility service (and couldn't read the screen). Both work now.
+
+**Desktop**
+* Tooltips wrap at a maximum width and grow downwards. A first line becomes the bold title.
+* Phone card buttons show the next step: Ring → Stop ringing, Locate → Locating… → Locate again (shown on the map),
+  Send file → Sending… → Send another…, Send clipboard → Sent ✓, Find contact → Find another, Listen → Stop listening.
+
 ## Update 5.9.5 / 1.4.4
 
 **Fixes**

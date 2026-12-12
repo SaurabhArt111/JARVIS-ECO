@@ -512,24 +512,41 @@ class Pill(QFrame):
         p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), self.height() / 2, self.height() / 2)
 
 
+def tip_html(tip: str, max_px: int = 380) -> str:
+    """v5.9.5: a tooltip that wraps at [max_px] and grows downwards (Qt shows plain text on one endless line). A first line followed by
+    more lines is the title (bold)."""
+    import html as _h
+    lines = tip.strip().split("\n")
+    body = "<br>".join(_h.escape(x) for x in lines)
+    if len(lines) > 1 and len(lines[0]) <= 60:
+        body = f"<b>{_h.escape(lines[0])}</b><br>" + "<br>".join(_h.escape(x) for x in lines[1:])
+    if len(tip) <= 55:
+        return f"<span style='white-space:nowrap'>{body}</span>"
+    return f"<table width='{max_px}' cellspacing='0' cellpadding='1'><tr><td>{body}</td></tr></table>"
+
+
 def install_auto_tips(app):
-    """v5.9.5: hover any icon-only button and see what it does (its accessible name, when it has no tooltip of its own)."""
-    from PyQt5.QtCore import QEvent, QObject
-    from PyQt5.QtWidgets import QAbstractButton, QToolTip
+    """v5.9.5: every tooltip wraps at a maximum width (height grows as needed), and icon-only buttons without a tooltip show what they do
+    (their accessible name)."""
+    from PyQt5.QtCore import QEvent, QObject, Qt
+    from PyQt5.QtWidgets import QAbstractButton, QToolTip, QWidget
 
     class _F(QObject):
         def eventFilter(self, obj, ev):
             try:
-                if ev.type() == QEvent.ToolTip and isinstance(obj, QAbstractButton) and not obj.toolTip():
+                if ev.type() != QEvent.ToolTip or not isinstance(obj, QWidget):
+                    return False
+                tip = obj.toolTip()
+                if not tip and isinstance(obj, QAbstractButton):
                     tip = obj.accessibleName() or obj.accessibleDescription()
-                    if not tip and not obj.text().strip():
-                        tip = obj.objectName().replace("_", " ").strip() if obj.objectName() and not obj.objectName().startswith("qt_") else ""
-                    if tip:
-                        QToolTip.showText(ev.globalPos(), tip, obj)
-                        return True
+                    if not tip and not obj.text().strip() and obj.objectName() and not obj.objectName().startswith("qt_"):
+                        tip = obj.objectName().replace("_", " ").strip()
+                if not tip or Qt.mightBeRichText(tip):
+                    return False
+                QToolTip.showText(ev.globalPos(), tip_html(tip), obj)
+                return True
             except Exception:
-                pass
-            return False
+                return False
 
     f = _F(app)
     app.installEventFilter(f)

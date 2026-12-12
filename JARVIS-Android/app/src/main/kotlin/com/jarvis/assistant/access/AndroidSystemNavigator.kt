@@ -1,6 +1,7 @@
 package com.jarvis.assistant.access
 
 import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityNodeInfo
 import com.jarvis.assistant.ui.kit.MainThread
 import com.jarvis.core.model.Requirement
 import com.jarvis.core.ports.ActionResult
@@ -75,6 +76,78 @@ class AndroidSystemNavigator(
             if (clicked) return ActionResult.ok("Cleared your recent apps. Apps you locked in recents stay open.", verified = false)
         }
         return ActionResult.fail("I opened recent apps but couldn't find a “Clear all” button on this phone - tap it yourself, or swipe the apps away.")
+    }
+
+    // ------------------------------------------------------------------------------------------------ WhatsApp chat / group by name
+    private fun norm(s: CharSequence?) = (s ?: "").toString().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+    private fun nodes(root: AccessibilityNodeInfo?, limit: Int = 1500): List<AccessibilityNodeInfo> {
+        root ?: return emptyList()
+        val out = ArrayList<AccessibilityNodeInfo>(); val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        while (q.isNotEmpty() && out.size < limit) { val n = q.removeFirst(); out += n; for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) } }
+        return out
+    }
+
+    private fun tap(n: AccessibilityNodeInfo): Boolean {
+        var t: AccessibilityNodeInfo? = n
+        while (t != null && !t.isClickable) t = t.parent
+        return t?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    /** Polls [find] on WhatsApp's window (main thread) every 150 ms for up to [ms]. */
+    private suspend fun <T> waitFor(svc: AccessibilityService, pkg: String, ms: Long, find: (AccessibilityNodeInfo) -> T?): T? {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            val hit = withContext(MainThread) { svc.rootInActiveWindow?.takeIf { it.packageName?.toString() == pkg }?.let(find) }
+            if (hit != null) return hit
+            kotlinx.coroutines.delay(150)
+        }
+        return null
+    }
+
+    override suspend fun openWhatsAppChat(name: String): ActionResult {
+        if (!settings.flag("WhatsAppFindChats", false))
+            return ActionResult.fail("To open a WhatsApp group by name, turn on Settings > Integrations > Find chats in WhatsApp.")
+        val svc = service() ?: return ActionResult.fail(
+            "The JARVIS accessibility service isn't running. Turn it on in Android's accessibility settings so I can find “$name” in WhatsApp.", Requirement.ACCESSIBILITY)
+        val pm = svc.packageManager
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { pm.getLaunchIntentForPackage(it) != null }
+            ?: return ActionResult.fail("WhatsApp isn't installed on this phone.")
+        val want = norm(name)
+        try {
+            // 1. WhatsApp on its chat list (a fresh task starts on the list, not inside the last chat)
+            val launch = pm.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            withContext(MainThread) { svc.startActivity(launch) }
+            // 2. its search
+            val searchIds = listOf("menuitem_search", "my_search_bar", "search_bar", "search_holder", "action_search")
+            val opened = waitFor(svc, pkg, 6000) { root ->
+                nodes(root).firstOrNull { n ->
+                    val id = n.viewIdResourceName.orEmpty()
+                    searchIds.any { id.endsWith("/$it") } || norm(n.contentDescription) == "search" || norm(n.text) == "ask meta ai or search"
+                }?.let { if (tap(it)) true else null }
+            } ?: return ActionResult.fail("I opened WhatsApp but couldn't find its search box.")
+            // 3. type the name
+            val typed = waitFor(svc, pkg, 3000) { root ->
+                nodes(root).firstOrNull { it.className?.toString()?.endsWith("EditText") == true && it.isEditable }?.let { box ->
+                    val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name) }
+                    box.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                    if (box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) true else null
+                }
+            } ?: return ActionResult.fail("I opened WhatsApp's search but couldn't type “$name”.")
+            if (opened && typed) kotlinx.coroutines.delay(700)
+            // 4. the matching row: exact name first, then one that starts with / contains it
+            val rowIds = listOf("conversations_row_contact_name", "contact_row_name", "name")
+            val hit = waitFor(svc, pkg, 3500) { root ->
+                val texts = nodes(root).filter { n -> !n.isEditable && n.text != null && rowIds.any { n.viewIdResourceName.orEmpty().endsWith("/$it") } }
+                    .ifEmpty { nodes(root).filter { n -> !n.isEditable && n.text != null && norm(n.text).isNotEmpty() } }
+                (texts.firstOrNull { norm(it.text) == want } ?: texts.firstOrNull { norm(it.text).startsWith(want) } ?: texts.firstOrNull { want.length >= 3 && norm(it.text).contains(want) })
+                    ?.let { n -> val label = n.text.toString(); if (tap(n)) label else null }
+            } ?: return ActionResult.fail("WhatsApp has no chat called “$name”. I left the search open so you can pick it.")
+            return ActionResult.ok("Opened “$hit” in WhatsApp.", verified = false)
+        } catch (e: Exception) {
+            log.w("Accessibility", "WhatsApp chat search failed (${e.javaClass.simpleName})")
+            return ActionResult.fail("I couldn't open “$name” in WhatsApp.")
+        }
     }
 
     override suspend fun perform(action: GlobalAction): ActionResult {

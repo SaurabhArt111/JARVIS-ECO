@@ -161,6 +161,9 @@ internal val SPEAKER_TAIL = Regex("""\s*[,.]?\s*\b(?:(?:on|in|with|using|over|th
 /** "call on speaker Mom" */
 internal val SPEAKER_HEAD = Regex("""^(?:(?:on|in|with|using)\s+(?:the\s+|my\s+)?$SPK(?:\s+mode)?|(?:loud\s*speakers?|speaker\s*phone))\s*,?\s+(?:to\s+)?""", RegexOption.IGNORE_CASE)
 
+/** Replies to "start a WhatsApp call?": yes-words, optionally followed by "call (to) <name>", or just "call <name>". */
+private val WA_ANSWER = Regex("""^(?:(?:yes|yeah|yep|yup|ya|haan|han|ji|sure|ok|okay|go ahead)[ ,]*)?(?:(?:please[ ,]+)?(?:call|ring|dial)(?:\s+to)?(?:\s+.{2,60})?)?$|^(?:no|nope|nah|don'?t|cancel)$""", RegexOption.IGNORE_CASE)
+
 class CallTool : Tool {
     override val spec = ToolSpec(
         "call", "Phone call to a contact or number. Places the call directly when JARVIS has phone permission, otherwise opens the dialer with the number ready. " +
@@ -208,7 +211,19 @@ class CallTool : Tool {
             }.let { it.reply ?: AssistantReply(it.note, ok = it.ok, icon = "phone") }
             // WhatsApp calls are confirmed first (a request handed over by the PC was already confirmed there)
             if (ctx.origin == com.jarvis.core.model.Origin.REMOTE || args.bool("confirmed") == true) return Outcome(true, "WhatsApp call requested.", place(), verified = false)
-            ctx.dialog.ask("wa-call", answers = T.AFFIRM) { answer -> if (T.isYes(answer)) place() else AssistantReply.chat("Okay, I won't call.", "x") }
+            // v1.4.5: "yes", "yes call", and also "yes call Rishabh Maurya" / "call Rishabh Maurya" (a corrected name) - only a plain no cancels
+            ctx.dialog.ask("wa-call", answers = WA_ANSWER) { answer ->
+                val a = answer.trim(' ', '.', '!', '?', ',')
+                val renamed = Regex("""(?i)\b(?:call|ring|dial)\s+(?:to\s+)?(.+)$""").find(a)?.groupValues?.get(1)?.trim()
+                    ?.replace(Regex("""(?i)\s+(?:on|in)\s+whats\s*app(?:\s+business)?$"""), "")
+                    ?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("him", "her", "them", "it") && !it.equals(who, true) && it.split(' ').size <= 4 }
+                when {
+                    T.isNo(a) -> AssistantReply.chat("Okay, I won't call.", "x")
+                    renamed != null -> { who = renamed; place() }
+                    T.isYes(a) || Regex("""(?i)^(?:yes|yeah|yep|yup|haan|ok|okay|sure)\b""").containsMatchIn(a) -> place()
+                    else -> AssistantReply.chat("Okay, I won't call.", "x")
+                }
+            }
             val q = "Start a WhatsApp $kind call with $who? Say yes to call."
             return Outcome(true, "ASKED THE USER to confirm the WhatsApp call; nothing has been done yet. Do not say it was done.",
                 AssistantReply(q, kind = com.jarvis.core.model.ReplyKind.CHAT, icon = "phone",
@@ -230,6 +245,46 @@ class CallTool : Tool {
                     AssistantReply(r.message.ifBlank { "Calling $name." }, icon = "phone", sensitive = true), verified = false)
             }
         }
+    }
+}
+
+// ===================================================================================================== open_chat
+/**
+ * v1.4.5: "open WhatsApp chat with Priya", "open the Chhichhore group in WhatsApp" - opens the chat, nothing is called or sent.
+ * A saved contact opens straight through WhatsApp's own chat link. A group (or a name that isn't a contact) has no link, so JARVIS opens
+ * WhatsApp, searches the name and taps the chat - only with the accessibility service on and "Find chats in WhatsApp" allowed.
+ */
+class OpenChatTool : Tool {
+    override val spec = ToolSpec(
+        "open_chat", "Open a WhatsApp chat with a contact, or a WhatsApp group, by name. Opens only - never calls, never sends. Use this for \"open X chat\", " +
+            "\"open the X group in WhatsApp\", \"go to my chat with X\".",
+        mapOf("name" to T.p("Contact or group name, as said"), "group" to T.p("true when it is a group", "boolean")),
+        listOf("name"), Capability.COMMUNICATION, LockClass.PERSONAL,
+    )
+
+    override suspend fun execute(args: Args, ctx: ToolContext): Outcome {
+        val svc = ctx.services
+        val name = args.str("name", "contact", "group", "chat", "to").trim().trim('"', '“', '”')
+        if (name.isEmpty()) return T.fail("Which chat should I open?", "message")
+        val group = args.bool("group") == true
+        if (!group) {
+            val res = try { svc.contacts.search(name, 3) } catch (e: Exception) { null }
+            val best = res?.matches?.firstOrNull()
+            val number = best?.let { m -> (m.numbers.firstOrNull { it.primary } ?: m.numbers.firstOrNull())?.number }
+            if (best != null && number != null && (res.bestScore >= 0.9 || res.matches.size == 1)) {
+                val r = svc.messaging.openChat(MessagingApp.WHATSAPP, number, "")
+                if (r.ok) return Outcome(true, "Opened the WhatsApp chat with ${best.displayName}. Nothing was sent.",
+                    AssistantReply("Opening your WhatsApp chat with ${best.displayName}.", icon = "message-circle"), verified = false)
+            }
+        }
+        val r = svc.navigator.openWhatsAppChat(name)
+        if (r.ok) return Outcome(true, r.message, AssistantReply(r.message, icon = "message-circle"), verified = false)
+        // last resort: open WhatsApp itself and say why the chat couldn't be opened
+        val wa = svc.apps.resolve("WhatsApp").firstOrNull()
+        val app = wa?.let { svc.apps.launch(it) } ?: com.jarvis.core.ports.ActionResult.fail("WhatsApp isn't installed.")
+        val why = r.message.ifBlank { "I couldn't open that chat." }
+        return if (app.ok) Outcome(false, why, AssistantReply("Opened WhatsApp. $why", ok = false, icon = "message-circle"), verified = false)
+        else T.failed(r, why, "message")
     }
 }
 

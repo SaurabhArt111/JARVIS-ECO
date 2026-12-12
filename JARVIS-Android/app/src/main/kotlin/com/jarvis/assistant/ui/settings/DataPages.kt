@@ -48,6 +48,7 @@ class IntegrationsPage : SettingsPage() {
         c.group(s(R.string.ui_int_access_group), s(R.string.ui_int_access_disclosure)) {
             link(s(R.string.ui_int_a11y), s(R.string.ui_int_a11y_sub), "command", app.permissions.statusText(app.permissions.state(Requirement.ACCESSIBILITY))) { activity.grant(Requirement.ACCESSIBILITY) { host.rebuild() } }
             flag(s(R.string.ui_int_a11y_use), s(R.string.ui_int_a11y_use_sub), Keys.ACCESSIBILITY_ACTIONS, false, allow = needs(Requirement.ACCESSIBILITY, Keys.ACCESSIBILITY_ACTIONS))
+            flag(s(R.string.wa_find_chats), s(R.string.wa_find_chats_sub), "WhatsAppFindChats", false)
         }
     }
 }

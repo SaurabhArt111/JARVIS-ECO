@@ -595,7 +595,7 @@
     <string name="island_cd_state">%1$s. %2$s</string>
     <string name="island_move_hint">Drag to move, lift to save</string>
     <string name="island_preview_text">This is how the island looks. You can drag it to a better spot.</string>
-    <string name="access_service_description">Lets JARVIS press Home, Back or Recents, open the notification shade, lock the screen or take a screenshot when you ask. It cannot see or read anything on your screen and receives no events from other apps.</string>
+    <string name="access_service_description">Lets JARVIS press Home, Back or Recents, open the notification shade, lock the screen or take a screenshot when you ask. If you allow it in JARVIS settings, it can also find a chat or group in WhatsApp and open it when you ask. It looks at the screen only during that one action, receives no events and saves nothing.</string>
     <string name="access_service_label">JARVIS shortcuts</string>
     <string name="assist_service_label">Jarvis Air</string>
     <string name="assist_tile_label">JARVIS</string>

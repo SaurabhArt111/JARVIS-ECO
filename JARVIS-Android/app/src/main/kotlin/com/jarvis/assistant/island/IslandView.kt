@@ -115,6 +115,8 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
     private var pullFrom: RectF? = null
     private var pullTo: RectF? = null
     private var pullF = 0f
+    private var pullVt: android.view.VelocityTracker? = null
+    private var pullArmed = false                       // past the "it will open" point (one haptic tick each way)
 
     private var swipeDone = false
 
@@ -209,7 +211,7 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         val over = ((f - 1f).coerceAtLeast(0f) * 0.12f).coerceAtMost(0.08f)   // past the end: a little rubber-band stretch downwards
         current.set(a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k,
             a.bottom + (b.bottom - a.bottom) * k + b.height() * over)
-        cardAlpha = ((f - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.9f
+        cardAlpha = ((f - 0.2f) / 0.7f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) } * 0.95f   // smoothstep: the card's content fades in as it grows
         applyCard()
         invalidate()
     }
@@ -489,16 +491,29 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
                     // v1.4.4: pull the pill down and it stretches into the card with the finger
                     val dy = ev.rawY - downY; val dx = ev.rawX - downX
                     if (!pulling && dy > dp(10f) && dy > abs(dx) * 1.3f) {
-                        pulling = true; pullF = 0f
+                        pulling = true; pullF = 0f; pullArmed = false
+                        pullVt?.recycle(); pullVt = android.view.VelocityTracker.obtain()
                         detector.onTouchEvent(MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL })   // no long press / tap now
                         parent?.requestDisallowInterceptTouchEvent(true)
                         listener?.onPullStart()
                     }
-                    if (pulling) { setPull(dy / dp(150f)); return true }
+                    if (pulling) {
+                        pullVt?.addMovement(ev)
+                        // v1.4.5: 1:1 with the finger for the first part, then heavier (rubber band) - and a tick when it will open
+                        val raw = (dy - dp(10f)).coerceAtLeast(0f) / dp(170f)
+                        val f = if (raw <= 1f) raw else 1f + (raw - 1f) * 0.35f
+                        val armed = f > 0.33f
+                        if (armed != pullArmed) { pullArmed = armed; performHapticFeedback(if (armed) android.view.HapticFeedbackConstants.CLOCK_TICK else android.view.HapticFeedbackConstants.VIRTUAL_KEY_RELEASE) }
+                        setPull(f); return true
+                    }
                 }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
                 pulling = false
-                val commit = ev.actionMasked == MotionEvent.ACTION_UP && pullF > 0.35f
+                pullVt?.addMovement(ev); pullVt?.computeCurrentVelocity(1000)
+                val vy = pullVt?.yVelocity ?: 0f
+                pullVt?.recycle(); pullVt = null
+                // opens when pulled past a third, or flicked down quickly; a flick back up cancels
+                val commit = ev.actionMasked == MotionEvent.ACTION_UP && ((pullF > 0.33f && vy > -dp(400f)) || vy > dp(900f))
                 pullFrom = null; pullTo = null
                 listener?.onPullEnd(commit)
                 return true

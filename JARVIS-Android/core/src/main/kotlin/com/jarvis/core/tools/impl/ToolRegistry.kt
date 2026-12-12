@@ -45,6 +45,7 @@ class ToolRegistry(
                 WeatherTool(),
                 MessageTool(),
                 CallTool(),
+                OpenChatTool(),
                 CallHistoryTool(),
                 ReadNotificationsTool(),
                 ReplyNotificationTool(),

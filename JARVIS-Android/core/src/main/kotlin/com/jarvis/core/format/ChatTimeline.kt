@@ -65,6 +65,8 @@ object ChatTimeline {
         val messages = ArrayList<TimelineItem.Message>(history.size + live.size)
         history.sortedBy { it.id }.forEach { messages += TimelineItem.Message(it.role, it.text, it.atMs, it.reply, it.id) }
         unmatchedLive(history, live).forEach { messages += TimelineItem.Message(it.role, it.text, it.atMs, it.reply, null, it.seq) }
+        // v1.4.5: in time order - a reply that was never stored (an error) used to stay at the very end, below newer messages
+        messages.sortBy { it.atMs }
 
         val out = ArrayList<TimelineItem>(messages.size + 8)
         var lastDay: String? = null

@@ -58,6 +58,16 @@ class OfflineParserTest {
         assertEquals("wifi settings", args("open wifi settings")["target"])
     }
 
+    /** v1.4.5: a WhatsApp chat or group is opened, not taken for an app name (or a call). */
+    @Test fun openingAWhatsAppChatOrGroup() {
+        assertEquals("open_chat" to "chhichhore", single("open WhatsApp chhichhore chat").let { it.tool to it.args["name"] })
+        single("open chhichhore group chat in whatsapp").let { assertEquals("open_chat", it.tool); assertEquals("chhichhore", it.args["name"]); assertEquals(true, it.args["group"]) }
+        assertEquals("priya", args("open whatsapp chat with priya")["name"])
+        assertEquals("priya", args("open my chat with priya on whatsapp")["name"])
+        assertEquals("open", single("open whatsapp").tool)
+        assertEquals("open", single("open whatsapp business").tool)
+    }
+
     @Test fun announcingAnIntentIsARequest() {
         assertEquals("spotify", args("i'm going to open spotify now")["target"])
         assertEquals("open", single("let's open spotify").tool)

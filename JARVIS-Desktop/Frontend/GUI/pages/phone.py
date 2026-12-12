@@ -27,6 +27,7 @@ def _ago(ts):
 class PhonePage(QWidget):
     toast = pyqtSignal(str, str, str)
     linkEvent = pyqtSignal(str, object)
+    _after = pyqtSignal(str, object)
     _mapData = pyqtSignal(object, str)
     goSettings = pyqtSignal()
     _done = pyqtSignal(str, str, str)
@@ -102,24 +103,19 @@ class PhonePage(QWidget):
         self.body.addWidget(self.cmd_card)
 
         # live location (WhatsApp-style, 2+ people, end-to-end encrypted through the JARVIS Server)
+        # v5.9.5 (the mockup): a big satellite map, and under it one row per live location - "PC's live location · Updated just now · Stop sharing"
         self.loc_card = Card("Live location", "navigation")
-        lr = QHBoxLayout()
-        self.loc_code = QLineEdit(); self.loc_code.setPlaceholderText("Group code, e.g. 7KQ4-M2XP-9RTA (empty = start a new group)")
-        self.loc_code.setText(Config.get("LocationGroup", ""))
-        share = QPushButton("Share for 1 hour"); share.setProperty("kind", "primary"); share.setCursor(Qt.PointingHandCursor); share.clicked.connect(self._loc_share)
-        stop = QPushButton("Stop"); stop.setProperty("kind", "ghost"); stop.setCursor(Qt.PointingHandCursor); stop.clicked.connect(self._loc_stop)
-        see = QPushButton("Who's where"); see.setProperty("kind", "ghost"); see.setCursor(Qt.PointingHandCursor); see.clicked.connect(self._loc_members)
-        lr.addWidget(self.loc_code, 1); lr.addWidget(share); lr.addWidget(stop); lr.addWidget(see)
-        self.loc_card.body.addLayout(lr)
-        self.loc_lbl = QLabel("Share where you are with family or friends for a set time - like WhatsApp live location. Everyone with the code sees "
-                              "everyone who shares; the server can't read positions. The PC uses your phone's GPS when connected, else Windows location.")
-        self.loc_lbl.setProperty("role", "muted"); self.loc_lbl.setWordWrap(True); self.loc_lbl.setOpenExternalLinks(True)
-        self.loc_card.body.addWidget(self.loc_lbl)
-        # v5.9.1: the live map (PC, phone, everyone in the group) + who is where
+        self.loc_card.setToolTip("Share where you are with family or friends for a set time - like WhatsApp live location. Everyone with the group code sees "
+                                 "everyone who shares; the server can't read positions. The PC uses your phone's GPS when connected, else Windows location.")
+        self.loc_code = QLineEdit(); self.loc_code.setText(Config.get("LocationGroup", "")); self.loc_code.hide()   # kept for the share/join actions
         from Frontend.GUI.livemap import LiveMap
         self.live_map = LiveMap()
-        self.live_map.setMinimumHeight(340)
+        self.live_map.setMinimumHeight(420)
         self.loc_card.body.addWidget(self.live_map)
+        self.loc_rows = QVBoxLayout(); self.loc_rows.setSpacing(0); self.loc_rows.setContentsMargins(0, 4, 0, 0)
+        rows_box = QFrame(); rows_box.setObjectName("LocRows"); rows_box.setLayout(self.loc_rows)
+        rows_box.setStyleSheet("#LocRows{background:rgba(17,20,24,235);border-bottom-left-radius:16px;border-bottom-right-radius:16px}")
+        self.loc_card.body.addWidget(rows_box)
         self.loc_people = QLabel("")
         self.loc_people.setProperty("role", "muted"); self.loc_people.setWordWrap(True)
         self.loc_card.body.addWidget(self.loc_people)
@@ -137,6 +133,7 @@ class PhonePage(QWidget):
         self.body.addStretch()
 
         self.linkEvent.connect(self._on_event)
+        self._after.connect(self._on_after)
         self._fwStatus.connect(self.fw_card.setVisible)
         self._done.connect(lambda lvl, title, msg: (self.toast.emit(lvl, title, msg), self._log(f"{title}: {msg}")))
         m = self._m()
@@ -252,18 +249,24 @@ class PhonePage(QWidget):
 
         actions = QHBoxLayout(); actions.setSpacing(8)
 
-        def btn(label, icon, tip, fn, enabled=True):
-            b = QPushButton("  " + label); b.setIcon(icons.icon(icon, theme.C.get("text", "#888"), 15)); b.setProperty("kind", "ghost")
+        def btn(key, label, icon, tip, fn, enabled=True):
+            # v5.9.5: a button changes to what makes sense next - Ring → Stop ringing, Locate → Locate again, Send file → Sending… → Send another…
+            st = self._act_state(key)
+            if st:
+                label, icon, fn, busy = st.get("label", label), st.get("icon", icon), st.get("fn", fn), st.get("busy", False)
+                enabled = enabled and not busy
+            b = QPushButton("  " + label); b.setIcon(icons.icon(icon, theme.C.get("accent" if st and not st.get("busy") else "text", "#888"), 15))
+            b.setProperty("kind", "ghost")
             b.setCursor(Qt.PointingHandCursor); b.setToolTip(tip); b.clicked.connect(fn); b.setEnabled(enabled)
             actions.addWidget(b)
         on = p["online"] and p["kind"] == "android"
-        btn("Ring", "bell", "Ring my phone\nPlays a loud sound on the phone so you can find it.", lambda: self._bg("Ring", lambda: m.tool_on_phone("ring")), on)
-        btn("Send clipboard", "clipboard", "Send clipboard\nPut what is on the PC's clipboard on the phone.", self._send_clip, on)
-        btn("Send file…", "upload", "Send a file\nSaved in Downloads/JARVIS on the phone.", self._send_file, on)
-        btn("Find contact", "user", "Find a contact\nLook a contact up in the phone's address book.", self._find_contact, on)
-        btn("Locate", "map-pin", "Where is my phone?\nAsks the phone for its GPS position and opens it on a map.", self._locate, on)
+        btn("ring", "Ring", "bell", "Ring my phone\nPlays a loud sound on the phone so you can find it.", self._ring, on)
+        btn("clip", "Send clipboard", "clipboard", "Send clipboard\nPut what is on the PC's clipboard on the phone.", self._send_clip, on)
+        btn("file", "Send file…", "upload", "Send a file\nSaved in Downloads/JARVIS on the phone.", self._send_file, on)
+        btn("contact", "Find contact", "user", "Find a contact\nLook a contact up in the phone's address book.", self._find_contact, on)
+        btn("locate", "Locate", "map-pin", "Where is my phone?\nAsks the phone for its GPS position and shows it on the map below.", self._locate, on)
         listening = bool(m.ear.sink)
-        btn("Stop listening" if listening else "Listen", "radio", "Walls with Ear\nHear the phone's microphone live on this PC. The phone shows that its "
+        btn("ear", "Stop listening" if listening else "Listen", "square" if listening else "radio", "Walls with Ear\nHear the phone's microphone live on this PC. The phone shows that its "
             "microphone is on and must allow it (Settings › PC link on the phone).", self._ear_toggle, on)
         actions.addStretch()
         card.body.addLayout(actions)
@@ -280,8 +283,39 @@ class PhonePage(QWidget):
         card.body.addLayout(ctl)
         return card
 
+    # ------------------------------------------------------------------ button states
+    def _act_state(self, key):
+        st = getattr(self, "_acts", {}).get(key)
+        if st and st.get("until") and time.time() > st["until"]:
+            self._acts.pop(key, None)
+            return None
+        return st
+
+    def _set_act(self, key, seconds=None, **st):
+        """Show [key]'s button differently (label / icon / fn / busy) for [seconds] (None = until changed again), then rebuild the card."""
+        if not hasattr(self, "_acts"):
+            self._acts = {}
+        if not st:
+            self._acts.pop(key, None)
+        else:
+            st["until"] = time.time() + seconds if seconds else None
+            self._acts[key] = st
+            if seconds:
+                QTimer.singleShot(int(seconds * 1000) + 50, self.refresh)
+        self.refresh()
+
+    def _ring(self):
+        m = self._m()
+        self._set_act("ring", 30, label="Stop ringing", icon="square", fn=self._stop_ring)
+        self._bg("Ring", lambda: m.tool_on_phone("ring"))
+
+    def _stop_ring(self):
+        m = self._m()
+        self._set_act("ring")
+        self._bg("Ring", lambda: m.tool_on_phone("stop_ring"))
+
     # ------------------------------------------------------------------ actions
-    def _bg(self, title, fn, ok_msg=None):
+    def _bg(self, title, fn, ok_msg=None, after=None):
         def work():
             try:
                 r = fn()
@@ -290,19 +324,23 @@ class PhonePage(QWidget):
                 elif ok_msg:
                     self._done.emit("ok", title, ok_msg)
             except Exception as e:
+                r = None
                 self._done.emit("error", title, str(e)[:120])
+            if after is not None:
+                self._after.emit(after, r if isinstance(r, dict) else {"ok": bool(r)})
         threading.Thread(target=work, daemon=True).start()
 
     def _locate(self):
+        self._set_act("locate", 60, label="Locating…", icon="map-pin", busy=True)
+
         def work():
             from Backend.link import location as L
             pos = L.phone()
             if pos.get("lat") is None:
                 return {"ok": False, "text": pos.get("error") or "The phone didn't answer."}
-            import webbrowser
-            webbrowser.open(L.maps_link(pos["lat"], pos["lon"]))
+            self._phone_pos = pos
             return {"ok": True, "text": L.describe(pos, "Your phone")}
-        self._bg("Locate phone", work)
+        self._bg("Locate phone", work, after="locate")
 
     def _refresh_map(self):
         if not self.isVisible() or getattr(self, "_map_busy", False):
@@ -317,24 +355,26 @@ class PhonePage(QWidget):
                 if self._pc_pos is None or time.time() - self._pc_pos_at > 600:
                     self._pc_pos, self._pc_pos_at = L.here(ask=False), time.time()
                 pc = self._pc_pos or {}
+                acc_col = theme.C.get("accent", "#22D3EE")
                 if pc.get("lat") is not None:
-                    marks.append({"name": "This PC", "lat": pc["lat"], "lon": pc["lon"], "acc": pc.get("acc", 0), "color": "#94A3B8"})
-                ph = L._phone_cached(900) if hasattr(L, "_phone_cached") else None
+                    marks.append({"name": "This PC", "lat": pc["lat"], "lon": pc["lon"], "acc": pc.get("acc", 0), "color": acc_col, "icon": "monitor",
+                                  "row": "pc", "at": self._pc_pos_at, "src": pc.get("src")})
+                ph = getattr(self, "_phone_pos", None) or (L._phone_cached(900) if hasattr(L, "_phone_cached") else None)
                 if ph and ph.get("lat") is not None:
-                    marks.append({"name": "Your phone", "lat": ph["lat"], "lon": ph["lon"], "acc": ph.get("acc", 0), "color": "#22D3EE"})
-                    people.append(f"Your phone - updated {_ago((ph.get('at') or 0) / 1000)}")
+                    marks.append({"name": "Your phone", "lat": ph["lat"], "lon": ph["lon"], "acc": ph.get("acc", 0), "color": acc_col, "icon": "smartphone",
+                                  "row": "phone", "at": (ph.get("at") or 0) / 1000 or time.time()})
                 if code:
                     colors = ["#F59E0B", "#A78BFA", "#34D399", "#F472B6", "#60A5FA"]
                     for i, mm in enumerate(L.Group(code).members()):
                         if mm.get("me"):
                             continue
-                        marks.append({"name": mm["name"], "lat": mm["lat"], "lon": mm["lon"], "acc": mm.get("acc", 0), "color": colors[i % len(colors)]})
                         d = ""
                         if pc.get("lat") is not None:
                             from Frontend.GUI.livemap import distance_m
                             km = distance_m(pc["lat"], pc["lon"], mm["lat"], mm["lon"]) / 1000
                             d = f" · {km:.1f} km away" if km >= 1 else f" · {km * 1000:.0f} m away"
-                        people.append(f"{mm['name']}{d} · updated {_ago((mm.get('at') or 0) / 1000)}")
+                        marks.append({"name": mm["name"], "lat": mm["lat"], "lon": mm["lon"], "acc": mm.get("acc", 0), "color": colors[i % len(colors)],
+                                      "icon": "user", "row": "member", "at": (mm.get("at") or 0) / 1000, "dist": d})
             except Exception as e:
                 msg = str(e)
                 if any(k in msg for k in ("HTTPConnectionPool", "Max retries", "Connection refused", "timed out", "NewConnectionError", "ConnectTimeout")):
@@ -343,37 +383,117 @@ class PhonePage(QWidget):
                     people.append("Couldn't load the group: " + msg[:100])
             src = pc.get("src")
             if src == "ip":
-                people.append("This PC's dot is a rough guess from the internet address (it can be another city). Turn on Windows location "
-                              "(Settings > Privacy & security > Location), connect your phone on this Wi-Fi, or set Settings > General > Default weather city.")
-            elif src == "city":
-                people.append(f"This PC's dot is the city from Settings ({pc.get('city', '')}), not an exact spot.")
-            elif src == "phone-nearby":
-                people.append("This PC's dot comes from your phone's GPS (it's on the same Wi-Fi).")
+                people.append("The PC's spot is a rough guess from the internet address. Turn on Windows location for an exact one.")
             self._mapData.emit(marks, "\n".join(people))
         threading.Thread(target=work, daemon=True).start()
 
     def _on_map_data(self, marks, text):
         self._map_busy = False
         self.live_map.set_markers(marks)
-        if text:
-            self.loc_people.setText(text)
+        self.loc_people.setText(text or "")
+        self._fill_loc_rows(marks)
+
+    def _loc_row(self, icon, title, sub, action=None, action_fn=None, danger=False, tip=""):
+        row = QFrame(); row.setObjectName("LocRow"); row.setToolTip(tip)
+        row.setStyleSheet("#LocRow{background:transparent;border-top:1px solid rgba(255,255,255,18)}")
+        h = QHBoxLayout(row); h.setContentsMargins(16, 10, 12, 10); h.setSpacing(14)
+        badge = QLabel(); badge.setFixedSize(42, 42); badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet("background:white;border-radius:21px")
+        badge.setPixmap(icons.pixmap(icon, theme.C.get("accent", "#22D3EE"), 20))
+        h.addWidget(badge)
+        col = QVBoxLayout(); col.setSpacing(1)
+        t = QLabel(title); t.setFont(theme.font(11, True)); t.setStyleSheet("color:#F2F5F8")
+        d = QLabel(sub); d.setStyleSheet("color:#9AA4AF"); d.setFont(theme.font(9.5))
+        col.addWidget(t); col.addWidget(d)
+        h.addLayout(col, 1)
+        if action:
+            b = QPushButton(action); b.setCursor(Qt.PointingHandCursor); b.setFlat(True)
+            b.setStyleSheet("QPushButton{background:transparent;border:none;font-weight:600;padding:6px 8px;color:%s}QPushButton:hover{text-decoration:underline}"
+                            % ("#F05A5A" if danger else theme.C.get("accent", "#22D3EE")))
+            b.clicked.connect(action_fn); h.addWidget(b)
+        self.loc_rows.addWidget(row)
+
+    def _fill_loc_rows(self, marks):
+        while self.loc_rows.count():
+            w = self.loc_rows.takeAt(0).widget()
+            if w is not None:
+                w.hide(); w.setParent(None); w.deleteLater()
+        until = float(Config.get("LocationSharingUntil", "0") or 0)
+        sharing = until > time.time()
+
+        def upd(ts):
+            return f"Updated {_ago(ts)}" if ts else "Not seen yet"
+        pc = next((m for m in marks if m.get("row") == "pc"), None)
+        left = int((until - time.time()) // 60) + 1 if sharing else 0
+        pc_sub = (upd(pc.get("at")) if pc else "Finding this PC…") + (f" · sharing, {left} min left" if sharing else " · not shared")
+        if pc and pc.get("src") == "ip":
+            pc_sub = "Rough spot (internet address)" + (f" · sharing, {left} min left" if sharing else "")
+        self._loc_row("monitor", "PC's live location", pc_sub, "Stop sharing" if sharing else "Share", self._loc_stop if sharing else self._share_menu, danger=sharing)
+        ph = next((m for m in marks if m.get("row") == "phone"), None)
+        self._loc_row("smartphone", "Phone's live location", upd(ph.get("at")) if ph else "Press Locate to find your phone", "Locate again" if ph else "Locate", self._locate)
+        for m in (m for m in marks if m.get("row") == "member"):
+            def go(_=False, lat=m["lat"], lon=m["lon"]):
+                import webbrowser
+                webbrowser.open(f"https://www.google.com/maps/dir/?api=1&destination={lat},{lon}")
+            self._loc_row("user", f"{m['name']}'s live location", upd(m.get("at")) + m.get("dist", ""), "Directions", go)
+        code = Config.get("LocationGroup", "")
+        self._loc_row("user", "Group", code or "No group yet - Share starts one", "Code…", self._group_menu,
+                      tip="Give the group code to the people who should see you. They enter it in JARVIS (Live location).")
+
+    def _share_menu(self):
+        from PyQt5.QtWidgets import QMenu
+        from PyQt5.QtGui import QCursor
+        menu = QMenu(self)
+        for label, mins in (("Share for 15 minutes", 15), ("Share for 1 hour", 60), ("Share for 8 hours", 480)):
+            menu.addAction(label, lambda m=mins: self._loc_share(m))
+        menu.exec_(QCursor.pos())
+
+    def _group_menu(self):
+        from PyQt5.QtWidgets import QApplication, QInputDialog, QMenu
+        from PyQt5.QtGui import QCursor
+        code = Config.get("LocationGroup", "")
+        menu = QMenu(self)
+        if code:
+            menu.addAction(f"Copy code {code}", lambda: (QApplication.clipboard().setText(code), self.toast.emit("ok", "Copied", code)))
+
+        def join():
+            v, ok = QInputDialog.getText(self, "Join a group", "Group code:", text=code)
+            if ok and v.strip():
+                from Backend.link import location as L
+                Config.save({"LocationGroup": L.Group(v.strip()).pretty_code if hasattr(L, "Group") else v.strip()})
+                self.loc_code.setText(Config.get("LocationGroup", ""))
+                self._refresh_map()
+        menu.addAction("Join with a code…", join)
+        menu.exec_(QCursor.pos())
+
+    def _on_after(self, key, r):
+        ok = bool(r.get("ok"))
+        if key == "locate":
+            self._set_act("locate", 120, label="Locate again", icon="refresh-cw")
+            if ok:
+                self._refresh_map()
+        elif key == "file":
+            self._set_act("file", 60, label="Sent ✓ · Send another…" if ok else "Try again…", icon="check" if ok else "upload")
+        elif key == "contact":
+            self._set_act("contact", 60, label="Find another", icon="search")
 
     def _ear_toggle(self):
         m = self._m()
         if m is None:
             return
+        self._set_act("ear", 2, label="Stopping…" if m.ear.sink else "Starting…", icon="radio", busy=True)
         self._bg("Walls with Ear", m.ear.stop_listening if m.ear.sink else m.ear.listen)
         QTimer.singleShot(1500, self.refresh)
 
-    def _loc_share(self):
-        code = self.loc_code.text().strip()
+    def _loc_share(self, minutes=60):
+        code = self.loc_code.text().strip() or Config.get("LocationGroup", "")
 
         def work():
             from Backend.ai import Tools
-            o = Tools.execute("location", {"action": "start_sharing", "minutes": 60, "code": code}, self.engine)
+            o = Tools.execute("location", {"action": "start_sharing", "minutes": minutes, "code": code}, self.engine)
             return {"ok": o.ok, "text": o.result.text if o.result else o.text}
         self._bg("Live location", work)
-        QTimer.singleShot(4000, lambda: self.loc_code.setText(Config.get("LocationGroup", "")))
+        QTimer.singleShot(4000, lambda: (self.loc_code.setText(Config.get("LocationGroup", "")), self._refresh_map()))
 
     def _loc_stop(self):
         def work():
@@ -381,6 +501,7 @@ class PhonePage(QWidget):
             o = Tools.execute("location", {"action": "stop_sharing"}, self.engine)
             return {"ok": o.ok, "text": o.text}
         self._bg("Live location", work)
+        QTimer.singleShot(1500, self._refresh_map)
 
     def _loc_members(self):
         code = self.loc_code.text().strip() or Config.get("LocationGroup", "")
@@ -465,13 +586,15 @@ class PhonePage(QWidget):
         elif m is not None and m.send_clipboard(text):
             self.toast.emit("ok", "Sent", "It's on your phone's clipboard.")
             self._log(f"Clipboard sent: {text[:60]}")
+            self._set_act("clip", 20, label="Sent ✓ · Send again", icon="check")
 
     def _send_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Send a file to the phone")
         if path:
             m = self._m()
             self._log(f"Sending {path.split('/')[-1].split(chr(92))[-1]}…")
-            self._bg("Send file", lambda: m.send_file(path))
+            self._set_act("file", 600, label="Sending…", icon="upload", busy=True)
+            self._bg("Send file", lambda: m.send_file(path), after="file")
 
     def _find_contact(self):
         from PyQt5.QtWidgets import QInputDialog
@@ -485,7 +608,8 @@ class PhonePage(QWidget):
                     return {"ok": False, "text": f"No contact matching “{q.strip()}” on the phone."}
                 lines = [f"{c.get('name')}: {', '.join(c.get('phones') or [])}" for c in res]
                 return {"ok": True, "text": " | ".join(lines)}
-            self._bg("Contacts", work)
+            self._set_act("contact", 30, label="Searching…", icon="user", busy=True)
+            self._bg("Contacts", work, after="contact")
 
     def _run_cmd(self):
         text = self.cmd.text().strip()

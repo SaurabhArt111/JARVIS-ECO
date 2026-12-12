@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Deliberately minimal. No accessibilityEventTypes (the service receives no events), canRetrieveWindowContent is false (it cannot read any screen),
-  and no gestures or key events are requested. It exists only so Android allows performGlobalAction (Home, Back, Recents, shade, lock, screenshot, power menu).
+  Still minimal. No accessibilityEventTypes (the service receives no events) and no gestures or key events.
+  v1.4.5: canRetrieveWindowContent is true so two actions the user asks for can find a button: "clear recent apps" (the system's Clear all) and,
+  only with Settings > "Find chats in WhatsApp" on, opening a WhatsApp chat or group by name (search box + the matching row). The screen is looked
+  at only during that one action; nothing is read in the background or saved.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/access_service_description"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canRetrieveWindowContent="true"
     android:notificationTimeout="0" />
