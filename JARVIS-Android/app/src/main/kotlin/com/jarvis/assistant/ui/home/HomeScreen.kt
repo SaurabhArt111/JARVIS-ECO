@@ -79,8 +79,9 @@ class HomeScreen : Screen() {
                 addView(ui.iconBadge("radio", pal.accent, 36))
                 addView(ui.column(gap = 2) {
                     addView(ui.text(s(R.string.home_live), 15f, bold = true))
-                    addView(ui.muted(s(R.string.home_live_sub), 12.5f))
+                    if (com.jarvis.assistant.ui.kit.Ui.showDescriptions) addView(ui.muted(s(R.string.home_live_sub), 12.5f))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                tooltipText = s(R.string.home_live_sub)
                 addView(ui.icon("chevron-right", 18, pal.muted))
                 setOnClickListener { com.jarvis.assistant.live.LiveBarService.show(activity) }
             })
@@ -93,8 +94,9 @@ class HomeScreen : Screen() {
             pcCard.removeAllViews()
             val paired = app.linkStore.peers().firstOrNull()
             if (paired == null) {
-                pcCard.addView(ui.muted(s(R.string.link_pair_how), 13.5f))
-                pcCard.addView(ui.button(s(R.string.home_pair), Ui.Kind.PRIMARY, "link") { open("link") })
+                val pair = ui.button(s(R.string.home_pair), Ui.Kind.PRIMARY, "link") { open("link") }
+                ui.hint(pcCard, s(R.string.link_pair_how), pair, 13.5f)          // the Link page explains it again in full
+                pcCard.addView(pair)
                 return
             }
             val on = st.pc
@@ -121,31 +123,7 @@ class HomeScreen : Screen() {
                 if (bits.isNotEmpty()) pcCard.addView(ui.muted(bits.joinToString(" · "), 13f))
                 // v1.4.1: an even 4 x 2 grid of quick tiles (icon + short label) instead of buttons that wrapped one per line
                 val tiles = ArrayList<android.view.View>()
-                fun tile(label: String, icon: String, more: com.jarvis.assistant.link.PcMenus.Kind? = null, go: () -> Unit) {
-                    tiles += ui.column(gap = 6) {
-                        gravity = android.view.Gravity.CENTER_HORIZONTAL
-                        setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
-                        background = ui.ripple(null, 16)
-                        isClickable = true; isFocusable = true; contentDescription = label
-                        addView(android.widget.FrameLayout(activity).apply {
-                            background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(pal.accent, 30), 14)
-                            addView(ui.icon(icon, 20, pal.accent), android.widget.FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), android.view.Gravity.CENTER))
-                        }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-                        addView(ui.text(label, 11.5f, pal.text, maxLines = 2, center = true))
-                        setOnClickListener { go() }
-                        if (more != null) setOnLongClickListener { com.jarvis.assistant.link.PcMenus.open(activity, ui, app, viewScope, more); true }
-                    }
-                }
-                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>, more: com.jarvis.assistant.link.PcMenus.Kind? = null) = tile(label, icon, more) {
-                    viewScope.launch { com.jarvis.assistant.link.LinkUi.received(activity, app.link.toolOnPc(tool, args).text) }
-                }
-                act(s(R.string.home_t_play), "play", "media", mapOf("action" to "toggle"), com.jarvis.assistant.link.PcMenus.Kind.MEDIA)
-                act(s(R.string.home_t_vol), "volume-2", "system", mapOf("action" to "volume_up"), com.jarvis.assistant.link.PcMenus.Kind.VOLUME)
-                act(s(R.string.home_t_lock), "lock", "system", mapOf("action" to "lock"), com.jarvis.assistant.link.PcMenus.Kind.POWER)
-                tile(s(R.string.home_t_clip), "clipboard", com.jarvis.assistant.link.PcMenus.Kind.CLIPBOARD) {
-                    activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
-                }
-                tile(s(R.string.home_t_file), "upload") {
+                fun pickFiles() {
                     val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
                     activity.launchForResult(pick) { _, data ->
@@ -160,9 +138,35 @@ class HomeScreen : Screen() {
                         activity.startActivity(send)
                     }
                 }
-                tile(s(R.string.home_t_windows), "monitor") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
-                tile(s(R.string.home_t_barndoor), "shield") { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
-                tile(s(R.string.home_t_map), "map-pin") { open("live_map") }
+                fun tile(label: String, icon: String, more: com.jarvis.assistant.link.PcMenus.Kind? = null, go: () -> Unit) {
+                    tiles += ui.column(gap = 6) {
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(8))
+                        background = ui.ripple(null, 16)
+                        isClickable = true; isFocusable = true; contentDescription = label
+                        addView(android.widget.FrameLayout(activity).apply {
+                            background = ui.rounded(com.jarvis.assistant.ui.kit.Themes.withAlpha(pal.accent, 30), 14)
+                            addView(ui.icon(icon, 20, pal.accent), android.widget.FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), android.view.Gravity.CENTER))
+                        }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
+                        addView(ui.text(label, 11.5f, pal.text, maxLines = 2, center = true))
+                        setOnClickListener { go() }
+                        if (more != null) setOnLongClickListener { com.jarvis.assistant.link.PcMenus.open(activity, ui, app, viewScope, more, { open(it) }, { pickFiles() }); true }
+                        tooltipText = label
+                    }
+                }
+                fun act(label: String, icon: String, tool: String, args: Map<String, Any?>, more: com.jarvis.assistant.link.PcMenus.Kind? = null) = tile(label, icon, more) {
+                    viewScope.launch { com.jarvis.assistant.link.LinkUi.received(activity, app.link.toolOnPc(tool, args).text) }
+                }
+                act(s(R.string.home_t_play), "play", "media", mapOf("action" to "toggle"), com.jarvis.assistant.link.PcMenus.Kind.MEDIA)
+                act(s(R.string.home_t_vol), "volume-2", "system", mapOf("action" to "volume_up"), com.jarvis.assistant.link.PcMenus.Kind.VOLUME)
+                act(s(R.string.home_t_lock), "lock", "system", mapOf("action" to "lock"), com.jarvis.assistant.link.PcMenus.Kind.POWER)
+                tile(s(R.string.home_t_clip), "clipboard", com.jarvis.assistant.link.PcMenus.Kind.CLIPBOARD) {
+                    activity.startActivity(android.content.Intent(activity, com.jarvis.assistant.link.ShareToPcActivity::class.java).setAction(com.jarvis.assistant.link.ShareToPcActivity.ACTION_SEND_CLIPBOARD))
+                }
+                tile(s(R.string.home_t_file), "upload", com.jarvis.assistant.link.PcMenus.Kind.FILE) { pickFiles() }
+                tile(s(R.string.home_t_windows), "monitor", com.jarvis.assistant.link.PcMenus.Kind.WINDOWS) { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
+                tile(s(R.string.home_t_barndoor), "shield", com.jarvis.assistant.link.PcMenus.Kind.BARNDOOR) { com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; open("link") }
+                tile(s(R.string.home_t_map), "map-pin", com.jarvis.assistant.link.PcMenus.Kind.MAP) { open("live_map") }
                 val grid = ui.column(gap = 2)
                 tiles.chunked(4).forEach { rowTiles ->
                     grid.addView(ui.row(4) { rowTiles.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP, 1f)) } }, LinearLayout.LayoutParams(MATCH, WRAP))

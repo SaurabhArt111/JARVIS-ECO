@@ -32,14 +32,15 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
         surfaceTextureListener = this
     }
 
-    private fun bw(w: Int) = (w * 0.42f).toInt().coerceAtLeast(64)
-    private fun bh(h: Int) = (h * 0.42f).toInt().coerceAtLeast(64)
+    private fun bw(w: Int) = (w * scale).toInt().coerceAtLeast(48)
+    private fun bh(h: Int) = (h * scale).toInt().coerceAtLeast(48)
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
         st.setDefaultBufferSize(bw(w), bh(h))
         gl = GlThread(st).also { it.paused = !isShown; it.start() }
     }
 
+    @Volatile private var scale = 0.42f
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { st.setDefaultBufferSize(bw(w), bh(h)) }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
@@ -59,6 +60,8 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
         private var boost = 0f
 
         override fun run() {
+            // v1.4.4: the orb is decoration - speech recognition and the UI always get the CPU first
+            try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST) } catch (_: Exception) { }
             val dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val ver = IntArray(2)
             if (!EGL14.eglInitialize(dpy, ver, 0, ver, 1)) return
@@ -90,6 +93,11 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
             for (k in listOf("uRes", "uTime", "uBase", "uSpread", "uRadius", "uDist", "uTurb", "uGain")) uni[k] = GLES20.glGetUniformLocation(prog, k)
             val tri: FloatBuffer = ByteBuffer.allocateDirect(6 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)); position(0) }
             GLES20.glDisable(GLES20.GL_BLEND)
+            // software GL (emulators, some cheap phones) runs the shader on the CPU: draw smaller and less often there
+            val renderer = (GLES20.glGetString(GLES20.GL_RENDERER) ?: "").lowercase()
+            val software = listOf("swiftshader", "llvmpipe", "softpipe", "android emulator", "goldfish").any { it in renderer }
+            if (software) post { scale = 0.26f; surfaceTexture?.setDefaultBufferSize(bw(width), bh(height)) }
+            val frameMs = if (software) 66L else 40L
             val size = IntArray(1)
             var last = System.nanoTime()
             while (running) {
@@ -117,7 +125,7 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
                 if (!EGL14.eglSwapBuffers(dpy, surf)) break
                 val spent = (System.nanoTime() - start) / 1_000_000L
-                if (spent < 33) sleep(33 - spent)
+                if (spent < frameMs) sleep(frameMs - spent)
             }
         }
 
@@ -153,8 +161,12 @@ void main() {
         acc += (cos(s + vec3(0.0, 1.0, 2.0) * uSpread) + 1.0) / d * z;
     }
     vec3 glow = tanh3(acc * uBase * uGain);
-    float cover = max(max(glow.r, glow.g), glow.b);
-    gl_FragColor = vec4(glow, cover);
+    // v1.4.4: the faint haze everywhere made a visible box - cut the floor and fade out towards the edge, so only the ring of light remains
+    vec2 q = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * min(uRes.x, uRes.y));
+    float fade = 1.0 - smoothstep(0.80, 1.0, length(q));
+    glow = max(glow - 0.09, 0.0) * (1.0 / 0.91) * fade;
+    float cover = clamp(max(max(glow.r, glow.g), glow.b) * 1.1, 0.0, 1.0);
+    gl_FragColor = vec4(min(glow, vec3(cover)), cover);
 }
 """
     }

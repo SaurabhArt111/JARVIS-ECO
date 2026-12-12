@@ -153,9 +153,23 @@ class LinkService : Service() {
 
     private fun update(st: LinkStatus) {
         try { getSystemService(NotificationManager::class.java)?.notify(ID_LINK, notification(st)) } catch (e: Exception) { }
+        hearBeacons(!st.connected)
+    }
+
+    /** v1.4.4: while the PC isn't connected, keep receiving its Wi-Fi broadcasts (many phones drop them without a multicast lock), so the
+     *  link comes back by itself the moment the PC is on the same network. Released again once connected, to save battery. */
+    private var beaconLock: WifiManager.MulticastLock? = null
+    private fun hearBeacons(on: Boolean) {
+        try {
+            if (on && beaconLock?.isHeld != true) {
+                beaconLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.createMulticastLock("jarvis-pc-beacon")
+                    ?.apply { setReferenceCounted(false); acquire() }
+            } else if (!on) { beaconLock?.release(); beaconLock = null }
+        } catch (_: Exception) { }
     }
 
     private fun shutDown() {
+        hearBeacons(false)
         running = false
         c.link.stop()
         statusJob?.cancel()

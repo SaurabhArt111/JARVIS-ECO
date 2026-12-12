@@ -19,20 +19,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.kit.Icons
-import com.jarvis.assistant.ui.kit.WaveView
 import kotlin.math.abs
 
 /**
  * The Live bar (Gemini-Live style), drawn over any app:
  *
+ * v1.4.4 layout:
  * ```
- *        ┌──────────────────────────────────────┐
- *        │ ⚡ JARVIS · Listening…                │  ← transcript / reply card (only when there is text)
- *        │ What's the weather like tomorrow?    │
- *        └──────────────────────────────────────┘
- *        ( 💬 Open chat )                            ← chip
+ *                    ( orb )                         ← the orb, no background; big and centred while there is no text
+ *     (orb)┌───────────────────────────────────┐
+ *          │ JARVIS · Listening…               │     ← with text the orb shrinks and docks on the card's top-left corner
+ *          │ What's the weather like tomorrow? │
+ *          └───────────────────────────────────┘
+ *                 ( 💬 Full chat )                    ← chip
  *   ┌────────────────────────────────────────────────┐
- *   │  +      ▂▅▇▅▂ ▂▅▇▅▂ ▂▅▇▅▂       (🎙)     ✕      │  ← the pill
+ *   │  +     ～～～ voice line ～～～      (🎙)    ✕   │  ← the bar
  *   └────────────────────────────────────────────────┘
  * ```
  * Always dark (it floats over unknown content). The window around it is exactly as large as these views, so nothing outside them is blocked.
@@ -68,10 +69,13 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         setPadding(dp(18), dp(14), dp(18), dp(16))
         visibility = GONE
     }
-    private val wave = WaveView(ctx, 15).apply { setColors(accent, accent2, 0x40FFFFFF) }
-    /** v1.4.3: the same orb as Home (or the one picked in Settings › Appearance) sits in the bar next to the waveform. */
+    private val wave = com.jarvis.assistant.ui.kit.VoiceLineView(ctx, accent, accent2)
+    /** v1.4.4: the orb floats above the bar with no background (Settings › Appearance › Quick-assist bar orb). */
     private val orb: com.jarvis.assistant.ui.kit.Orb? = if (orbStyle == "none") null
         else com.jarvis.assistant.ui.kit.Orbs.create(ctx, orbStyle, accent, accent2, 0xFFFF5C7A.toInt(), darkPage = true)
+    private val orbBox = FrameLayout(ctx).apply { clipChildren = false; clipToPadding = false; z = 2f }
+    private val head = LinearLayout(ctx)
+    private val docked: Boolean get() = card.visibility == VISIBLE
     private val chipView = LinearLayout(ctx)
     private val chipText = text(13.5f, white)
     private val micIcon = ImageView(ctx)
@@ -84,14 +88,19 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         setPadding(dp(12), dp(8), dp(12), dp(12))
 
         // card
-        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(FrameLayout(ctx).apply {
+        head.apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (orb == null) head.addView(FrameLayout(ctx).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(accent, accent2)).apply { cornerRadius = dp(10).toFloat() }
             addView(icon("zap", 12, 0xFF03131C.toInt()), FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
         }, LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) })
         head.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         card.addView(head)
         card.addView(bodyScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        orb?.let { o ->
+            o.view.isClickable = false
+            orbBox.addView(o.view, FrameLayout.LayoutParams(dp(BIG), dp(BIG), Gravity.CENTER_HORIZONTAL))
+            addView(orbBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
         addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
         // chip
@@ -116,11 +125,7 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
             isClickable = true // receives the whole gesture, so a swipe down on the waveform closes the bar
         }
         pill.addView(roundButton("plus", R.string.live_plus, 0x1FFFFFFF) { listener?.onPlus() }, LayoutParams(dp(52), dp(52)))
-        orb?.let { o ->
-            o.view.isClickable = false
-            pill.addView(o.view, LayoutParams(dp(if (orbStyle == "phosphor") 64 else 52), dp(52)).apply { leftMargin = dp(8) })
-        }
-        pill.addView(wave, LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(if (orb != null) 8 else 14); rightMargin = dp(14) })
+        pill.addView(wave, LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(12); rightMargin = dp(12) })
         mic.apply {
             background = ripple(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(accent, accent2)).apply { cornerRadius = dp(26).toFloat() }, 26)
             isClickable = true; isFocusable = true
@@ -133,15 +138,37 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         addSwipeToClose(pill)
         addView(pill, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         setPhase(Phase.IDLE, null)
+        placeOrb(animate = false)
+    }
+
+    /** Big and centred above the bar, or small and docked on the answer card's top-left corner (overlapping it) - animated between the two. */
+    private fun placeOrb(animate: Boolean = true) {
+        val o = orb ?: return
+        val lp = o.view.layoutParams as FrameLayout.LayoutParams
+        val want = if (docked) dp(SMALL) else dp(BIG)
+        val grav = if (docked) Gravity.START else Gravity.CENTER_HORIZONTAL
+        val obLp = orbBox.layoutParams as LayoutParams
+        val overlap = if (docked) -dp(SMALL / 2 + 4) else dp(2)
+        if (lp.width == want && lp.gravity == grav && obLp.bottomMargin == overlap && animate) return
+        if (animate && isAttachedToWindow) android.transition.TransitionManager.beginDelayedTransition(this,
+            android.transition.ChangeBounds().setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)))
+        lp.width = want; lp.height = want; lp.gravity = grav; lp.leftMargin = if (docked) dp(2) else 0
+        o.view.layoutParams = lp
+        obLp.bottomMargin = overlap
+        orbBox.layoutParams = obLp
+        // the title moves right so it sits beside the docked orb instead of under it
+        head.setPadding(if (docked) dp(SMALL - 10) else 0, 0, 0, 0)
+        card.setPadding(dp(18), if (docked) dp(SMALL / 2 + 2) else dp(14), dp(18), dp(16))
     }
 
     // ------------------------------------------------------------------------------------------------ state
     fun setPhase(phase: Phase, status: String?) {
-        wave.active = phase == Phase.LISTENING || phase == Phase.SPEAKING
-        orb?.mode = when (phase) {
+        val st = when (phase) {
             Phase.LISTENING -> com.jarvis.core.engine.EngineState.LISTENING; Phase.THINKING -> com.jarvis.core.engine.EngineState.THINKING
             Phase.SPEAKING -> com.jarvis.core.engine.EngineState.SPEAKING; Phase.IDLE -> com.jarvis.core.engine.EngineState.IDLE
         }
+        wave.mode = st
+        orb?.mode = st
         val listening = phase == Phase.LISTENING
         micIcon.setImageResource(Icons.res(context, if (listening) "square" else "mic"))
         mic.contentDescription = context.getString(if (listening) R.string.live_mic_stop else R.string.live_mic)
@@ -156,17 +183,19 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
             append("  ·  "); append(s)
         }
         if (phase == Phase.IDLE && body.text.isNullOrBlank()) card.visibility = GONE
+        placeOrb()
     }
 
     fun setLevel(level: Float) { wave.level = level; orb?.level = level }
 
     /** Shows [text] in the card ([user] text is drawn dimmer, like a live transcript). Blank hides the card. */
     fun setText(text: String?, user: Boolean = false) {
-        if (text.isNullOrBlank()) { body.text = ""; card.visibility = GONE; return }
+        if (text.isNullOrBlank()) { body.text = ""; card.visibility = GONE; placeOrb(); return }
         body.text = text
         body.setTextColor(if (user) muted else white)
         body.maxLines = 8
         card.visibility = VISIBLE
+        placeOrb()
         bodyScroll.post { bodyScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -183,6 +212,7 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         body.text = sb
         body.maxLines = 10
         card.visibility = VISIBLE
+        placeOrb()
         bodyScroll.post { bodyScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -191,6 +221,8 @@ class LiveBarView(ctx: Context, private val accent: Int, private val accent2: In
         chipView.visibility = if (label == null) GONE else VISIBLE
         label?.let { chipText.text = it }
     }
+
+    private companion object { const val BIG = 104; const val SMALL = 56 }
 
     // ------------------------------------------------------------------------------------------------ helpers
     private fun addSwipeToClose(v: View) {

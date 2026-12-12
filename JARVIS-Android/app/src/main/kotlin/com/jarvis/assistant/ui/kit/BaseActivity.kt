@@ -39,6 +39,7 @@ abstract class BaseActivity : Activity() {
     /** Re-reads the palette and font size from Settings. Call after the user changes appearance, then rebuild the visible screen. */
     fun refreshUi() {
         val s = container.settings
+        Ui.showDescriptions = s.flag("ShowDescriptions", false)
         ui = Ui(this, Themes.palette(this, s), Themes.fontScale(s))
         Edge.enable(this, lightBars = !ui.pal.dark)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (seeThrough) android.graphics.Color.TRANSPARENT else ui.pal.bg))

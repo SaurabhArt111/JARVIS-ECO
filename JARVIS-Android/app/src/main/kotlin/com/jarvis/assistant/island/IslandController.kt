@@ -253,7 +253,30 @@ class IslandController(private val service: Context, private val c: AppContainer
 
     override fun onTalk() { openChat(listen = true); dispatch(IslandInput.Close) }
 
-    override fun onType() { openChat(listen = false); dispatch(IslandInput.Close) }
+    /** v1.4.4: Type opens the mini chat right under the island (or the app, if the mini chat is switched off). */
+    override fun onType() {
+        if (c.settings.flag(Keys.ISLAND_SWIPE_CHAT, true)) openMiniChat() else { openChat(listen = false); dispatch(IslandInput.Close) }
+    }
+
+    override fun onOpen() { openChat(listen = false); dispatch(IslandInput.Close) }
+
+    override fun onPullStart() {
+        if (state.expanded) return
+        shrinkJob?.cancel()
+        val compact = place(false); val big = place(true)
+        applyWindow(big)
+        view?.beginPull(compact, big, winRect ?: big.hit)
+    }
+
+    override fun onPullEnd(commit: Boolean) {
+        if (view == null) return
+        if (commit) {
+            if (!state.expanded) dispatch(IslandInput.Tap) else render(animate = true)       // the card settles from where the finger let go
+        } else {
+            lastExpanded = true                                                               // springs back, then the window shrinks again
+            render(animate = true)
+        }
+    }
 
     private fun openChat(listen: Boolean) {
         // The overlay is a visible window, which is what lets Android 10+ start an activity from here.

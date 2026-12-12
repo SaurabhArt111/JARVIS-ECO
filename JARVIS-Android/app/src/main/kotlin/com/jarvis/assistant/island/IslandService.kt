@@ -40,6 +40,7 @@ class IslandService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.jarvis.assistant.link.LinkService.startIfPaired(this)   // v1.4.4: keep the PC link alive whenever JARVIS runs in the background
         c = JarvisApp.container
     }
 

@@ -175,6 +175,12 @@ class MainWindow(QMainWindow):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self._fit_to_screen()
         central = Backdrop(); self.setCentralWidget(central)
+        try:
+            from PyQt5.QtWidgets import QApplication
+            from Frontend.GUI.widgets import install_auto_tips
+            self._autotips = install_auto_tips(QApplication.instance())
+        except Exception:
+            pass
         outer = QVBoxLayout(central); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
         self.title = TitleBar(self); outer.addWidget(self.title)
         body = QHBoxLayout(); body.setContentsMargins(14, 0, 0, 14); body.setSpacing(10); outer.addLayout(body, 1)

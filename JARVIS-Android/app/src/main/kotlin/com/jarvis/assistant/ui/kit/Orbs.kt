@@ -89,7 +89,7 @@ abstract class CanvasOrb(ctx: Context, protected val accent: Int, protected val 
         energy += (want.coerceAtMost(1f) - energy) * (dt * 7f).coerceAtMost(1f)
         clock += dt * (if (mode == EngineState.THINKING) 2.2f else 1f)
         paint(canvas, width / 2f, height / 2f, r)
-        if (running && animationsOn) postInvalidateOnAnimation()
+        if (running && animationsOn) postInvalidateDelayed(33)          // ~30 fps is plenty and leaves the CPU to speech recognition
     }
 
     protected abstract fun paint(c: Canvas, cx: Float, cy: Float, r: Float)

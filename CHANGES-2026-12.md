@@ -1,5 +1,35 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.5 / 1.4.4
+
+**Fixes**
+* Android crashed when opening PC Link (pairing): the tab order was read before the page was attached. Fixed.
+* Phosphor no longer shows a faint box: the glow's haze floor is cut and it fades out at the edges (phone and PC).
+* Print Screen on the PC opens Windows' crop overlay again while Jarvis runs (Jarvis' keyboard hook made it take a full screenshot).
+  Settings key `PrintScreenSnip` turns this off.
+* Speech: the orbs now draw at the lowest thread priority, at most ~25-30 fps, and smaller on software graphics (emulators), so
+  offline speech recognition gets the CPU first.
+
+**Phone ↔ PC**
+* Auto-connect: the phone listens for the paired PC's Wi-Fi beacon (every 3 s) and connects as soon as it hears it. No more opening
+  the app or pressing Retry. Retries are at most 20 s apart, and the link service also starts with the wake-word and island services.
+* Long-press Send file, Windows, Barndoor and Live map on Home for their options (all windows, show desktop, side by side, lock /
+  unlock / status, open map, where is my PC…).
+
+**Quick-assist bar**
+* New layout: the orb floats above the bar with no background. When an answer appears, it shrinks and docks on the card's corner
+  (animated). The dotted waveform is now a flowing voice line.
+
+**Dynamic Island**
+* Redesigned card: title with move and close in the corner, bigger text, and Talk / Type / Open buttons with labels.
+  Type opens the mini chat under the island.
+* Pull the island down and it stretches with your finger into the card. Let go past a third of the way and it settles open;
+  otherwise it springs back.
+
+**Less text**
+* Setting explanations and helper lines are tips now: hover (PC) or long-press / tap the ⓘ (phone). "Show descriptions" in
+  Appearance brings the old text back. On the PC, icon-only buttons show what they do on hover.
+
 ## Update 5.9.4 / 1.4.3
 
 **Fixes**

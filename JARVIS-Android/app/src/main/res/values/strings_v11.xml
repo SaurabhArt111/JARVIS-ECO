@@ -193,6 +193,7 @@
     <string name="pcm_open_downloads">Open Downloads on the PC</string>
     <string name="pcm_hint">Tip: long-press a button for more options.</string>
     <string name="win_more">More options</string>
+    <!-- <string name="win_focus">Bring to front</string> -->
     <string name="win_restore">Restore</string>
     <string name="win_snap_to">Snap to</string>
     <string name="win_p_left">Left half</string>
@@ -215,4 +216,21 @@
     <string name="orb_pill_sub">The orb in the bar that opens when you hold the home button or start JARVIS Live.</string>
     <string name="orb_same">Same as Home</string>
     <string name="orb_none">None (waveform only)</string>
+    <string name="island_chip_talk">Talk</string>
+    <string name="island_chip_type">Type</string>
+    <string name="island_chip_open">Open</string>
+    <string name="island_btn_open">Open JARVIS</string>
+    <string name="pcm_get_latest">Get the newest download on this phone</string>
+    <string name="pcm_win_all">All windows</string>
+    <string name="pcm_win_desktop">Show the desktop</string>
+    <string name="pcm_win_restore">Restore all windows</string>
+    <string name="pcm_win_side">Last two windows side by side</string>
+    <string name="pcm_win_switch">Switch to the previous window</string>
+    <string name="pcm_band_status">Is it on?</string>
+    <string name="pcm_band_more">Barndoor settings</string>
+    <string name="pcm_map_open">Open the live map</string>
+    <string name="pcm_map_pc">Where is my PC?</string>
+    <string name="pcm_map_ring">Share my location</string>
+    <string name="show_desc">Show descriptions</string>
+    <string name="show_desc_sub">Off: the explanation of each setting and button is a tip instead. Long-press it, hover it with a mouse, or tap the small i.</string>
 </resources>

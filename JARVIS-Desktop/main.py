@@ -137,6 +137,14 @@ def theme_settings():
     return Config.get("ThemeMode", "System"), Config.get("Accent", "Blue"), Config.get("FontSize", "Medium")
 
 
+
+def _open_snip():
+    """Windows' own "drag to crop" screenshot overlay (what Print Screen opens when Jarvis isn't running)."""
+    try:
+        os.startfile("ms-screenclip:")
+    except Exception:
+        log.exception("could not open the screen snip overlay")
+
 class Runtime(QObject):
     """Owns hotkeys, the tray icon and signal wiring."""
 
@@ -362,6 +370,13 @@ class Runtime(QObject):
             except Exception as ex:
                 log.info("could not register hotkey %s: %s", key, ex)
                 self.engine.notify.emit("warn", "Hotkey unavailable", f"“{key}” couldn't be registered. Pick another in Settings > General.")
+        # v5.9.5: with Jarvis' keyboard hook running, Print Screen could fall back to the old "whole screen to the clipboard" instead of
+        # Windows' crop-a-region overlay. Jarvis now answers the key itself and opens that same overlay (Settings key PrintScreenSnip).
+        if sys.platform == "win32" and Config.flag("PrintScreenSnip", True):
+            try:
+                self._hk.append(keyboard.add_hotkey("print screen", _open_snip, suppress=True, trigger_on_release=False))
+            except Exception as ex:
+                log.info("could not take over Print Screen: %s", ex)
 
     def _greet(self):
         """Hello by the clock. Silent (but still shown) when Jarvis starts hidden in the tray, so it never talks at you at login."""

@@ -57,6 +57,12 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         fun onMoveStart()
         fun onDrag(dx: Int, dy: Int)
         fun onDragEnd()
+        /** v1.4.4: a pull down on the compact island began: make the window big enough for the card, keep drawing the pill. */
+        fun onPullStart() {}
+        /** The pull ended: [commit] = open the card (it settles from where the finger left it), else spring back. */
+        fun onPullEnd(commit: Boolean) {}
+        /** Open the full JARVIS app. */
+        fun onOpen() {}
     }
 
     var listener: Listener? = null
@@ -96,13 +102,19 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
 
     // ---- expanded card (ordinary views)
     private val cardTitleIcon = ImageView(ctx)
-    private val cardTitle = TextView(ctx).apply { setTextColor(accent); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val cardBody = TextView(ctx).apply { setTextColor(Color.WHITE); textSize = 15f; maxLines = 6; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }
+    private val cardTitle = TextView(ctx).apply { setTextColor(accent); textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; letterSpacing = 0.06f }
+    private val cardBody = TextView(ctx).apply { setTextColor(Color.WHITE); textSize = 16f; maxLines = 4; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.12f) }
     private val card = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = INVISIBLE; alpha = 0f }
-    private val talkBtn: ImageView
-    private val typeBtn: ImageView
+    private val talkBtn: View
+    private val typeBtn: View
+    private val openBtn: View
     private val moveBtn: ImageView
     private val closeBtn: ImageView
+    // v1.4.4 pull-down: the pill stretches with the finger from [pullFrom] towards the card at [pullTo]
+    private var pulling = false
+    private var pullFrom: RectF? = null
+    private var pullTo: RectF? = null
+    private var pullF = 0f
 
     private var swipeDone = false
 
@@ -112,7 +124,6 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (expandedNow) return false
             if (vy < -dp(600f) && abs(vy) > abs(vx)) { listener?.onClose(); return true }
-            if (!swipeDone && vy > dp(500f) && abs(vy) > abs(vx)) { swipeDone = true; listener?.onSwipeDown(); return true }
             return false
         }
         override fun onDown(e: MotionEvent) = true
@@ -122,34 +133,85 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
         setWillNotDraw(false)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        // v1.4.4 card:  [● icon  TITLE ············ ✥  ✕]   /   the text   /   [🎙 Talk] [✎ Type] [↗ Open]
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(cardTitleIcon, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()).apply { rightMargin = dp(8f).toInt() })
+        head.addView(cardTitleIcon, LinearLayout.LayoutParams(dp(16f).toInt(), dp(16f).toInt()).apply { rightMargin = dp(8f).toInt() })
         head.addView(cardTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        moveBtn = button("move", R.string.island_btn_move, 34f, 9f) { listener?.onMoveStart(); armedMove = true; invalidate() }
+        closeBtn = button("x", R.string.island_btn_close, 34f, 9f) { listener?.onClose() }
+        head.addView(moveBtn, LinearLayout.LayoutParams(dp(34f).toInt(), dp(34f).toInt()))
+        head.addView(closeBtn, LinearLayout.LayoutParams(dp(34f).toInt(), dp(34f).toInt()).apply { leftMargin = dp(2f).toInt() })
         card.addView(head)
-        card.addView(cardBody, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(6f).toInt() })
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        talkBtn = button("mic", R.string.island_btn_talk) { listener?.onTalk() }
-        typeBtn = button("edit-3", R.string.island_btn_type) { listener?.onType() }
-        moveBtn = button("move", R.string.island_btn_move) { listener?.onMoveStart(); armedMove = true; invalidate() }
-        closeBtn = button("x", R.string.island_btn_close) { listener?.onClose() }
-        listOf(talkBtn, typeBtn, moveBtn, closeBtn).forEach { row.addView(it, LinearLayout.LayoutParams(dp(48f).toInt(), dp(48f).toInt())) }
-        card.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        card.setPadding(dp(16f).toInt(), dp(10f).toInt(), dp(12f).toInt(), dp(6f).toInt())
+        card.addView(cardBody, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(4f).toInt() })
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        talkBtn = chip("mic", R.string.island_chip_talk, R.string.island_btn_talk, filled = true) { listener?.onTalk() }
+        typeBtn = chip("edit-3", R.string.island_chip_type, R.string.island_btn_type) { listener?.onType() }
+        openBtn = chip("arrow-up-right", R.string.island_chip_open, R.string.island_btn_open) { listener?.onOpen() }
+        listOf(talkBtn, typeBtn, openBtn).forEachIndexed { i, b -> row.addView(b, LinearLayout.LayoutParams(0, dp(38f).toInt(), if (i == 0) 1.2f else 1f).apply { if (i > 0) leftMargin = dp(8f).toInt() }) }
+        card.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f).toInt() })
+        card.setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(12f).toInt())
         card.setOnClickListener { listener?.onTap() } // tapping the text collapses the card
         addView(card, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
-    private fun button(icon: String, label: Int, onClick: () -> Unit): ImageView = ImageView(context).apply {
+    private fun button(icon: String, label: Int, size: Float = 48f, pad: Float = 14f, onClick: () -> Unit): ImageView = ImageView(context).apply {
         setImageResource(Icons.res(context, icon))
-        setColorFilter(Color.WHITE)
-        val pad = dp(14f).toInt()
-        setPadding(pad, pad, pad, pad)
-        val bg = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x26FFFFFF) }
-        background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), InsetDrawable(bg, dp(6f).toInt()), null)
+        setColorFilter(0xCCFFFFFF.toInt())
+        val p = dp(pad).toInt()
+        setPadding(p, p, p, p)
+        val bg = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x1AFFFFFF) }
+        background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), InsetDrawable(bg, dp(size / 12f).toInt()), null)
         contentDescription = context.getString(label)
+        tooltipText = contentDescription
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
+    }
+
+    /** A pill-shaped action: icon + short label. [filled] = the main action (accent gradient). */
+    private fun chip(icon: String, label: Int, description: Int, filled: Boolean = false, onClick: () -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        val ink = if (filled) 0xFF03131C.toInt() else Color.WHITE
+        val bg = if (filled) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(accent, lighten(accent))).apply { cornerRadius = dp(19f) }
+            else GradientDrawable().apply { setColor(0x1FFFFFFF); cornerRadius = dp(19f); setStroke(dp(1f).toInt(), 0x1AFFFFFF) }
+        background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), bg, null)
+        addView(ImageView(context).apply { setImageResource(Icons.res(context, icon)); setColorFilter(ink) }, LinearLayout.LayoutParams(dp(16f).toInt(), dp(16f).toInt()).apply { rightMargin = dp(6f).toInt() })
+        addView(TextView(context).apply { text = context.getString(label); setTextColor(ink); textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1 })
+        contentDescription = context.getString(description)
+        tooltipText = contentDescription
+        isClickable = true; isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun lighten(c: Int): Int = Color.rgb(minOf(255, Color.red(c) + 50), minOf(255, Color.green(c) + 50), minOf(255, Color.blue(c) + 50))
+
+    // ------------------------------------------------------------------------------------------------ pull down → card
+    /** Called by the controller once the window has grown to the card's size ([win]): from now on the pill follows the finger. */
+    fun beginPull(compact: IslandPlacement, expanded: IslandPlacement, win: com.jarvis.core.island.RectPx) {
+        animator?.cancel()
+        lastWin?.let { old -> if (!current.isEmpty) current.offset((old.left - win.left).toFloat(), (old.top - win.top).toFloat()) }
+        lastWin = win
+        fun rel(p: IslandPlacement) = RectF((p.x - win.left).toFloat(), (p.y - win.top).toFloat(), (p.x - win.left + p.width).toFloat(), (p.y - win.top + p.height).toFloat())
+        pullFrom = if (current.isEmpty) rel(compact) else RectF(current)
+        val to = rel(expanded)
+        pullTo = to
+        target.set(to)
+        keepOut = expanded.keepOut.map { RectF((it.left - win.left).toFloat(), (it.top - win.top).toFloat(), (it.right - win.left).toFloat(), (it.bottom - win.top).toFloat()) }
+        shape = com.jarvis.core.island.IslandShape.PILL
+        requestLayout()
+        setPull(pullF)
+    }
+
+    private fun setPull(f: Float) {
+        pullF = f
+        val a = pullFrom ?: return; val b = pullTo ?: return
+        val k = f.coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }        // eases out: quick at first, settles near the card's size
+        val over = ((f - 1f).coerceAtLeast(0f) * 0.12f).coerceAtMost(0.08f)   // past the end: a little rubber-band stretch downwards
+        current.set(a.left + (b.left - a.left) * k, a.top + (b.top - a.top) * k, a.right + (b.right - a.right) * k,
+            a.bottom + (b.bottom - a.bottom) * k + b.height() * over)
+        cardAlpha = ((f - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.9f
+        applyCard()
+        invalidate()
     }
 
     // ------------------------------------------------------------------------------------------------ binding
@@ -423,10 +485,23 @@ class IslandView(ctx: Context, private val accent: Int) : FrameLayout(ctx) {
                 if (armedMove) { moving = true; originX = ev.rawX; originY = ev.rawY; invalidate() }
             }
             MotionEvent.ACTION_MOVE -> if (moving) listener?.onDrag((ev.rawX - originX).toInt(), (ev.rawY - originY).toInt())
-            // a slow, deliberate pull down (no fling velocity) counts too: 40 dp, mostly vertical
-            MotionEvent.ACTION_UP -> if (!moving && !swipeDone && !expandedNow) {
-                val dy = ev.rawY - downY; val dx = ev.rawX - downX
-                if (dy > dp(40f) && dy > abs(dx) * 1.5f) { swipeDone = true; listener?.onSwipeDown() }
+                else if (!armedMove && !expandedNow) {
+                    // v1.4.4: pull the pill down and it stretches into the card with the finger
+                    val dy = ev.rawY - downY; val dx = ev.rawX - downX
+                    if (!pulling && dy > dp(10f) && dy > abs(dx) * 1.3f) {
+                        pulling = true; pullF = 0f
+                        detector.onTouchEvent(MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL })   // no long press / tap now
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        listener?.onPullStart()
+                    }
+                    if (pulling) { setPull(dy / dp(150f)); return true }
+                }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
+                pulling = false
+                val commit = ev.actionMasked == MotionEvent.ACTION_UP && pullF > 0.35f
+                pullFrom = null; pullTo = null
+                listener?.onPullEnd(commit)
+                return true
             }
         }
         when (ev.actionMasked) {

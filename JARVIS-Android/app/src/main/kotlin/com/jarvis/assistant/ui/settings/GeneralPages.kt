@@ -45,6 +45,7 @@ class AppearancePage : SettingsPage() {
                 "glass" to s(R.string.orb_glass), "aura" to s(R.string.orb_aura))
             choice(s(R.string.orb_style), "OrbStyle", orbs, "classic", s(R.string.orb_style_sub)) { apply() }
             choice(s(R.string.orb_pill), "PillOrb", listOf("same" to s(R.string.orb_same), "none" to s(R.string.orb_none)) + orbs, "same", s(R.string.orb_pill_sub))
+            flag(s(R.string.show_desc), s(R.string.show_desc_sub), "ShowDescriptions", false) { host.activity.recreate() }
         }
         // accent swatches
         c.addView(ui.sectionHeader(s(R.string.ui_app_accent)))
@@ -62,7 +63,7 @@ class AppearancePage : SettingsPage() {
             flow.addView(sw, android.view.ViewGroup.LayoutParams(ui.dp(56), ui.dp(56)))
         }
         c.addView(flow)
-        c.paragraph(s(R.string.ui_app_note))
+        if (com.jarvis.assistant.ui.kit.Ui.showDescriptions) c.paragraph(s(R.string.ui_app_note))
     }
 }
 

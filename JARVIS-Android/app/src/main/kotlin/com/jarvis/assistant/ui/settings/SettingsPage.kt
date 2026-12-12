@@ -115,7 +115,7 @@ abstract class SettingsPage : Screen() {
         top.addView(ui.text(title, 15f, ui.pal.text), LinearLayout.LayoutParams(0, WRAP, 1f))
         top.addView(value)
         box.addView(top)
-        if (!subtitle.isNullOrBlank()) box.addView(ui.muted(subtitle, 12.5f))
+        if (!subtitle.isNullOrBlank()) ui.hint(box, subtitle, box)
         val bar = android.widget.SeekBar(activity).apply {
             max = (options.size - 1).coerceAtLeast(1); progress = cur0; contentDescription = title
             progressTintList = ColorStateList.valueOf(ui.pal.accent); thumbTintList = ColorStateList.valueOf(ui.pal.accent)
@@ -137,7 +137,7 @@ abstract class SettingsPage : Screen() {
     protected fun LinearLayout.segmented(title: String, key: String, options: List<Pair<String, String>>, default: String, subtitle: String? = null, onChange: ((String) -> Unit)? = null) {
         val box = ui.column(gap = 6).apply { setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10)) }
         box.addView(ui.text(title, 15f, ui.pal.text))
-        if (!subtitle.isNullOrBlank()) box.addView(ui.muted(subtitle, 12.5f))
+        if (!subtitle.isNullOrBlank()) ui.hint(box, subtitle, box)
         val strip = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.dp(12).toFloat(); setColor(Themes.withAlpha(ui.pal.muted, 40)) }

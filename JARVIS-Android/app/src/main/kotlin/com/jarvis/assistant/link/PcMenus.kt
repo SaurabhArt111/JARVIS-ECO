@@ -17,9 +17,10 @@ import kotlinx.coroutines.launch
  * The options go to the PC as plain requests ("put the PC to sleep"), so the PC's own checks and confirmations apply.
  */
 object PcMenus {
-    enum class Kind { MEDIA, VOLUME, POWER, SCREENSHOT, CLIPBOARD, FILE }
+    enum class Kind { MEDIA, VOLUME, POWER, SCREENSHOT, CLIPBOARD, FILE, WINDOWS, BARNDOOR, MAP }
 
-    fun open(a: Activity, ui: Ui, c: AppContainer, scope: CoroutineScope, kind: Kind, onPickFile: (() -> Unit)? = null) {
+    /** [nav] opens an app page ("link", "live_map") for the "show all" entries. */
+    fun open(a: Activity, ui: Ui, c: AppContainer, scope: CoroutineScope, kind: Kind, nav: ((String) -> Unit)? = null, onPickFile: (() -> Unit)? = null) {
         Dialogs.sheet(a, ui) { box, dismiss ->
             val status = ui.muted("", 13f, maxLines = 3)
             fun say(text: String) { status.text = "…"; scope.launch { status.text = c.link.runOnPc(text, "text", 30_000).text } }
@@ -36,6 +37,7 @@ object PcMenus {
             val title = when (kind) {
                 Kind.MEDIA -> R.string.pcm_media; Kind.VOLUME -> R.string.pcm_volume; Kind.POWER -> R.string.pcm_power
                 Kind.SCREENSHOT -> R.string.pcm_shot; Kind.CLIPBOARD -> R.string.pcm_clip; Kind.FILE -> R.string.pcm_file
+                Kind.WINDOWS -> R.string.home_t_windows; Kind.BARNDOOR -> R.string.home_t_barndoor; Kind.MAP -> R.string.home_t_map
             }
             box.addView(ui.text(a.getString(title), 18f, bold = true))
             box.addView(status)
@@ -91,6 +93,29 @@ object PcMenus {
                 Kind.FILE -> {
                     item("upload", a.getString(R.string.home_t_file)) { dismiss(); onPickFile?.invoke() }
                     item("folder", a.getString(R.string.pcm_open_downloads)) { say("open my downloads folder") }
+                    item("download", a.getString(R.string.pcm_get_latest)) { say("send the newest file in my downloads to my phone") }
+                }
+                Kind.WINDOWS -> {
+                    item("monitor", a.getString(R.string.pcm_win_all)) { dismiss(); com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; nav?.invoke("link") }
+                    item("minus", a.getString(R.string.pcm_win_desktop)) { say("show the desktop") }
+                    item("maximize_2", a.getString(R.string.pcm_win_restore)) { say("restore all windows") }
+                    item("columns", a.getString(R.string.pcm_win_side)) { say("put the two most recent windows side by side") }
+                    item("layers", a.getString(R.string.pcm_win_switch)) { say("switch to the previous window") }
+                }
+                Kind.BARNDOOR -> {
+                    item("lock", a.getString(R.string.band_lock)) {
+                        Dialogs.confirm(a, ui, a.getString(R.string.band_lock), a.getString(R.string.band_lock_confirm, c.link.pcName()), a.getString(R.string.band_lock), danger = true) {
+                            status.text = "…"; scope.launch { status.text = c.link.bandoor("lock").text }
+                        }
+                    }
+                    item("unlock", a.getString(R.string.band_unlock)) { status.text = "…"; scope.launch { status.text = c.link.bandoor("unlock").text } }
+                    item("info", a.getString(R.string.pcm_band_status)) { status.text = "…"; scope.launch { status.text = c.link.bandoor("status").text } }
+                    item("settings", a.getString(R.string.pcm_band_more)) { dismiss(); com.jarvis.assistant.ui.link.LinkScreen.startTab = "control"; nav?.invoke("link") }
+                }
+                Kind.MAP -> {
+                    item("map-pin", a.getString(R.string.pcm_map_open)) { dismiss(); nav?.invoke("live_map") }
+                    item("monitor", a.getString(R.string.pcm_map_pc)) { say("where is my PC") }
+                    item("smartphone", a.getString(R.string.pcm_map_ring)) { dismiss(); nav?.invoke("live_map") }
                 }
             }
         }

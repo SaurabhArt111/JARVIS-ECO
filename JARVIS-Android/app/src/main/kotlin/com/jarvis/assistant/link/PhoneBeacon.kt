@@ -55,6 +55,7 @@ object PhoneBeacon {
         sock = s
         val buf = ByteArray(1500)
         val lastInvite = HashMap<String, Long>()
+        var lastKick = 0L
         while (!s.isClosed) {
             val pkt = DatagramPacket(buf, buf.size)
             try { s.receive(pkt) } catch (e: Exception) { if (s.isClosed) break else continue }
@@ -65,6 +66,14 @@ object PhoneBeacon {
             val pcName = Json.str(m["name"]).orEmpty().take(60).ifBlank { "PC" }
             val c = try { JarvisApp.container } catch (_: Exception) { continue }
             when (Json.str(m["t"])) {
+                // v1.4.4: the paired PC announces itself every 3 s. Not connected? Connect now - no waiting for the next retry, no opening the app.
+                "beacon" -> {
+                    if (Json.str(m["kind"]) != "desktop" || c.linkStore.peers().none { it.id.equals(pcId, true) }) continue
+                    if (c.link.status.value.connected || System.currentTimeMillis() - lastKick < 5_000) continue
+                    lastKick = System.currentTimeMillis()
+                    c.appLog.i("Link", "the paired PC is on this Wi-Fi: connecting")
+                    c.link.kickNow()
+                }
                 "find_phone" -> {
                     val me = c.linkStore.identity
                     val reply = Json.stringify(mapOf("jl" to 1, "t" to "phone_here", "id" to me.id, "name" to me.name, "model" to android.os.Build.MODEL,

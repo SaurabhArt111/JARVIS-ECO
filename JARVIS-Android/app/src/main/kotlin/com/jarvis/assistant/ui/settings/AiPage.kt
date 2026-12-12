@@ -108,7 +108,7 @@ class AiPage : SettingsPage() {
                     }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 })
             }
-            card.addView(ui.muted(s(R.string.ui_ai_test_note), 12.5f))
+            ui.hint(card, s(R.string.ui_ai_test_note), card)
             card.addView(ui.button(s(R.string.ui_close), Ui.Kind.PRIMARY) { close?.invoke() })
         }
     }

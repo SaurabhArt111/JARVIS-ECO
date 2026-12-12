@@ -127,9 +127,20 @@ class Row(QWidget):
             lay.addWidget(IconTile(tile[0], tile[1], 30), 0, Qt.AlignVCenter)
         col = QVBoxLayout(); col.setSpacing(2)
         t = QLabel(title); t.setFont(theme.font(10.5, True))
-        col.addWidget(t)
-        if desc:
-            d = QLabel(desc); d.setWordWrap(True); d.setProperty("role", "muted"); d.setFont(theme.font(9.5)); col.addWidget(d)
+        if desc and not Config.flag("ShowDescriptions", False):
+            # v5.9.5: the explanation is a tooltip (hover the row, its control or the ⓘ) instead of a paragraph under every setting
+            head = QHBoxLayout(); head.setSpacing(6)
+            head.addWidget(t)
+            info = QLabel("ⓘ"); info.setProperty("role", "muted"); info.setFont(theme.font(10)); info.setToolTip(desc); info.setCursor(Qt.WhatsThisCursor)
+            head.addWidget(info); head.addStretch(1)
+            col.addLayout(head)
+            for w in (self, t, control):
+                if not w.toolTip():
+                    w.setToolTip(desc)
+        else:
+            col.addWidget(t)
+            if desc:
+                d = QLabel(desc); d.setWordWrap(True); d.setProperty("role", "muted"); d.setFont(theme.font(9.5)); col.addWidget(d)
         lay.addLayout(col, 1)
         lay.addWidget(control, 0, Qt.AlignVCenter | Qt.AlignRight)
 
@@ -513,6 +524,7 @@ class SettingsPage(QWidget):
         # ---------------- Appearance
         c = self._card("look", "Appearance", "sun")
         self._add(c, self._seg("ThemeMode", "Theme", "System follows Windows. Changes preview instantly.", theme.MODES, live=True))
+        self._add(c, self._switch("ShowDescriptions", "Show descriptions", "Off: each setting's explanation is a tip - hover it (or the ⓘ) to read it. Takes effect the next time Settings opens.", False))
         sw = Swatches(Config.get("Accent", "Blue")); sw.changed.connect(self._touch); sw.changed.connect(lambda _: self._preview())
         self.f["Accent"] = (sw, "swatch")
         self._add(c, Row("Accent colour", "Buttons, highlights and the orb.", sw, "accent colour color"))

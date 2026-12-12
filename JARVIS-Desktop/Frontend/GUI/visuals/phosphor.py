@@ -65,7 +65,13 @@ void main() {
     }
     vec3 glow = tanh3(acc * uBase * uGain);
     float cover = max(max(glow.r, glow.g), glow.b);
-    gl_FragColor = uOpaque > 0.5 ? vec4(uBg * (1.0 - cover) + glow, 1.0) : vec4(glow, cover);
+    if (uOpaque > 0.5) { gl_FragColor = vec4(uBg * (1.0 - cover) + glow, 1.0); return; }
+    // v5.9.5: no background - cut the faint haze (it made a visible box) and fade out towards the edge, so only the ring of light remains
+    vec2 q = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * min(uRes.x, uRes.y));
+    float fade = 1.0 - smoothstep(0.80, 1.0, length(q));
+    vec3 g2 = max(glow - 0.09, 0.0) * (1.0 / 0.91) * fade;
+    float c2 = clamp(max(max(g2.r, g2.g), g2.b) * 1.1, 0.0, 1.0);
+    gl_FragColor = vec4(min(g2, vec3(c2)), c2);
 }
 """
 

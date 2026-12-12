@@ -100,7 +100,7 @@ class LiveMapScreen : SettingsPage() {
                 })
             } else {
                 shareCard.addView(ui.text(s(R.string.map_share_title), 16f, bold = true))
-                shareCard.addView(ui.muted(s(R.string.loc_section_sub), 12.5f))
+                ui.hint(shareCard, s(R.string.loc_section_sub), shareCard)
                 val chips = ui.row(8)
                 fun chip(label: String, minutes: Int) = chips.addView(ui.chip(label, pickedMinutes == minutes) { pickedMinutes = minutes; fillShare() })
                 chip(s(R.string.map_15m), 15); chip(s(R.string.map_1h), 60); chip(s(R.string.map_8h), 480)

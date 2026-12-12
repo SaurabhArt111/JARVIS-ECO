@@ -32,7 +32,37 @@ const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
  * every icon-only control has a content description.
  */
 class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
+    companion object {
+        /** v1.4.4: Settings › Appearance › "Show descriptions". Off (default): the explanation under a setting is a tooltip instead -
+         *  long-press the row, hover it with a mouse, or tap the small ⓘ. */
+        @Volatile var showDescriptions = false
+    }
+
     val density: Float = ctx.resources.displayMetrics.density
+
+    /** The small ⓘ next to a title: tap (or long-press / hover) it to read [text]. */
+    fun infoDot(text: String): View = ImageView(ctx).apply {
+        setImageResource(Icons.res(ctx, "info")); imageTintList = ColorStateList.valueOf(Themes.withAlpha(pal.muted, 200))
+        val p = dp(3); setPadding(p, p, p, p)
+        tooltipText = text; contentDescription = text
+        isClickable = true; isFocusable = true
+        background = ripple(null, 12)
+        setOnClickListener { it.performLongClick() }          // a view with a tooltip shows it on a long click
+        layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { leftMargin = dp(4) }
+    }
+
+    /** A title line with its explanation: either the text below it (descriptions on) or an ⓘ beside it + a tooltip on [owner]. */
+    fun describedTitle(title: TextView, subtitle: String?, owner: View): View {
+        if (subtitle.isNullOrBlank()) return title
+        if (showDescriptions) return column(gap = 2) { addView(title); addView(muted(subtitle, 12.5f)) }
+        owner.tooltipText = subtitle
+        return row(0) { addView(title, LinearLayout.LayoutParams(0, WRAP, 1f).also { title.maxLines = 2 }); addView(infoDot(subtitle)) }
+    }
+
+    /** Helper text that only shows when descriptions are on; otherwise it becomes [owner]'s tooltip (and nothing is added). */
+    fun hint(parent: LinearLayout, text: String, owner: View? = null, size: Float = 12.5f) {
+        if (showDescriptions) parent.addView(muted(text, size)) else owner?.let { it.tooltipText = text }
+    }
     fun dp(v: Int): Int = (v * density).roundToInt()
     fun dpf(v: Float): Float = v * density
 
@@ -173,10 +203,7 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
             minimumHeight = dp(56)
             setPadding(dp(16), dp(10), dp(12), dp(10))
             if (icon != null) addView(iconBadge(icon))
-            addView(column(gap = 2) {
-                addView(text(title, 15f))
-                if (!subtitle.isNullOrBlank()) addView(muted(subtitle, 12.5f))
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(describedTitle(text(title, 15f), subtitle, this), LinearLayout.LayoutParams(0, WRAP, 1f))
             if (!value.isNullOrBlank()) addView(muted(value, 13f, 1))
             if (onClick != null && chevron) addView(icon("chevron-right", 18, pal.muted))
             if (onClick != null) { background = ripple(null, 14); isClickable = true; isFocusable = true; setOnClickListener { onClick() } }
@@ -195,10 +222,7 @@ class Ui(val ctx: Context, val pal: Palette, val fontScale: Float = 1f) {
             tint(checked)
             setOnCheckedChangeListener { _, v -> tint(v); onChange(v) }
         }
-        addView(column(gap = 2) {
-            addView(text(title, 15f, if (enabled) pal.text else pal.muted))
-            if (!subtitle.isNullOrBlank()) addView(muted(subtitle, 12.5f))
-        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(describedTitle(text(title, 15f, if (enabled) pal.text else pal.muted), subtitle, this), LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(sw)
         isClickable = enabled; isFocusable = enabled
         if (enabled) { background = ripple(null, 14); setOnClickListener { sw.toggle() } }

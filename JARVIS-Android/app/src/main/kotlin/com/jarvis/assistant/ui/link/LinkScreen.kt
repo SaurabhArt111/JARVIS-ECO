@@ -35,7 +35,11 @@ class LinkScreen : SettingsPage() {
     /** The page is split into tabs (v1.1): one long scroll of every link tool was hard to use. */
     // v1.4.3: once the PC is connected, Status is the least needed tab - it moves to the end and Control opens first
     private val tabs: List<String> get() = tabsFor(app.link.status.value.connected)
-    private var tab = startTab?.also { startTab = null } ?: tabs.first()
+    // resolved on first use: the screen has no host (so no app / link state) while it is being constructed
+    private var pickedTab: String? = startTab?.also { startTab = null }
+    private var tab: String
+        get() = pickedTab ?: tabs.first().also { pickedTab = it }
+        set(v) { pickedTab = v }
 
     /** v1.4.1: swipe left / right moves between the tabs. */
     override fun onSwipe(next: Boolean): Boolean {
@@ -135,7 +139,7 @@ class LinkScreen : SettingsPage() {
                     }
                 })
                 addView(diag)
-                addView(ui.muted(s(R.string.link_background_hint), 12.5f))
+                ui.hint(this, s(R.string.link_background_hint), diag)
                 addView(ui.button(s(R.string.perm_restricted_open), Ui.Kind.TEXT) { try { activity.startActivity(app.permissions.appDetailsIntent()) } catch (e: Exception) { } })
             })
         }
@@ -342,7 +346,7 @@ class LinkScreen : SettingsPage() {
                 addView(badge)
                 addView(ui.column(gap = 2) { addView(stateText); addView(sub) }, LinearLayout.LayoutParams(0, WRAP, 1f))
             })
-            addView(ui.muted(s(R.string.band_about), 12.5f))
+            ui.hint(this, s(R.string.band_about), badge)
             addView(ui.row(10) { addView(lockBtn, LinearLayout.LayoutParams(0, WRAP, 1f)); addView(openBtn, LinearLayout.LayoutParams(0, WRAP, 1f)) })
         }
         fun act(action: String) {
@@ -453,7 +457,7 @@ class LinkScreen : SettingsPage() {
                 withContext(Dispatchers.IO) { try { sync.hello(activity, app) } catch (_: Exception) { false } }
                 live.text = liveText()
             }
-            addView(ui.muted(s(R.string.server_about), 12.5f))
+            ui.hint(this, s(R.string.server_about), this)
             addView(ui.row(10) {
                 addView(ui.button(s(R.string.server_test), Ui.Kind.GHOST, "activity") {
                     result.text = "…"
@@ -577,7 +581,7 @@ class LinkScreen : SettingsPage() {
             chip(s(R.string.link_act_vol_up), "volume-2", com.jarvis.assistant.link.PcMenus.Kind.VOLUME) { tool("system", mapOf("action" to "volume_up")) }
             chip(s(R.string.link_act_shot), "camera", com.jarvis.assistant.link.PcMenus.Kind.SCREENSHOT) { tool("system", mapOf("action" to "screenshot")) }
             chip(s(R.string.link_act_lock), "lock", com.jarvis.assistant.link.PcMenus.Kind.POWER) { tool("system", mapOf("action" to "lock")) }
-            grid.addView(ui.muted(s(R.string.pcm_hint), 12f))
+            if (com.jarvis.assistant.ui.kit.Ui.showDescriptions) grid.addView(ui.muted(s(R.string.pcm_hint), 12f)) else grid.tooltipText = s(R.string.pcm_hint)
             addView(grid, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(result)
         })

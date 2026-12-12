@@ -64,6 +64,7 @@ class AssistantForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.jarvis.assistant.link.LinkService.startIfPaired(this)   // v1.4.4: keep the PC link alive whenever JARVIS runs in the background
         c = JarvisApp.container
         scope = CoroutineScope(SupervisorJob() + MainThread + c.appLog.coroutineHandler)
         // v1.4.2: "Listen for Hey Jarvis: while the screen is on" - the microphone is released when the screen goes off

@@ -510,3 +510,27 @@ class Pill(QFrame):
         c = col(self._key)
         p.setBrush(QColor(c.red(), c.green(), c.blue(), 28)); p.setPen(QPen(QColor(c.red(), c.green(), c.blue(), 90), 1))
         p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), self.height() / 2, self.height() / 2)
+
+
+def install_auto_tips(app):
+    """v5.9.5: hover any icon-only button and see what it does (its accessible name, when it has no tooltip of its own)."""
+    from PyQt5.QtCore import QEvent, QObject
+    from PyQt5.QtWidgets import QAbstractButton, QToolTip
+
+    class _F(QObject):
+        def eventFilter(self, obj, ev):
+            try:
+                if ev.type() == QEvent.ToolTip and isinstance(obj, QAbstractButton) and not obj.toolTip():
+                    tip = obj.accessibleName() or obj.accessibleDescription()
+                    if not tip and not obj.text().strip():
+                        tip = obj.objectName().replace("_", " ").strip() if obj.objectName() and not obj.objectName().startswith("qt_") else ""
+                    if tip:
+                        QToolTip.showText(ev.globalPos(), tip, obj)
+                        return True
+            except Exception:
+                pass
+            return False
+
+    f = _F(app)
+    app.installEventFilter(f)
+    return f

@@ -232,7 +232,7 @@ class LinkClient(
             if (conn == null) {
                 setState("idle")
                 waitKick(backoff)
-                backoff = (backoff * 2).coerceAtMost(60_000)
+                backoff = (backoff * 2).coerceAtMost(20_000)       // v1.4.4: at most 20 s between tries (the PC's beacon also triggers one at once)
             } else backoff = 2_000
         }
     }
