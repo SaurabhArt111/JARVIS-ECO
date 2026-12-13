@@ -21,7 +21,7 @@ def _ago(ts):
     if not ts:
         return ""
     s = int(time.time() - ts)
-    return "just now" if s < 60 else f"{s // 60} min" if s < 3600 else f"{s // 3600} h"
+    return "just now" if s < 60 else f"{s // 60} min ago" if s < 3600 else f"{s // 3600} h ago"
 
 
 class PhonePage(QWidget):
@@ -241,7 +241,13 @@ class PhonePage(QWidget):
         if pr.get("locked"):
             bits.append("locked")
         if p["online"] and p.get("since"):
-            bits.append(f"connected {_ago(p['since'])}")
+            bits.append(f"connected {_ago(p['since']).replace(' ago', '')}")
+        if Config.flag("BleNearby", False):
+            try:
+                from Backend.link import nearby
+                bits.append("Bluetooth: " + nearby.status())
+            except Exception:
+                pass
         info = QLabel("  ·  ".join(bits) or ("Open JARVIS on the phone to connect." if not p["online"] else ""))
         info.setProperty("role", "muted"); info.setWordWrap(True)
         top.addWidget(info, 1)
@@ -366,7 +372,7 @@ class PhonePage(QWidget):
                 if code:
                     colors = ["#F59E0B", "#A78BFA", "#34D399", "#F472B6", "#60A5FA"]
                     for i, mm in enumerate(L.Group(code).members()):
-                        if mm.get("me"):
+                        if mm.get("me") or mm.get("mine"):        # this PC, or its own paired phone (it has a row already)
                             continue
                         d = ""
                         if pc.get("lat") is not None:

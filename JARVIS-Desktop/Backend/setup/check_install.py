@@ -12,6 +12,7 @@ CHECKS = [
     ("Offline voice engine (onnxruntime)", "import onnxruntime", False, "pip install --force-reinstall onnxruntime  (needs the Microsoft Visual C++ 2015-2022 Redistributable)"),
     ("Wake word / offline speech (sherpa-onnx)", "import sherpa_onnx", False, "pip install --force-reinstall sherpa-onnx"),
     ("Microphone (PyAudio)", "import pyaudio", False, "pip install PyAudio"),
+    ("Phone nearby over Bluetooth (bleak)", "import bleak", False, "pip install bleak"),
     ("Windows location", "from winrt.windows.devices.geolocation import Geolocator", False, "pip install winrt-Windows.Devices.Geolocation"),
 ]
 

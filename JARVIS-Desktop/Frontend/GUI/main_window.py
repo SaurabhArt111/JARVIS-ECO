@@ -260,6 +260,8 @@ class MainWindow(QMainWindow):
 
         e = engine
         e.stateChanged.connect(self._state)
+        from Backend.core import Power as _Power                   # v5.9.7: Efficiency mode while idle and out of sight
+        e.stateChanged.connect(_Power.set_busy)
         e.micStateChanged.connect(self._mic)
         e.levelChanged.connect(lambda v: (self.home.orb.set_level(v), self.chat.on_level(v)))
         e.userSaid.connect(self._user)
@@ -298,6 +300,7 @@ class MainWindow(QMainWindow):
         self.customize.islandLookChanged.connect(self.settingsApplied.emit)
         self.customize.iconChanged.connect(self._icon_changed)
         self.customize.goSettings.connect(lambda key: (self.go(SETTINGS_I), self.settings._goto(key)))
+        self.customize.themeChanged.connect(self._theme_from_customize)
         self.home.micClicked.connect(self.micRequested.emit)
         self.chat.micClicked.connect(self.micRequested.emit)
         self.home.commandRequested.connect(self.quietCommand.emit)
@@ -478,6 +481,15 @@ class MainWindow(QMainWindow):
         self.refresh_status()
         self.settingsApplied.emit()
 
+    def _theme_from_customize(self, mode, accent, size):
+        """Customize › Theme saved it already; keep Settings' own controls in step so a later Save there doesn't undo it."""
+        for k, v in (("ThemeMode", mode), ("Accent", accent), ("FontSize", size)):
+            try:
+                self.settings.f[k][0].set(v)
+            except Exception:
+                pass
+        self._theme_preview(mode, accent, size)
+
     def _theme_preview(self, mode, accent, size):
         theme.apply(mode, accent, size)
         self.apply_theme()
@@ -493,6 +505,26 @@ class MainWindow(QMainWindow):
         self.talk.update(); self.rail.update(); self.update()
         for w in self.findChildren(QWidget):
             w.update()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        try:
+            from PyQt5.QtCore import QEvent
+            if e.type() == QEvent.WindowStateChange:
+                from Backend.core import Power
+                Power.set_window_visible(self.isVisible() and not self.isMinimized())
+        except Exception:
+            pass
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        from Backend.core import Power
+        Power.set_window_visible(False)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        from Backend.core import Power
+        Power.set_window_visible(not self.isMinimized())
 
     def closeEvent(self, e):
         e.ignore(); self.hide()    # close hides to the tray; Quit lives in the tray menu

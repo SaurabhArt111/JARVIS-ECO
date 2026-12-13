@@ -74,6 +74,14 @@ abstract class CanvasOrb(ctx: Context, protected val accent: Int, protected val 
     override fun onDetachedFromWindow() { running = false; super.onDetachedFromWindow() }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); running = isVisible && isAttachedToWindow; if (running) invalidate() }
 
+    private var saverCheckedAt = 0L
+    private var saver = false
+    protected fun powerSave(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - saverCheckedAt > 5_000) { saverCheckedAt = now; saver = try { context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true } catch (_: Exception) { false } }
+        return saver
+    }
+
     final override fun onDraw(canvas: Canvas) {
         val r = min(width, height) / 2f
         if (r <= 0f) return
@@ -89,7 +97,8 @@ abstract class CanvasOrb(ctx: Context, protected val accent: Int, protected val 
         energy += (want.coerceAtMost(1f) - energy) * (dt * 7f).coerceAtMost(1f)
         clock += dt * (if (mode == EngineState.THINKING) 2.2f else 1f)
         paint(canvas, width / 2f, height / 2f, r)
-        if (running && animationsOn) postInvalidateDelayed(33)          // ~30 fps is plenty and leaves the CPU to speech recognition
+        // ~30 fps is plenty and leaves the CPU to speech recognition; 15 fps in Battery Saver (v1.4.6)
+        if (running && animationsOn) postInvalidateDelayed(if (powerSave()) 66 else 33)
     }
 
     protected abstract fun paint(c: Canvas, cx: Float, cy: Float, r: Float)

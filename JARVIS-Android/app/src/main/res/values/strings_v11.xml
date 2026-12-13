@@ -193,7 +193,7 @@
     <string name="pcm_open_downloads">Open Downloads on the PC</string>
     <string name="pcm_hint">Tip: long-press a button for more options.</string>
     <string name="win_more">More options</string>
-    <!-- <string name="win_focus">Bring to front</string> -->
+    <string name="win_focus">Bring to front</string>
     <string name="win_restore">Restore</string>
     <string name="win_snap_to">Snap to</string>
     <string name="win_p_left">Left half</string>
@@ -249,4 +249,13 @@
     <string name="map_directions_short">Directions</string>
     <string name="map_group_row">Group</string>
     <string name="map_group_manage">Code</string>
+    <string name="map_left_hours">%1$d h left</string>
+    <string name="map_row_you">Your other device</string>
+    <string name="map_pc_in_group">shared with the group</string>
+    <string name="link_continuity_section">Nearby and anywhere</string>
+    <string name="link_nearby">Nearby (Bluetooth)</string>
+    <string name="link_nearby_sub">Lets your PC notice this phone is close, even without Wi-Fi - for its walk-away lock. A tiny low-power signal only your PC can recognise. Now: %1$s.</string>
+    <string name="link_anywhere">Anywhere (Tailscale)</string>
+    <string name="link_anywhere_none">With Tailscale (free) on this phone and the PC, JARVIS reaches the PC away from home - directly and end-to-end encrypted, no server needed. The PC sends its address by itself once connected.</string>
+    <string name="link_anywhere_sub">Away from home JARVIS tries your PC at %1$s (Tailscale), end-to-end encrypted.</string>
 </resources>

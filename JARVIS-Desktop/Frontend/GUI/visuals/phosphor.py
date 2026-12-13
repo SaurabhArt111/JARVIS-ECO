@@ -99,6 +99,10 @@ class _PhosphorMixin:
 
     def set_state(self, s):
         self.state = s
+        # v5.9.7: half the frames while idle (the swirl is slow then anyway) - less GPU and battery
+        t = getattr(self, "_timer", None)
+        if t is not None:
+            t.setInterval(int(1000 / (self._fps if s in ("listening", "thinking", "speaking") else max(12, self._fps // 2))))
 
     def set_level(self, v):
         self.level = max(self.level * 0.6, v) if v > self.level else self.level * 0.85 + v * 0.15
@@ -170,7 +174,8 @@ if _HAVE_GL:
             self._prog, self._gl, self.failed = None, None, False
             self._timer = QTimer(self)
             self._timer.timeout.connect(self._frame)
-            self._timer.setInterval(int(1000 / fps))
+            self._fps = fps
+            self._timer.setInterval(int(1000 / max(12, fps // 2)))
 
         def showEvent(self, e):
             self._last = time.perf_counter(); self._timer.start(); super().showEvent(e)
@@ -236,7 +241,8 @@ class PhosphorPainted(QWidget, _PhosphorMixin):
     def __init__(self, parent=None, transparent=False, interactive=True, pal=None, fps=30):
         super().__init__(parent)
         self._init_common(transparent, interactive, pal)
-        self._timer = QTimer(self); self._timer.timeout.connect(lambda: (self._advance(), self.update())); self._timer.setInterval(int(1000 / fps))
+        self._fps = fps
+        self._timer = QTimer(self); self._timer.timeout.connect(lambda: (self._advance(), self.update())); self._timer.setInterval(int(1000 / max(12, fps // 2)))
 
     def showEvent(self, e):
         self._last = time.perf_counter(); self._timer.start(); super().showEvent(e)

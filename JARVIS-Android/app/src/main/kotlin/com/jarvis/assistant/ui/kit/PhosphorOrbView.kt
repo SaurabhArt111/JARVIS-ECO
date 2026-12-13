@@ -97,7 +97,8 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
             val renderer = (GLES20.glGetString(GLES20.GL_RENDERER) ?: "").lowercase()
             val software = listOf("swiftshader", "llvmpipe", "softpipe", "android emulator", "goldfish").any { it in renderer }
             if (software) post { scale = 0.26f; surfaceTexture?.setDefaultBufferSize(bw(width), bh(height)) }
-            val frameMs = if (software) 66L else 40L
+            val pm = context.getSystemService(android.os.PowerManager::class.java)
+            val baseMs = if (software) 66L else 40L
             val size = IntArray(1)
             var last = System.nanoTime()
             while (running) {
@@ -125,6 +126,8 @@ class PhosphorOrbView(context: Context, private val tint: Int = Color.WHITE) : T
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
                 if (!EGL14.eglSwapBuffers(dpy, surf)) break
                 val spent = (System.nanoTime() - start) / 1_000_000L
+                // v1.4.6: idle or Battery Saver → fewer frames (the idle swirl is slow anyway)
+                val frameMs = baseMs * (if (pm?.isPowerSaveMode == true) 2 else 1) * (if (m == EngineState.IDLE) 2 else 1) / 1
                 if (spent < frameMs) sleep(frameMs - spent)
             }
         }

@@ -37,6 +37,11 @@ def start(engine):
         _host.manager = _manager
         _manager.start()
         try:
+            from Backend.link import nearby                      # v5.9.7: the phone nearby over Bluetooth (opt-in)
+            nearby.start(store, engine)
+        except Exception:
+            log.debug("nearby start failed", exc_info=True)
+        try:
             from Backend import brain
             if brain.enabled():
                 brain.get().vault.listeners.append(lambda ev, nid: _manager.brain_changed())

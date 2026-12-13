@@ -164,6 +164,7 @@ class AppContainer(val app: Application) {
         com.jarvis.core.link.LinkClient(
             linkStore, com.jarvis.assistant.link.AndroidLinkHost(app, this), { linkConfig() }, scope, appLog,
             com.jarvis.assistant.link.AndroidLanDiscovery(app) { linkStore.identity },
+            onPcAddresses = { settings.set("LinkPcAnywhere", it.joinToString(",")) },      // v1.4.6: reach the PC away from home (Tailscale)
         )
     }
 
@@ -188,6 +189,7 @@ class AppContainer(val app: Application) {
         relayToken = settings.get(com.jarvis.core.settings.Keys.LINK_RELAY_TOKEN).trim(),
         manualAddress = settings.get(com.jarvis.core.settings.Keys.LINK_MANUAL_ADDRESS).trim(),
         autoAcceptFiles = settings.flag(com.jarvis.core.settings.Keys.LINK_ACCEPT_FILES, true),
+        anywhere = if (settings.flag("LinkAnywhere", true)) settings.get("LinkPcAnywhere").split(',').map { it.trim() }.filter { it.isNotEmpty() } else emptyList(),
     )
 
     val engine: DefaultAssistantEngine by lazy {

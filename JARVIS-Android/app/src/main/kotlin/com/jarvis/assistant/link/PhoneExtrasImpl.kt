@@ -221,12 +221,13 @@ class PhoneExtrasImpl(private val ctx: Context, private val c: AppContainer) : P
         if (base.isEmpty()) return emptyList<Map<String, Any?>>() to "Set your JARVIS Server address first (Settings › PC link)."
         val (gid, key) = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LocationGroups.derive(group) } } catch (e: Exception) { return emptyList<Map<String, Any?>>() to "That group code isn't valid." }
         val me = LocationGroups.memberId(c.linkStore.identity.id, gid)
+        val myPcs = c.linkStore.peers().map { LocationGroups.memberId(it.id, gid) }.toSet()     // v1.4.5: the paired PC already has its own row
         return try {
             val r = c.http.execute(HttpRequest("$base/api/loc/$gid", headers = headers(), timeoutMs = 15_000))
             val list = Json.list(Json.parseObjectOrNull(r.text)?.get("members")).orEmpty().mapNotNull { o ->
                 val m = Json.obj(o) ?: return@mapNotNull null
                 val p = try { Json.parseObjectOrNull(LocationGroups.open(key, gid, Json.str(m["blob"]).orEmpty())) } catch (e: Exception) { null } ?: return@mapNotNull null
-                mapOf("name" to (Json.str(p["n"]) ?: "?"), "lat" to Json.num(p["lat"]), "lon" to Json.num(p["lon"]), "at" to Json.num(p["at"])?.toLong(), "me" to (Json.str(m["member"]) == me))
+                mapOf("name" to (Json.str(p["n"]) ?: "?"), "lat" to Json.num(p["lat"]), "lon" to Json.num(p["lon"]), "at" to Json.num(p["at"])?.toLong(), "me" to (Json.str(m["member"]) == me), "pc" to (Json.str(m["member"]) in myPcs))
             }.filter { it["lat"] != null && it["lon"] != null }
             list to (if (list.isEmpty()) "Nobody in the group is sharing right now." else "")
         } catch (e: Exception) { emptyList<Map<String, Any?>>() to "The server couldn't be reached." }

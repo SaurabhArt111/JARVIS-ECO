@@ -74,7 +74,9 @@ class VoiceLineView(ctx: Context, private val accent: Int, private val accent2: 
             paints[k].alpha = intArrayOf(255, 150, 95)[k]
             c.drawPath(path, paints[k])
         }
-        if (shown) postInvalidateDelayed(33)
+        // idle: a calm line needs few frames; Battery Saver halves them again (v1.4.6)
+        val saver = try { context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true } catch (_: Exception) { false }
+        if (shown) postInvalidateDelayed((if (mode == EngineState.IDLE) 80L else 33L) * (if (saver) 2 else 1))
     }
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }

@@ -97,7 +97,7 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         val spanX = max(1e-9, xs.max() - xs.min()); val spanY = max(1e-9, ys.max() - ys.min())
         val zx = ln((width * 0.6) / (spanX * TILE * density)) / ln(2.0)
         val zy = ln((height * 0.55) / (spanY * TILE * density)) / ln(2.0)
-        zoom = min(16.0, min(zx, zy)).coerceIn(3.0, 17.0)
+        zoom = min(15.5, min(zx, zy)).coerceIn(3.0, 17.0)    // not closer than a few streets when everyone is in one place
         if (markers.any { it.icon.isNotEmpty() }) cy -= 24 * density / worldPx()     // pins stand above their spot
         fitted = true
         invalidate()
@@ -174,16 +174,18 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
         if (dark && style == "map") c.drawColor(Color.argb(70, 4, 10, 22))   // calmer street map in the dark theme
         // markers: accuracy circles first, then dots
         for (m in markers) {
+            if (m.icon.isNotEmpty() && !m.me) continue                   // v1.4.5: only your own spot shows how exact it is
             val (x, y) = screenOf(m.lat, m.lon)
             val rPx = (m.accM / (40_075_016.0 * cos(Math.toRadians(m.lat))) * worldPx()).toFloat()
-            if (rPx > 10 * density && rPx < width * 2) {
+            if (rPx > 18 * density && rPx < width * 2) {
                 paint.style = Paint.Style.FILL; paint.color = (m.color and 0x00FFFFFF) or 0x22000000; c.drawCircle(x, y, rPx, paint)
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f * density; paint.color = (m.color and 0x00FFFFFF) or 0x66000000; c.drawCircle(x, y, rPx, paint)
             }
         }
+        val spread = spreadBadges()
         for (m in markers.sortedBy { it.me }) {
             val (x, y) = screenOf(m.lat, m.lon)
-            if (m.icon.isNotEmpty()) { drawBadge(c, m, x, y); continue }
+            if (m.icon.isNotEmpty()) { drawBadge(c, m, x, y, spread[m.id] ?: 0f); continue }
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(60, 0, 0, 0); c.drawCircle(x, y + 2 * density, 15 * density, paint)
             paint.color = Color.WHITE; c.drawCircle(x, y, 15 * density, paint)
@@ -212,17 +214,34 @@ class MapView(ctx: Context, private val dark: Boolean, private val accent: Int) 
     }
 
     /** The mockup's pin: a white disc with a dark ring and the device icon in the accent colour, and a small dot on the exact spot below it. */
-    private fun drawBadge(c: Canvas, m: Marker, x: Float, y: Float) {
+    /** Pins closer than a pin's width are fanned out side by side (each still points at its own spot). id → x offset. */
+    private fun spreadBadges(): Map<String, Float> {
+        val pins = markers.filter { it.icon.isNotEmpty() }.map { it.id to screenOf(it.lat, it.lon) }
+        val out = HashMap<String, Float>()
+        val gap = 50f * density
+        val done = HashSet<String>()
+        for ((id, p) in pins) {
+            if (id in done) continue
+            val group = pins.filter { (oid, q) -> oid !in done && kotlin.math.hypot(q.first - p.first, q.second - p.second) < gap }
+            if (group.size < 2) continue
+            group.forEachIndexed { i, (gid, _) -> out[gid] = (i - (group.size - 1) / 2f) * gap; done += gid }
+        }
+        return out
+    }
+
+    private fun drawBadge(c: Canvas, m: Marker, sx: Float, y: Float, dx: Float = 0f) {
         val r = 21f * density
-        val cy = y - r - 7f * density                                      // the badge stands above the spot it marks
+        val x = sx + dx
+        val cy = y - r - 7f * density - (if (dx != 0f) 6f * density else 0f)   // the badge stands above the spot it marks
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(90, 0, 0, 0); c.drawCircle(x, cy + 2.5f * density, r + 3f * density, paint)
         paint.color = Color.rgb(16, 52, 48); c.drawCircle(x, cy, r + 3f * density, paint)             // the dark ring
         paint.color = Color.WHITE; c.drawCircle(x, cy, r, paint)
         paint.color = Color.rgb(16, 52, 48)
-        val tip = android.graphics.Path().apply { moveTo(x - 6f * density, cy + r); lineTo(x + 6f * density, cy + r); lineTo(x, y - 1.5f * density); close() }
+        val tip = android.graphics.Path().apply { moveTo(x - 6f * density, cy + r); lineTo(x + 6f * density, cy + r); lineTo(sx, y - 1.5f * density); close() }
         c.drawPath(tip, paint)
-        paint.color = Color.argb(200, 0, 0, 0); c.drawCircle(x, y, 2.6f * density, paint)
+        paint.color = Color.WHITE; c.drawCircle(sx, y, 3.6f * density, paint)
+        paint.color = Color.rgb(16, 52, 48); c.drawCircle(sx, y, 2.4f * density, paint)
         val d = icons.getOrPut(m.icon) { try { context.getDrawable(com.jarvis.assistant.ui.kit.Icons.res(context, m.icon))?.mutate() } catch (_: Exception) { null } }
         if (d != null) {
             d.setTint(m.color)

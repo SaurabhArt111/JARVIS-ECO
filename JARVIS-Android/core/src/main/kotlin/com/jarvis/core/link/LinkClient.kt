@@ -30,6 +30,8 @@ data class LinkConfig(
     /** "192.168.1.20" or "192.168.1.20:47800", used when discovery is blocked (guest networks, some routers). */
     val manualAddress: String = "",
     val autoAcceptFiles: Boolean = true,
+    /** v1.4.6 "Anywhere": the PC's addresses on a private mesh network (Tailscale), as the PC reported them - tried when it isn't on this Wi-Fi. */
+    val anywhere: List<String> = emptyList(),
 )
 
 data class CmdResult(val ok: Boolean, val text: String, val kind: String = "action", val offline: Boolean = false,
@@ -98,6 +100,8 @@ class LinkClient(
     private val pcPort: Int = 47800,
     private val dial: (String, Int) -> WebSocketClient = { url, timeout -> WebSocketClient.connect(url, connectTimeoutMs = timeout) },
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** Called when the PC reports its "Anywhere" addresses, so the app can keep them for next time. */
+    private val onPcAddresses: (List<String>) -> Unit = {},
 ) : PcLink {
     companion object {
         const val CHUNK = 192 * 1024
@@ -260,6 +264,7 @@ class LinkClient(
         if (probe) discover(1200).filter { it.id == pc.id }.forEach { cands += it.address to it.port }
         parseAddress(pc.lastAddress)?.let { cands += it }
         parseAddress(cfg.manualAddress)?.let { cands += it }
+        cfg.anywhere.mapNotNull { parseAddress(it) }.forEach { cands += it }       // away from home: the PC over Tailscale, still end-to-end encrypted
         for ((addr, port) in cands) {
             setState("connecting")
             val c = openDirect(addr, port, LinkSession("I", store, expectPeer = pc.id)) ?: continue
@@ -347,6 +352,7 @@ class LinkClient(
         hit?.let { addrs += it.address to it.port }
         parseAddress(pc.lastAddress)?.let { addrs += it }
         parseAddress(cfg.manualAddress)?.let { addrs += it }
+        cfg.anywhere.mapNotNull { parseAddress(it) }.forEach { addrs += it }
         if (addrs.isEmpty()) out += false to "No address for ${pc.name} is known. Enter it under “PC address” (on the PC: Jarvis › Phone shows it)."
         for ((a, port) in addrs) {
             out += try {
@@ -470,7 +476,10 @@ class LinkClient(
         when (t) {
             "ping" -> c.send(mapOf("t" to "pong", "ts" to m["ts"]))
             "pong" -> {}
-            "presence" -> { c.presence = m - "t"; publish() }
+            "presence" -> {
+                c.presence = m - "t"; publish()
+                Json.list(m["addrs"])?.mapNotNull { Json.str(it) }?.filter { it.length in 7..60 }?.take(4)?.let { if (it != config().anywhere) onPcAddresses(it) }
+            }
             in RESULT_KEYS -> pending.remove("${RESULT_KEYS[t]}:${Json.str(m["id"]) ?: Json.str(m["fid"])}")?.complete(m)
             "cmd" -> {
                 val text = Json.str(m["text"])?.trim().orEmpty().take(2000)

@@ -549,6 +549,13 @@ class SettingsPage(QWidget):
         self._add(c, self._switch("LinkClipboardSync", "Send what I copy to the phone", "Text you copy on the PC appears on the phone's clipboard.", True))
         self._add(c, self._switch("LinkMirrorNotifications", "Show phone notifications", "When the phone allows it, its notifications appear on the island.", True))
         self._add(c, self._switch("LinkAutoAcceptFiles", "Accept files from the phone", "Files shared from the phone are saved in Downloads\\JARVIS.", True))
+        self._add(c, self._switch("BleNearby", "Notice my phone nearby (Bluetooth)", "The phone sends a tiny Bluetooth signal that only this PC can recognise "
+                                  "(it changes every 10 minutes). Works without Wi-Fi. Turn it on in the phone's PC link settings too. Needs: pip install bleak. Restart Jarvis after switching.", False))
+        self._add(c, self._switch("WalkAwayLock", "Walk-away lock", "Lock Windows when the phone has been out of Bluetooth range for the time below. It only locks - "
+                                  "nothing is ever unlocked by being near.", False))
+        self._add(c, self._combo("WalkAwayMinutes", "Walk-away lock after (minutes)", "How long the phone must be gone first.", ["1", "2", "5", "10"]))
+        self._add(c, self._text("LinkExtraAddresses", "Anywhere: extra addresses for the phone", "Tailscale addresses (100.x.y.z) are found by themselves and sent "
+                                "to the phone, so it reaches this PC away from home. Add others here (comma-separated), e.g. a ZeroTier address.", ph="e.g. 10.147.17.5"))
         self._build_server_card()
         c = self._card("link_ear", "Walls with Ear", "headphones")
         self._add(c, divider=False, row=self._seg("EarAllow", "Walls with Ear: let the phone listen to this PC", "Ask = a prompt here must be accepted (nobody can listen to an empty "

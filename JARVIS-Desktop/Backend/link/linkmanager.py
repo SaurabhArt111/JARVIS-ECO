@@ -44,6 +44,37 @@ class Conn:
         self.send_lock = asyncio.Lock()
 
 
+def anywhere_addresses() -> list:
+    """v5.9.7 "Anywhere": this PC's addresses on a private mesh network that also works away from home - Tailscale (100.64.0.0/10) - plus
+    any the user listed in Settings key LinkExtraAddresses. Sent to the paired phone inside the end-to-end encrypted link only."""
+    import ipaddress
+    import socket
+    out = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10") and ip not in out:
+                out.append(ip)
+    except Exception:
+        pass
+    try:
+        import psutil                                       # finds addresses getaddrinfo can miss (VPN adapters)
+        for addrs in psutil.net_if_addrs().values():
+            for a in addrs:
+                if a.family == socket.AF_INET and ipaddress.ip_address(a.address) in ipaddress.ip_network("100.64.0.0/10") and a.address not in out:
+                    out.append(a.address)
+    except Exception:
+        pass
+    try:
+        from Backend.core import Config
+        for x in (Config.get("LinkExtraAddresses", "") or "").replace(";", ",").split(","):
+            if x.strip() and x.strip() not in out:
+                out.append(x.strip().split(":")[0])
+    except Exception:
+        pass
+    return out[:4]
+
+
 class LinkManager:
     def __init__(self, store, host, settings=None, log=None, port: int = PORT):
         self.store, self.host = store, host
@@ -487,9 +518,11 @@ class LinkManager:
     # ================================================================== presence
     def _presence(self) -> dict:
         try:
-            return self.host.presence()
+            out = dict(self.host.presence())
         except Exception:
-            return {}
+            out = {}
+        out["addrs"] = [f"{a}:{self.port}" for a in anywhere_addresses()]      # v5.9.7: how to reach this PC away from home
+        return out
 
     def push_presence(self):
         for c in list(self.conns.values()):

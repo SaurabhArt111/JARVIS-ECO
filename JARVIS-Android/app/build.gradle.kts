@@ -34,8 +34,8 @@ android {
         minSdk = 29
         // Android 16 (API 36): current Google Play target requirement. Edge-to-edge and predictive back are handled in BaseActivity.
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.4.5"
+        versionCode = 15
+        versionName = "1.4.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "JARVIS_SERVER_URL", "\"" + devValue("JARVIS_SERVER_URL").replace("\"", "") + "\"")
         buildConfigField("String", "JARVIS_REPORT_TOKEN", "\"" + devValue("JARVIS_REPORT_TOKEN").replace("\"", "") + "\"")

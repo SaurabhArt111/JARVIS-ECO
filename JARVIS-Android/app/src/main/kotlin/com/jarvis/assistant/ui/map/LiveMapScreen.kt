@@ -139,7 +139,7 @@ class LiveMapScreen : SettingsPage() {
                 }, LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)))
                 addView(ui.column(gap = 2) {
                     addView(ui.text(title, 16f, if (dark) Color.WHITE else ui.pal.text, maxLines = 1))
-                    addView(ui.muted(sub, 13f, maxLines = 1))
+                    addView(ui.muted(sub, 13f, maxLines = 2))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 if (action != null) addView(ui.text(action, 14.5f, actionColor, bold = true).apply {
                     setPadding(ui.dp(10), ui.dp(10), ui.dp(4), ui.dp(10)); isClickable = true; background = ui.ripple(null, 12)
@@ -151,7 +151,7 @@ class LiveMapScreen : SettingsPage() {
         fun render() {
             val list = ArrayList<MapView.Marker>()
             me?.let { list += MapView.Marker("me", s(R.string.map_you), it.lat, it.lon, it.accM, ui.pal.accent, me = true, icon = "smartphone") }
-            members.filter { it["me"] != true }.forEachIndexed { i, m ->
+            members.filter { it["me"] != true && it["pc"] != true }.forEachIndexed { i, m ->
                 list += MapView.Marker("m$i", m["name"].toString(), m["lat"] as Double, m["lon"] as Double, 30.0, palette[(i + 1) % palette.size], sub = ago(m["at"] as? Long), icon = "user")
             }
             pc?.let { list += MapView.Marker("pc", app.link.pcName().ifBlank { "PC" }, it.lat, it.lon, it.accM, ui.pal.accent, sub = it.src, icon = "monitor") }
@@ -169,7 +169,7 @@ class LiveMapScreen : SettingsPage() {
                     val left = until() - System.currentTimeMillis()
                     val mins = (left / 60_000).toInt() + 1
                     val sub = when {
-                        sharing -> agoCap(meAt) + " · " + (if (mins >= 60) s(R.string.map_left_h, mins / 60, mins % 60) else s(R.string.map_left_m, mins))
+                        sharing -> agoCap(meAt) + " · " + (if (mins >= 60 && mins % 60 == 0) s(R.string.map_left_hours, mins / 60) else if (mins >= 60) s(R.string.map_left_h, mins / 60, mins % 60) else s(R.string.map_left_m, mins))
                         me != null -> s(R.string.map_not_shared_seen, ago(meAt).ifBlank { s(R.string.map_now) }.removePrefix("updated ").removePrefix("Updated "))
                         else -> s(R.string.map_finding)
                     }
@@ -183,13 +183,14 @@ class LiveMapScreen : SettingsPage() {
             pc?.let { f ->
                 val sub = if (f.src == "ip") s(R.string.map_pc_rough_row) else agoCap(pcAt) +
                     (me?.let { m -> " · " + s(R.string.map_away, dist(MapView.distanceM(m.lat, m.lon, f.lat, f.lon))) } ?: "")
-                row("monitor", ui.pal.accent, s(R.string.map_row_pc), sub, null, onTap = { map.centerOn(f.lat, f.lon, 17.0) })
+                val pcShares = members.any { it["pc"] == true }
+                row("monitor", ui.pal.accent, s(R.string.map_row_pc), if (pcShares) sub + " · " + s(R.string.map_pc_in_group) else sub, null, onTap = { map.centerOn(f.lat, f.lon, 17.0) })
             }
             // everyone else in the group
             for (mk in list.filter { it.id.startsWith("m") }) {
                 val sub = listOfNotNull(mk.sub.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() },
                     me?.let { s(R.string.map_away, dist(MapView.distanceM(it.lat, it.lon, mk.lat, mk.lon))) }).joinToString(" · ")
-                row("user", mk.color, s(R.string.map_row_person, mk.name), sub, s(R.string.map_directions_short), ui.pal.accent, {
+                row("user", mk.color, if (mk.name.equals("you", true)) s(R.string.map_row_you) else s(R.string.map_row_person, mk.name), sub, s(R.string.map_directions_short), ui.pal.accent, {
                     activity.startActivityOrToast(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${mk.lat},${mk.lon}")))
                 }, { map.centerOn(mk.lat, mk.lon, 17.0) })
             }

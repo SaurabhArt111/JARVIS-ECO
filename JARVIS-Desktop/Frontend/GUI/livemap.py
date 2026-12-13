@@ -77,7 +77,7 @@ class LiveMap(QWidget):
         self.cx, self.cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         sx, sy = max(1e-9, max(xs) - min(xs)), max(1e-9, max(ys) - min(ys))
         z = min(math.log2(self.width() * 0.6 / (sx * TILE)), math.log2(self.height() * 0.55 / (sy * TILE)))
-        self.zoom = max(3.0, min(16.0, z))
+        self.zoom = max(3.0, min(15.5, z))             # not closer than a few streets, even when everyone is in one building
         if any(m.get("icon") for m in self.markers):
             self.cy -= 24 / self._world()          # pins stand ~48 px above their spot: move the view up by half of that
         self._fitted = True
@@ -200,19 +200,35 @@ class LiveMap(QWidget):
             dx += 1
         return QPointF(self.width() / 2 + dx * w, self.height() / 2 + (lat_y(lat) - self.cy) * w)
 
-    def _badge(self, p, m):
+    def _spread(self):
+        """Pins closer than a pin's width are fanned out side by side; each still points at its own spot. id(marker) → x offset."""
+        pins = [(m, self._screen(m["lat"], m["lon"])) for m in self.markers if m.get("icon")]
+        out, done, gap = {}, set(), 46.0
+        for m, c in pins:
+            if id(m) in done:
+                continue
+            grp = [(o, q) for o, q in pins if id(o) not in done and math.hypot(q.x() - c.x(), q.y() - c.y()) < gap]
+            if len(grp) < 2:
+                continue
+            for i, (o, _) in enumerate(grp):
+                out[id(o)] = (i - (len(grp) - 1) / 2) * gap
+                done.add(id(o))
+        return out
+
+    def _badge(self, p, m, dx=0.0):
         """The mockup's pin: white disc, dark ring, the device icon in the accent colour, a point down to the exact spot."""
         from Frontend.GUI import icons
-        c = self._screen(m["lat"], m["lon"])
+        spot = self._screen(m["lat"], m["lon"])
+        c = QPointF(spot.x() + dx, spot.y())
         r = 19.0
-        cy = c.y() - r - 7
+        cy = c.y() - r - 7 - (6 if dx else 0)
         ring = QColor(16, 52, 48)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 90)); p.drawEllipse(QPointF(c.x(), cy + 2.5), r + 3, r + 3)
-        tip = QPainterPath(); tip.moveTo(c.x() - 6, cy + r); tip.lineTo(c.x() + 6, cy + r); tip.lineTo(c.x(), c.y() - 1.5); tip.closeSubpath()
+        tip = QPainterPath(); tip.moveTo(c.x() - 6, cy + r); tip.lineTo(c.x() + 6, cy + r); tip.lineTo(spot.x(), spot.y() - 1.5); tip.closeSubpath()
         p.setBrush(ring); p.drawPath(tip); p.drawEllipse(QPointF(c.x(), cy), r + 3, r + 3)
         p.setBrush(QColor("white")); p.drawEllipse(QPointF(c.x(), cy), r, r)
-        p.setBrush(QColor(0, 0, 0, 200)); p.drawEllipse(c, 2.6, 2.6)
+        p.drawEllipse(spot, 3.6, 3.6); p.setBrush(ring); p.drawEllipse(spot, 2.4, 2.4)
         pm = icons.pixmap(m["icon"], m.get("color", "#22D3EE"), 20)
         p.drawPixmap(QRectF(c.x() - 10, cy - 10, 20, 20), pm, QRectF(pm.rect()))
 
@@ -235,9 +251,10 @@ class LiveMap(QWidget):
                         p.drawImage(QRectF(left + tx * tpx, top + ty * tpx, tpx + 0.5, tpx + 0.5), img)
         if not sat:
             p.fillRect(self.rect(), QColor(4, 10, 22, 60))
+        spread = self._spread()
         for m in self.markers:
             if m.get("icon"):
-                self._badge(p, m)
+                self._badge(p, m, spread.get(id(m), 0.0))
                 continue
             c = self._screen(m["lat"], m["lon"])
             col = QColor(m.get("color", "#22D3EE"))

@@ -43,6 +43,8 @@ if not exist ".venv\Scripts\python.exe" %PY% -m venv .venv || goto :fail
 ".venv\Scripts\python.exe" -m pip install --upgrade pip wheel setuptools || goto :fail
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :fail
 ".venv\Scripts\python.exe" -m pip install pytest >nul
+rem  v5.9.7: optional - "Nearby" (the phone over Bluetooth, walk-away lock). A failure here only turns that feature off.
+".venv\Scripts\python.exe" -m pip install bleak >nul 2>&1 || echo   (optional) bleak could not be installed - Bluetooth "Nearby" stays off.
 
 echo [5/5] Checking the important parts...
 ".venv\Scripts\python.exe" Backend\setup\check_install.py

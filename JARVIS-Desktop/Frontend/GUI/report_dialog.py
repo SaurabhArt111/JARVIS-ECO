@@ -49,22 +49,26 @@ class ReportDialog(QDialog):
         self.send.setProperty("kind", "primary")
         self.send.setDefault(True)
         self.send.clicked.connect(self._send)
-        row.addWidget(self.status, 1)
+        # v5.9.7: the status gets its own full-width line - squeezed next to the buttons it grew tall and pushed the checkbox over the text box
+        row.addStretch(1)
         row.addWidget(self.cancel)
         row.addWidget(self.send)
-        for w in (h, sub, self.text, self.logs):
+        for w in (h, sub, self.text, self.logs, self.status):
             v.addWidget(w)
+        self.status.hide()
         v.addLayout(row)
+        from PyQt5.QtWidgets import QLayout
+        v.setSizeConstraint(QLayout.SetMinimumSize)
         self.done.connect(self._finished)
 
     def _send(self):
         text = self.text.toPlainText().strip()
         if not text:
-            self.status.setText("<span style='color:#f85149'>Write a line about what happened first.</span>")
+            self.status.setText("<span style='color:#f85149'>Write a line about what happened first.</span>"); self.status.show()
             return
         self.send.setEnabled(False)
         self.text.setReadOnly(True)
-        self.status.setText("Sending…")
+        self.status.setText("Sending…"); self.status.show()
         logs = self.logs.isChecked()
 
         def work():
@@ -77,7 +81,9 @@ class ReportDialog(QDialog):
                 Crash.upload_pending()
                 err = Crash.last_upload.get("error")
                 if err:
-                    self.done.emit(False, f"Saved as {p.name}, but the server didn't take it: {err}. It is sent automatically later.")
+                    why = (f"your JARVIS Server ({Crash.server_url()}) isn't reachable - is it running?" if "Connection" in str(err) or "Timeout" in str(err)
+                           else f"the server didn't take it ({err})")
+                    self.done.emit(False, f"Saved on this PC, but {why} It is sent by itself later.")
                 else:
                     self.done.emit(True, f"Sent to your JARVIS Server. Thank you. ({p.stem})")
             except Exception as e:
@@ -86,7 +92,8 @@ class ReportDialog(QDialog):
 
     def _finished(self, ok: bool, msg: str):
         col = "#3fb950" if ok else "#d29922"
-        self.status.setText(f"<span style='color:{col}'>{'✓ ' if ok else ''}{msg}</span>")
+        self.status.setText(f"<span style='color:{col}'>{'✓ ' if ok else ''}{msg}</span>"); self.status.show()
+        self.adjustSize()
         self.send.setText("Close" if ok else "Try again")
         self.send.setEnabled(True)
         self.text.setReadOnly(False)

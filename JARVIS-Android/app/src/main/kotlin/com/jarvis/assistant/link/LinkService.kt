@@ -76,6 +76,8 @@ class LinkService : Service() {
         PhoneBeacon.acquire(this)          // v1.4.2: the PC can find this phone ("Find my phone") while it is linked
         super.onCreate()
         c = JarvisApp.container
+        BleNearby.start(this, c)                                   // v1.4.6: opt-in Bluetooth "Nearby" for the PC
+        try { registerReceiver(screenRx, android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }) } catch (_: Exception) { }
         getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CH_LINK, getString(R.string.link_channel), NotificationManager.IMPORTANCE_MIN).apply {
                 description = getString(R.string.link_channel_desc); setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
@@ -159,7 +161,10 @@ class LinkService : Service() {
     /** v1.4.4: while the PC isn't connected, keep receiving its Wi-Fi broadcasts (many phones drop them without a multicast lock), so the
      *  link comes back by itself the moment the PC is on the same network. Released again once connected, to save battery. */
     private var beaconLock: WifiManager.MulticastLock? = null
-    private fun hearBeacons(on: Boolean) {
+    private fun hearBeacons(want: Boolean) {
+        // v1.4.6: only while the screen is on - all night with the PC off would cost battery. Screen on again (or the next retry) catches up.
+        val interactive = try { getSystemService(android.os.PowerManager::class.java)?.isInteractive != false } catch (_: Exception) { true }
+        val on = want && interactive
         try {
             if (on && beaconLock?.isHeld != true) {
                 beaconLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.createMulticastLock("jarvis-pc-beacon")
@@ -182,7 +187,18 @@ class LinkService : Service() {
         stopSelf()
     }
 
+    /** v1.4.6: screen on → listen for the PC again and retry at once (you're about to use it); screen off → stop listening (battery). */
+    private val screenRx = object : android.content.BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, i: Intent?) {
+            val connected = c.link.status.value.connected
+            hearBeacons(!connected)
+            if (i?.action == Intent.ACTION_SCREEN_ON && !connected) c.link.kickNow()
+        }
+    }
+
     override fun onDestroy() {
+        try { unregisterReceiver(screenRx) } catch (_: Exception) { }
+        BleNearby.stop(this)
         PhoneBeacon.release()
         if (running) shutDown()
         super.onDestroy()

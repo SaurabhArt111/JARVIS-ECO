@@ -528,6 +528,16 @@ class LinkScreen : SettingsPage() {
             flag(s(R.string.link_mirror), s(R.string.link_mirror_sub), Keys.LINK_MIRROR_NOTIFICATIONS, false)
             flag(s(R.string.link_accept_files), s(R.string.link_accept_files_sub), Keys.LINK_ACCEPT_FILES, true)
         }
+        c.group(s(R.string.link_continuity_section)) {
+            // v1.4.6: Bluetooth "Nearby" (walk-away lock on the PC) and "Anywhere" (the PC over Tailscale, away from home)
+            flag(s(R.string.link_nearby), s(R.string.link_nearby_sub, com.jarvis.assistant.link.BleNearby.status), com.jarvis.assistant.link.BleNearby.KEY, false) { on ->
+                if (on && !com.jarvis.assistant.link.BleNearby.permitted(activity) && android.os.Build.VERSION.SDK_INT >= 31)
+                    activity.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 7311)
+                com.jarvis.assistant.link.BleNearby.start(activity.applicationContext, app)
+            }
+            val anywhere = settings.get("LinkPcAnywhere")
+            flag(s(R.string.link_anywhere), if (anywhere.isBlank()) s(R.string.link_anywhere_none) else s(R.string.link_anywhere_sub, anywhere), "LinkAnywhere", true) { app.link.kickNow() }
+        }
     }
 
     private fun relayError(v: String): String? {

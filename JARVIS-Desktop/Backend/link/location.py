@@ -325,6 +325,15 @@ class Group:
     def stop(self):
         self._req("DELETE", f"/api/loc/{self.gid}/{self.me}")
 
+    def _paired_members(self) -> set:
+        """v5.9.7: the group ids of this PC's paired phones, so the phone isn't listed twice (it already has its own row)."""
+        try:
+            from Backend import link
+            m = link.manager()
+            return {member_id(p["id"], self.gid) for p in (m.store.peers() if m is not None else [])}
+        except Exception:
+            return set()
+
     def members(self) -> list:
         out = []
         for m in self._req("GET", f"/api/loc/{self.gid}").get("members", []):
@@ -333,7 +342,7 @@ class Group:
             except Exception:
                 continue                                  # not ours / tampered: ignored
             out.append({"name": p.get("n", "?"), "lat": p.get("lat"), "lon": p.get("lon"), "acc": p.get("acc", 0), "at": p.get("at"),
-                        "until": p.get("until"), "me": m.get("member") == self.me})
+                        "until": p.get("until"), "me": m.get("member") == self.me, "mine": m.get("member") in self._paired_members()})
         return out
 
 

@@ -1,5 +1,35 @@
 # December 2026 rework: JARVIS Desktop 5.9 · JARVIS Android 1.4 · JARVIS Server 3.0
 
+## Update 5.9.7 / 1.4.6
+
+**Continuity-style: Nearby and Anywhere**
+* Nearby (Bluetooth, opt-in on both): the phone sends a tiny low-power Bluetooth signal whose code changes every 10 minutes and that
+  only the paired PC can recognise. The PC hears it without Wi-Fi ("Bluetooth: nearby" on the Phone page).
+  Walk-away lock (opt-in) locks Windows when the phone has been gone for 1-10 minutes. It only ever locks, never unlocks.
+  The PC needs the optional `bleak` package (setup installs it; a failure there only turns this feature off).
+* Anywhere (Tailscale): the PC reports its Tailscale address inside the encrypted link. Away from home the phone connects to it
+  directly, end-to-end encrypted, with no JARVIS Server needed. Other addresses: Settings key `LinkExtraAddresses`.
+  (The JARVIS Server relay keeps working as before when it is reachable.)
+
+**Fixes**
+* Barndoor: sealing kept nobody at the keyboard, so Windows slept (Modern Standby) and dropped Wi-Fi and the phone link. The PC now
+  stays awake while sealed (key `BandoorKeepAwake`); "Turn displays off" lets the screen sleep but not the PC.
+* Live location: your own PC (or phone) no longer appears a second time as a group member ("You's live location").
+  Pins close together fan out side by side. The map doesn't zoom in closer than street level. Subtitles get two lines.
+  "Updated 1 min ago". Only your own phone shows its accuracy circle.
+* Report a problem: the status line no longer pushes the checkbox over the text box, and it says plainly when the server is unreachable.
+
+**Less power**
+* PC: Windows 11 Efficiency mode (green leaf) and below-normal priority while Jarvis is idle and its window is hidden or minimised.
+  Full speed again the moment it listens, thinks, speaks or is shown (key `EfficiencyMode`). Phosphor draws half the frames while idle.
+* Phone: orbs, the voice line and Phosphor draw fewer frames while idle and in Battery Saver. The PC-beacon Wi-Fi lock is held only
+  while the screen is on; turning the screen on reconnects at once.
+
+**Customize (PC)**
+* Sections: Orb · App icon · Island · Theme, one at a time. A big live preview of the chosen orb with Idle / Listening / Thinking / Speaking.
+  The tiles are still pictures that animate on hover (five live orbs used a lot of GPU). Theme, accent colour and text size can be changed
+  right there.
+
 ## Update 5.9.6 / 1.4.5
 
 **Live location, redesigned after the mockup (phone and PC)**

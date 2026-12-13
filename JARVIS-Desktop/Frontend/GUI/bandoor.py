@@ -26,6 +26,7 @@ from PyQt5.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPain
 from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from Backend.core import Bandoor
+from Backend.core import Config
 from Backend.core.Config import log
 
 IS_WIN = sys.platform == "win32"
@@ -594,6 +595,7 @@ class BandoorLock(QWidget):
         elif chosen is a_off:
             try:
                 from Backend.system import WindowControl as WC
+                self._keep_awake(True, screen=False)           # displays may sleep; the PC (and its Wi-Fi link) stays awake
                 QTimer.singleShot(400, WC.screen_off)
             except Exception:
                 pass
@@ -622,7 +624,25 @@ class BandoorLock(QWidget):
         self._uncover(keep_hooks=True)
         self._cover(hooks=False)
 
+    def _keep_awake(self, on, screen=True):
+        """v5.9.7: while sealed nobody can touch the keyboard or mouse, so Windows thought the PC was idle, turned the screen off and went to
+        sleep (Modern Standby) - which drops Wi-Fi and the phone link. While sealed the PC stays awake (and the cover stays on screen,
+        unless you turned the displays off from the menu). Settings key BandoorKeepAwake (default on)."""
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x00000001, 0x00000002
+            if on and Config.flag("BandoorKeepAwake", True):
+                flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | (ES_DISPLAY_REQUIRED if screen else 0)
+            else:
+                flags = ES_CONTINUOUS
+            ctypes.windll.kernel32.SetThreadExecutionState(flags)    # this (GUI) thread lives as long as Jarvis
+        except Exception:
+            log.debug("SetThreadExecutionState failed", exc_info=True)
+
     def _apply(self, st):
+        self._keep_awake(bool(st.get("locked")))
         if st.get("locked"):
             if not self.screens:
                 self._cover()
